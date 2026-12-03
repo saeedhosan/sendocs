@@ -486,7 +486,7 @@ paths:
       tags: [Document Requests]
       operationId: createRequest
       summary: Create a request and its items.
-      description: The magic link is returned only in this response. Display it once and do not persist it client-side. Free owners may have at most 5 active requests and 10 lifetime request creations; revoked or expired requests do not count toward the active limit, while completed requests count until revoked or expired. Each request accepts 1–5 items. Pro and Max bypass the lifetime creation quota.
+      description: Returns the magic link once. Free: 5 active requests and 10 lifetime creations. Pro and Max bypass the lifetime quota.
       security: [{ sessionCookie: [] }, { csrfToken: [] }]
       x-rate-limit: { limit: 120, window: 60, key: user }
       requestBody:
@@ -507,7 +507,7 @@ paths:
         "403":
           $ref: "#/components/responses/CsrfFailed"
         "409":
-          description: The active-request limit or lifetime request-creation quota was reached.
+          description: Active-request or Free lifetime creation quota reached.
           content:
             application/json:
               schema:
@@ -517,12 +517,12 @@ paths:
                   value:
                     error:
                       code: active_request_limit_reached
-                      message: You have reached the 5 active request limit. Revoke, delete, or wait for a request to expire before creating another.
+                      message: You have reached the 5 active request limit.
                 requestCreationQuota:
                   value:
                     error:
                       code: request_creation_quota_exhausted
-                      message: You have used all 10 request creations included in the Free plan.
+                      message: You have used all 10 Free request creations.
         "422":
           $ref: "#/components/responses/ValidationFailed"
         "429":
@@ -678,7 +678,7 @@ paths:
                   type: string
                   format: binary
                   description: |
-                    At most 25 MB per file. Free owners also have a 250 MB aggregate storage quota; pending object deletions continue to count until cleanup succeeds. The type is sniffed from the content and must be one of PDF, JPEG, PNG, DOCX, XLSX, CSV, or TXT, and must agree with the file extension. The filename is display only and never becomes a path.
+                    25 MB per file; Free accounts have 250 MB total storage. Pending deletions count until cleanup succeeds. Content must match an allowed type and its extension.
       responses:
         "200":
           description: Stored, with the updated portal view.
@@ -689,7 +689,7 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
         "409":
-          description: The item already has a file, or the owner's Free-plan storage quota is exhausted.
+          description: Duplicate upload or Free storage quota reached.
           content:
             application/json:
               schema:
@@ -704,7 +704,7 @@ paths:
                   value:
                     error:
                       code: storage_limit_exceeded
-                      message: The request owner has reached the available storage limit. Ask the owner to free storage.
+                      message: The request owner has reached the storage limit.
         "410":
           $ref: "#/components/responses/InvalidLink"
         "413":
@@ -902,7 +902,7 @@ components:
           example:
             error:
               code: active_request_limit_reached
-              message: You have reached the 5 active request limit. Revoke, delete, or wait for a request to expire before creating another.
+              message: You have reached the 5 active request limit.
     DuplicateUpload:
       description: The item already has a file, so this upload was discarded.
       content:
@@ -922,7 +922,7 @@ components:
           example:
             error:
               code: storage_limit_exceeded
-              message: The request owner has reached the available storage limit. Ask the owner to free storage.
+              message: The request owner has reached the storage limit.
     FileTooLarge:
       description: Over the 25 MB per-file cap, rejected before the body was buffered.
       content:
