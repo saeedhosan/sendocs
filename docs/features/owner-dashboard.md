@@ -71,7 +71,7 @@ Dashboard Shows Progress on Return
 **Foundation Screens**
 
 - Request list: title, status, progress, uploaded/total counts, last activity.
-- New request: title, 1–10 item rows, add/remove/reorder.
+- New request: title, 1–5 item rows, add/remove/reorder; disable creation at 5 active requests and explain that revoking, expiry, or deletion frees a slot.
 - Request detail: status, expiry, item states, file actions, and link controls.
 - Link revealed once: copy first, with visible text fallback.
 - Empty dashboard: one sentence, one action, no sample data.
