@@ -439,11 +439,10 @@ test('cleans up an object if the storage adapter throws after writing it', funct
 
 test('returns an internal error and queues cleanup when object storage rejects an upload', function (): void {
     [$request, $items, $token] = portalUploadFixture();
-    $file = validPdf();
 
     Storage::shouldReceive('putFileAs')->once()->andReturn(false);
 
-    uploadPortal($token, $items[0]->getKey(), $file)
+    uploadPortal($token, $items[0]->getKey(), validPdf())
         ->assertStatus(500)
         ->assertExactJson([
             'error' => [
@@ -456,6 +455,6 @@ test('returns an internal error and queues cleanup when object storage rejects a
 
     expect(Document::query()->count())->toBe(0)
         ->and($pendingDeletion->owner_id)->toBe($request->owner_id)
-        ->and($pendingDeletion->size_bytes)->toBe($file->getSize())
+        ->and($pendingDeletion->size_bytes)->toBe(strlen("%PDF-1.7\\n1 0 obj\\n<< /Type /Catalog >>\\nendobj\\n%%EOF\\n"))
         ->and($request->fresh())->not->toBeNull();
 });
