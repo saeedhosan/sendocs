@@ -11,7 +11,7 @@ This document defines how document requests work for owners. It covers creating 
 - Each request contains 1–5 required document items, with one uploaded file per item.
 - Free owners have 250 MB of total stored-file capacity per account; each file is limited to 25 MB.
 - `users.remaining_request_quota` defaults to 10 for Free accounts. Decrement it once for each successfully created request; never restore it when a request is deleted, revoked, or expires.
-- Pro and Max bypass the lifetime request-creation quota. Their active-request, per-file, and storage limits are not yet defined.
+- Pro and Max bypass the lifetime request-creation quota. Their active-request and storage entitlements are not yet defined; the existing 25 MB per-file technical cap remains in place.
 - Enforce active-request and lifetime-creation limits atomically with request creation. When the active limit is reached, return `409 active_request_limit_reached`; when the remaining lifetime quota is zero, return `409 request_creation_quota_exhausted`. A rejected create writes no request, items, or token hash.
 
 
