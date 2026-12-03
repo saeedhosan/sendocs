@@ -579,7 +579,7 @@ belong to the portal surface, defined in secure-magic-link.md.
 - A download URL works once and is 404 for another owner's document.
 - Deleting a request removes its objects from the bucket.
 - Uploads are capped at 30 per hour per IP, with Retry-After on the rejection.
-- A request with 5 items uploads all 10 within the hourly budget.
+- A request with 5 items uploads all 5 within the hourly budget.
 
 **End-to-End Tests**
 
