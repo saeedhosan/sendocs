@@ -146,7 +146,8 @@ The portal adds nothing to the server schema. Every value it shows comes from th
 - **Failure:** `404` - the item is not on the request this token resolved
 - **Failure:** `409` - the item already has a file
 - **Failure:** `410` - unknown, malformed, expired, revoked, or tampered, one identical body
-- **Failure:** `413` - over the 25 MB cap
+- **Failure:** `409` - the owner has reached the Free-plan storage quota (`storage_limit_exceeded`); the client should ask the owner to free storage.
+- **Failure:** `413` - over the 25 MB per-file cap
 - **Failure:** `415` - sniffed type not allowed, or extension mismatch
 - **Failure:** `429` - rate limited (30 uploads per hour per IP)
 
@@ -229,7 +230,7 @@ The portal adds nothing to the server schema. Every value it shows comes from th
 - Rejected files never touch network.
 - Server still determines sniffed MIME type (local check is a courtesy).
 - Accepted types shown in picker.
-- Size cap 25 MB; max 5 items; both shown on screen.
+- Size cap 25 MB per file; max 5 items; both shown on screen. The server also enforces the owner's aggregate storage quota.
 
 **Transfer Feedback**
 
