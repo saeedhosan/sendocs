@@ -377,10 +377,10 @@ test('returns the generic invalid-link error if the owner is deleted after link 
     try {
         app(UploadDocument::class)->handle($request, (string) $items[0]->getKey(), validPdf());
         test()->fail('Expected a deleted owner to invalidate the magic link.');
-    } catch (ApiException $exception) {
-        expect($exception->errorCode)->toBe('invalid_link')
-            ->and($exception->status)->toBe(410)
-            ->and($exception->getMessage())->toBe('This link is no longer valid.');
+    } catch (ApiException $apiException) {
+        expect($apiException->errorCode)->toBe('invalid_link')
+            ->and($apiException->status)->toBe(410)
+            ->and($apiException->getMessage())->toBe('This link is no longer valid.');
     }
 });
 
