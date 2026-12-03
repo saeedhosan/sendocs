@@ -7,6 +7,8 @@ use App\Auth\Services\SessionService;
 use App\Models\DocumentRequest;
 use App\Models\RequestItem;
 use App\Models\User;
+use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Support\Facades\DB;
 
 function createRequestAsOwner(array $attributes = [], ?User $owner = null): array
 {
@@ -204,6 +206,24 @@ test('Pro and Max owners bypass Free request limits', function (): void {
 
         expect($owner->fresh()->remaining_request_quota)->toBe(10);
     }
+});
+
+test('uses an owner row lock to serialize concurrent request creation', function (): void {
+    if (DB::connection()->getDriverName() !== 'pgsql') {
+        $this->markTestSkipped('PostgreSQL row locks are required.');
+    }
+
+    $queries = [];
+
+    DB::listen(static function (QueryExecuted $query) use (&$queries): void {
+        $queries[] = strtolower($query->sql);
+    });
+
+    createRequestAsOwner()['response']->assertCreated();
+
+    expect(collect($queries)->contains(
+        static fn (string $sql): bool => str_contains($sql, 'for update'),
+    ))->toBeTrue();
 });
 
 test('rate limits request creation to 120 attempts per minute per owner', function (): void {
