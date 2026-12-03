@@ -455,6 +455,6 @@ test('returns an internal error and queues cleanup when object storage rejects a
 
     expect(Document::query()->count())->toBe(0)
         ->and($pendingDeletion->owner_id)->toBe($request->owner_id)
-        ->and($pendingDeletion->size_bytes)->toBe(strlen("%PDF-1.7\\n1 0 obj\\n<< /Type /Catalog >>\\nendobj\\n%%EOF\\n"))
+        ->and($pendingDeletion->size_bytes)->toBe(strlen("%PDF-1.7\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF\n"))
         ->and($request->fresh())->not->toBeNull();
 });
