@@ -32,63 +32,16 @@ final readonly class UploadDocument
 
     public function handle(DocumentRequest $portalRequest, string $itemId, ?UploadedFile $file): void
     {
-        if ($file instanceof UploadedFile && in_array($file->getError(), [
-            UPLOAD_ERR_INI_SIZE,
-            UPLOAD_ERR_FORM_SIZE,
-        ], true)) {
-            throw new ApiException(
-                'file_too_large',
-                'The file is larger than 25 MB.',
-                413,
-            );
-        }
-
-        if (! $file instanceof UploadedFile || ! $file->isValid()) {
-            throw ApiException::validationFailed([
-                'file' => ['A file is required.'],
-            ]);
-        }
-
-        $size = $file->getSize();
-
-        if (! is_int($size) || $size > self::MAX_FILE_SIZE) {
-            throw new ApiException(
-                'file_too_large',
-                'The file is larger than 25 MB.',
-                413,
-            );
-        }
-
-        $detected = $this->typeDetector->detect($file);
-
-        if ($detected === null) {
-            throw new ApiException(
-                'unsupported_type',
-                'That file type is not accepted.',
-                415,
-            );
-        }
-
-        $realPath = $file->getRealPath();
-
-        if (! is_string($realPath)) {
-            throw new RuntimeException('The uploaded file path is unavailable.');
-        }
-
-        $sha256 = hash_file('sha256', $realPath);
-
-        if (! is_string($sha256)) {
-            throw new RuntimeException('The document hash could not be calculated.');
-        }
-
         $storageKey = $portalRequest->getKey().'/'.Str::random(64);
         $stored     = null;
+        $size       = 0;
 
         try {
-            DB::transaction(function () use ($portalRequest, $itemId, $storageKey, $file, $detected, $size, $sha256, &$stored): void {
-                // Lock the owner before reading request items. Account deletion
-                // takes the same lock, so a link resolved just before deletion
-                // either completes first or receives the generic invalid-link 410.
+            DB::transaction(function () use ($portalRequest, $itemId, $file, $storageKey, &$stored, &$size): void {
+                // Lock the owner before reading request items or validating the
+                // upload. Account deletion takes the same lock, so a link that
+                // was resolved just before deletion either completes first or
+                // receives the generic invalid-link 410.
                 $owner = User::query()
                     ->whereKey($portalRequest->owner_id)
                     ->lockForUpdate()
@@ -111,12 +64,61 @@ final readonly class UploadDocument
                     throw new ApiException('not_found', 'Not found.', 404);
                 }
 
+                if ($file instanceof UploadedFile && in_array($file->getError(), [
+                    UPLOAD_ERR_INI_SIZE,
+                    UPLOAD_ERR_FORM_SIZE,
+                ], true)) {
+                    throw new ApiException(
+                        'file_too_large',
+                        'The file is larger than 25 MB.',
+                        413,
+                    );
+                }
+
+                if (! $file instanceof UploadedFile || ! $file->isValid()) {
+                    throw ApiException::validationFailed([
+                        'file' => ['A file is required.'],
+                    ]);
+                }
+
+                $size = $file->getSize();
+
+                if (! is_int($size) || $size > self::MAX_FILE_SIZE) {
+                    throw new ApiException(
+                        'file_too_large',
+                        'The file is larger than 25 MB.',
+                        413,
+                    );
+                }
+
                 if (Document::query()->where('request_item_id', $item->getKey())->exists()) {
                     throw new ApiException(
                         'duplicate_upload',
                         'A file has already been uploaded for this item.',
                         409,
                     );
+                }
+
+                $detected = $this->typeDetector->detect($file);
+
+                if ($detected === null) {
+                    throw new ApiException(
+                        'unsupported_type',
+                        'That file type is not accepted.',
+                        415,
+                    );
+                }
+
+                $realPath = $file->getRealPath();
+
+                if (! is_string($realPath)) {
+                    throw new RuntimeException('The uploaded file path is unavailable.');
+                }
+
+                $sha256 = hash_file('sha256', $realPath);
+
+                if (! is_string($sha256)) {
+                    throw new RuntimeException('The document hash could not be calculated.');
                 }
 
                 if ($owner->isFreePlan()) {
