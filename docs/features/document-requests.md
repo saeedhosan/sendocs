@@ -308,6 +308,7 @@ Owner Reads, Downloads, Revokes, or Deletes
 - Size cap enforced while streaming.
 - Over 25 MB per file returns 413; connection closed.
 - For Free owners, reject an upload when the owner's stored files plus pending object deletions would exceed 250 MB with `409 storage_limit_exceeded`.
+- Check and reserve the owner's remaining storage capacity atomically before accepting an upload; concurrent uploads must not exceed the quota. Release the reservation if storage or metadata persistence fails.
 - MIME type sniffed from content bytes, not Content-Type header.
 - Sniffed type must be in allowlist and match file extension.
 - Allowed: PDF, JPEG, PNG, DOCX, XLSX, CSV, TXT.
@@ -572,6 +573,7 @@ belong to the portal surface, defined in secure-magic-link.md.
 - Deleting or revoking an active request frees one slot; an expired request does not consume a slot.
 - Concurrent creates cannot take an owner above 5 active requests.
 - A Free upload that would exceed 250 MB returns 409 `storage_limit_exceeded` and stores no document.
+- Concurrent Free uploads cannot exceed the 250 MB storage quota; failed uploads release their reserved bytes.
 - Deleting a document releases storage quota only after its object deletion succeeds; failed cleanup remains counted while pending in the outbox.
 - Create with a duplicate label succeeds.
 - List returns only the caller's requests, newest first.
