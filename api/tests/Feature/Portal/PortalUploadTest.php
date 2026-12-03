@@ -6,6 +6,7 @@ use App\Models\Document;
 use App\Models\DocumentRequest;
 use App\Models\User;
 use App\Storage\StorageDeletionOutbox;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -222,6 +223,25 @@ test('accepts a file at the 25 MB cap', function (): void {
     uploadPortal($token, $items[0]->getKey(), $file)->assertOk();
 
     expect(Document::query()->count())->toBe(1);
+});
+
+test('uses an owner row lock to serialize concurrent uploads', function (): void {
+    if (DB::connection()->getDriverName() !== 'pgsql') {
+        $this->markTestSkipped('PostgreSQL row locks are required.');
+    }
+
+    [$request, $items, $token] = portalUploadFixture();
+    $queries = [];
+
+    DB::listen(static function (QueryExecuted $query) use (&$queries): void {
+        $queries[] = strtolower($query->sql);
+    });
+
+    uploadPortal($token, $items[0]->getKey(), validPdf())->assertOk();
+
+    expect(collect($queries)->contains(
+        static fn (string $sql): bool => str_contains($sql, 'for update'),
+    ))->toBeTrue();
 });
 
 test('rejects uploads when Free storage would exceed 250 MB', function (): void {
