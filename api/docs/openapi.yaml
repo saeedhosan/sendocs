@@ -17,7 +17,8 @@ info:
 
     | Limit | Value |
     | --- | --- |
-    | Items per request | 1 to 10 |
+    | Active requests per free owner | 5 |
+     | Items per request | 1 to 5 |
     | Request title | 200 characters |
     | Item label | 200 characters |
     | File size | 25 MB, enforced while streaming |
@@ -485,7 +486,7 @@ paths:
       tags: [Document Requests]
       operationId: createRequest
       summary: Create a request and its items.
-      description: The magic link is returned only in this response. Display it once and do not persist it client-side.
+      description: The magic link is returned only in this response. Display it once and do not persist it client-side. Free owners may have at most 5 active requests; revoked or expired requests do not count, while completed requests count until revoked or expired. Each request accepts 1–5 items.
       security: [{ sessionCookie: [] }, { csrfToken: [] }]
       x-rate-limit: { limit: 120, window: 60, key: user }
       requestBody:
@@ -497,6 +498,7 @@ paths:
       responses:
         "201":
           description: Created, with items in the submitted order and the one-time link.
+
           content:
             application/json:
               schema:
@@ -505,6 +507,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/CsrfFailed"
+        "409":
+          $ref: "#/components/responses/ActiveRequestLimitReached"
         "422":
           $ref: "#/components/responses/ValidationFailed"
         "429":
@@ -862,6 +866,16 @@ components:
             error:
               code: password_not_supported
               message: Password operations are not available for this account.
+    ActiveRequestLimitReached:
+      description: The owner already has 5 active document requests on the free plan.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            error:
+              code: active_request_limit_reached
+              message: You have reached the 5 active request limit. Revoke, delete, or wait for a request to expire before creating another.
     DuplicateUpload:
       description: The item already has a file, so this upload was discarded.
       content:
@@ -903,7 +917,7 @@ components:
               code: validation_failed
               message: Check the highlighted fields.
               details:
-                items: "Between 1 and 10 items are required."
+                items: "Between 1 and 5 items are required."
     RateLimited:
       description: Rate limit exceeded.
       headers:
@@ -1080,7 +1094,7 @@ components:
         items:
           type: array
           minItems: 1
-          maxItems: 10
+          maxItems: 5
           description: Labels in display order; duplicates are allowed.
           items:
             type: object
@@ -1122,7 +1136,7 @@ components:
         uploaded:
           type: integer
           minimum: 0
-          maximum: 10
+          maximum: 5
         total:
           type: integer
           minimum: 1
@@ -1235,7 +1249,7 @@ components:
         items:
           type: array
           minItems: 1
-          maxItems: 10
+          maxItems: 5
           items:
             $ref: "#/components/schemas/RequestItem"
 
