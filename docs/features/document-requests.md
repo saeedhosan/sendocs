@@ -6,7 +6,7 @@ This document defines how document requests work for owners. It covers creating 
 
 ### Free Plan Limits
 
-- Each owner may have at most 5 active document requests.
+- Until paid plans are introduced, every owner uses the free plan and may have at most 5 active document requests.
 - A request is active when `revoked_at IS NULL` and `expires_at` is later than the current time. Completed requests still count while their links remain active.
 - Revoked, expired, and deleted requests do not count toward the limit.
 - The limit applies to active requests, not lifetime request creation.
