@@ -18,7 +18,7 @@ info:
     | Limit | Value |
     | --- | --- |
     | Active requests per free owner | 5 |
-     | Items per request | 1 to 5 |
+    | Items per request | 1 to 5 |
     | Request title | 200 characters |
     | Item label | 200 characters |
     | File size | 25 MB, enforced while streaming |
@@ -498,7 +498,6 @@ paths:
       responses:
         "201":
           description: Created, with items in the submitted order and the one-time link.
-
           content:
             application/json:
               schema:
@@ -1140,7 +1139,7 @@ components:
         total:
           type: integer
           minimum: 1
-          maximum: 10
+          maximum: 5
         lastActivityAt:
           type: string
           format: date-time
@@ -1268,7 +1267,7 @@ components:
       properties:
         data:
           type: array
-          maxItems: 100
+          maxItems: 50
           items:
             $ref: "#/components/schemas/RequestSummary"
         nextCursor:
