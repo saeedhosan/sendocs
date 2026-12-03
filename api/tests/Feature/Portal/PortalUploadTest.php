@@ -437,12 +437,13 @@ test('cleans up an object if the storage adapter throws after writing it', funct
         ->and(DB::table('storage_deletion_outbox')->count())->toBe(0);
 });
 
-test('returns a consistent internal error when object storage rejects an upload', function (): void {
+test('returns an internal error and queues cleanup when object storage rejects an upload', function (): void {
     [$request, $items, $token] = portalUploadFixture();
+    $file = validPdf();
 
     Storage::shouldReceive('putFileAs')->once()->andReturn(false);
 
-    uploadPortal($token, $items[0]->getKey(), validPdf())
+    uploadPortal($token, $items[0]->getKey(), $file)
         ->assertStatus(500)
         ->assertExactJson([
             'error' => [
@@ -451,7 +452,10 @@ test('returns a consistent internal error when object storage rejects an upload'
             ],
         ]);
 
+    $pendingDeletion = DB::table('storage_deletion_outbox')->sole();
+
     expect(Document::query()->count())->toBe(0)
-        ->and(DB::table('storage_deletion_outbox')->count())->toBe(0)
+        ->and($pendingDeletion->owner_id)->toBe($request->owner_id)
+        ->and($pendingDeletion->size_bytes)->toBe($file->getSize())
         ->and($request->fresh())->not->toBeNull();
 });
