@@ -231,6 +231,7 @@ test('uses an owner row lock to serialize concurrent uploads', function (): void
     }
 
     [$request, $items, $token] = portalUploadFixture();
+
     $queries = [];
 
     DB::listen(static function (QueryExecuted $query) use (&$queries): void {
