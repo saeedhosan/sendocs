@@ -4,6 +4,16 @@ This document defines how document requests work for owners. It covers creating 
 
 ## Scope
 
+### Free Plan Limits
+
+- Each owner may have at most 5 active document requests.
+- A request is active when `revoked_at IS NULL` and `expires_at` is later than the current time. Completed requests still count while their links remain active.
+- Revoked, expired, and deleted requests do not count toward the limit.
+- The limit applies to active requests, not lifetime request creation.
+- Check the count and create the request in one transaction with concurrency protection, so simultaneous creates cannot take an owner over 5 active requests.
+- When the owner already has 5 active requests, creation returns `409 active_request_limit_reached` and creates nothing.
+
+
 ### In Scope
 
 - Owner can create a document request with required items.
@@ -44,7 +54,7 @@ Dashboard
   |
 New Request
   |
-Title and 1-10 Items Entered
+Title and 1-5 Items Entered
   |
 Request and Link Created
   |
@@ -75,7 +85,7 @@ Owner Reads, Downloads, Revokes, or Deletes
 
 - No requests yet
 - Link expired or revoked
-- Item count below 1 or above 10
+- Item count below 1 or above 5
 - Upload rejected (size or type)
 - Document deleted or unavailable at download time
 - Revoke, document-delete, and request-delete confirmations (all destructive)
@@ -103,7 +113,7 @@ Owner Reads, Downloads, Revokes, or Deletes
 | `id`         | `UUID`        | `PK`             | Item identifier.        |
 | `request_id` | `UUID`        | `FK`             | Parent request.         |
 | `label`      | `VARCHAR 200` | `NOT NULL`       | A friendly name.        |
-| `position`   | `INTEGER`     | `NOT NULL`,      | Display order, 1 to 10. |
+| `position`   | `INTEGER`     | `NOT NULL`,      | Display order, 1 to 5. |
 
 **documents**
 
@@ -139,9 +149,12 @@ Owner Reads, Downloads, Revokes, or Deletes
 
 **POST /api/v1/requests** - Create a request with its required items.
 
-- **Payload:** `title`, `items` (1–10 labels, in display order)
+- Free plan: at most 5 active requests per owner; each request has 1–5 items. Revoked or expired requests do not count; completed requests count until their link is revoked or expires.
+
+- **Payload:** `title`, `items` (1–5 labels, in display order)
 - **Response:** `201` - request, items, and the magic link, shown once
 - **Failure:** `401` - no valid session
+- **Failure:** `409` - the owner already has 5 active requests (`active_request_limit_reached`).
 - **Failure:** `422` - title or item count out of range, with per-field details
 - **Failure:** `429` - rate limited (120 per minute)
 
@@ -248,6 +261,9 @@ Owner Reads, Downloads, Revokes, or Deletes
 
 **Request Creation**
 
+- Before creating a request, count the owner's active requests (`revoked_at IS NULL` and `expires_at > now()`). Completed requests remain active until revoked or expired.
+- Enforce the 5-request cap in the same transaction as creation, using a concurrency-safe owner-level lock or equivalent. A rejected create writes no request, items, or token hash.
+
 - The request, its items, and the magic-link hash are inserted in one transaction.
 - title is trimmed, collapsed, and capped at 200 characters.
 - An empty or whitespace-only title is 422, not silently replaced.
@@ -256,9 +272,9 @@ Owner Reads, Downloads, Revokes, or Deletes
 
 **Document Items**
 
-- Count must be 1–10, checked in the same transaction.
+- Count must be 1–5, checked in the same transaction.
 - Items are immutable after creation.
-- Database enforces position between 1–10 and uniqueness per position.
+- Database enforces position between 1–5 and uniqueness per position.
 - position comes from array order, renumbered from 1.
 - Labels are trimmed and capped at 200 characters; empties return 422.
 - Duplicate labels are allowed.
@@ -361,7 +377,7 @@ Owner Reads, Downloads, Revokes, or Deletes
 **One File Per Item**
 
 - Benefit: progress is unambiguous, and a second upload is a clean 409.
-- Cost: a 10-item request means 10 uploads.
+- Cost: a 5-item request means 5 uploads.
 - The portal absorbs this with one screen, any-order uploads, and resumability.
 - Alternative: multiple files per item, rejected because progress stops meaning anything.
 
@@ -436,7 +452,7 @@ Owner Reads, Downloads, Revokes, or Deletes
 
 **Abuse**
 
-- Uploads are capped 30 per-hour-IP, which still covers a 10-item request plus retries.
+- Uploads are capped 30 per-hour-IP, which still covers a 5-item request plus retries.
 - Portal reads are capped at 60 per minute per IP.
 - Owner endpoints are capped 120 per-min, so compromised session cant enumerate.
 - Storage is bounded by upload limits, keeping abuse costs tied to the paid bucket.
@@ -489,6 +505,7 @@ Owner Reads, Downloads, Revokes, or Deletes
 | `401`  | `unauthenticated`   | Missing, malformed, unknown, or expired session.               |
 | `403`  | `csrf_failed`       | Valid session, missing or mismatched token.                    |
 | `404`  | `not_found`         | Request, item, or document missing, or owned by another owner. |
+| `409`  | `active_request_limit_reached` | The owner already has 5 active requests. |
 | `409`  | `duplicate_upload`  | The item already has a file.                                   |
 | `413`  | `file_too_large`    | Over 25 MB, rejected before buffering.                         |
 | `415`  | `unsupported_type`  | Sniffed type not allowed, or extension mismatch.               |
@@ -527,7 +544,7 @@ belong to the portal surface, defined in secure-magic-link.md.
 
 **Unit Tests**
 
-- Item count boundaries: 0 rejected, 1 accepted, 10 accepted, 11 rejected.
+- Item count boundaries: 0 rejected, 1 accepted, 5 accepted, 6 rejected.
 - Positions are renumbered from 1 and survive duplicate labels.
 - Title trimming, whitespace collapse, the 200-character cap, and empty rejection.
 - Progress: zero uploaded, partial, complete, and never a divide by zero.
@@ -539,7 +556,11 @@ belong to the portal surface, defined in secure-magic-link.md.
 
 - Create returns 201 with items in the submitted order and a magic link.
 - The link appears once; a later GET /requests/{id} never returns it.
-- Create with 0 or 11 items returns 422 and writes nothing.
+- Create with 0 or 6 items returns 422 and writes nothing.
+- Create with 5 active requests returns 409 `active_request_limit_reached` and writes nothing.
+- Revoked and expired requests do not count toward the active limit; completed but unrevoked and unexpired requests do count.
+- Deleting or revoking an active request frees one slot; an expired request does not consume a slot.
+- Concurrent creates cannot take an owner above 5 active requests.
 - Create with a duplicate label succeeds.
 - List returns only the caller's requests, newest first.
 - limit defaults to 20, caps at 100, and rejects 101.
@@ -558,7 +579,7 @@ belong to the portal surface, defined in secure-magic-link.md.
 - A download URL works once and is 404 for another owner's document.
 - Deleting a request removes its objects from the bucket.
 - Uploads are capped at 30 per hour per IP, with Retry-After on the rejection.
-- A request with 10 items uploads all 10 within the hourly budget.
+- A request with 5 items uploads all 10 within the hourly budget.
 
 **End-to-End Tests**
 
