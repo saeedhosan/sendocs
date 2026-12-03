@@ -59,23 +59,6 @@ final readonly class UploadDocument
             );
         }
 
-        $portalRequest->loadMissing('items');
-        $item = $portalRequest->items->first(
-            static fn (RequestItem $requestItem): bool => $requestItem->getKey() === $itemId,
-        );
-
-        if ($item === null) {
-            throw new ApiException('not_found', 'Not found.', 404);
-        }
-
-        if ($item->document()->exists()) {
-            throw new ApiException(
-                'duplicate_upload',
-                'A file has already been uploaded for this item.',
-                409,
-            );
-        }
-
         $detected = $this->typeDetector->detect($file);
 
         if ($detected === null) {
@@ -102,11 +85,39 @@ final readonly class UploadDocument
         $stored     = null;
 
         try {
-            DB::transaction(function () use ($portalRequest, $item, $storageKey, $file, $detected, $size, $sha256, &$stored): void {
+            DB::transaction(function () use ($portalRequest, $itemId, $storageKey, $file, $detected, $size, $sha256, &$stored): void {
+                // Lock the owner before reading request items. Account deletion
+                // takes the same lock, so a link resolved just before deletion
+                // either completes first or receives the generic invalid-link 410.
                 $owner = User::query()
                     ->whereKey($portalRequest->owner_id)
                     ->lockForUpdate()
-                    ->firstOrFail();
+                    ->first();
+
+                if ($owner === null) {
+                    throw new ApiException(
+                        'invalid_link',
+                        'This link is no longer valid.',
+                        410,
+                    );
+                }
+
+                $item = RequestItem::query()
+                    ->where('request_id', $portalRequest->getKey())
+                    ->whereKey($itemId)
+                    ->first();
+
+                if ($item === null) {
+                    throw new ApiException('not_found', 'Not found.', 404);
+                }
+
+                if (Document::query()->where('request_item_id', $item->getKey())->exists()) {
+                    throw new ApiException(
+                        'duplicate_upload',
+                        'A file has already been uploaded for this item.',
+                        409,
+                    );
+                }
 
                 if ($owner->isFreePlan()) {
                     $storedBytes = DB::table('documents')
@@ -126,14 +137,6 @@ final readonly class UploadDocument
                             409,
                         );
                     }
-                }
-
-                if (Document::query()->where('request_item_id', $item->getKey())->exists()) {
-                    throw new ApiException(
-                        'duplicate_upload',
-                        'A file has already been uploaded for this item.',
-                        409,
-                    );
                 }
 
                 $document = new Document([
