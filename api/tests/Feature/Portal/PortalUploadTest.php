@@ -227,7 +227,7 @@ test('accepts a file at the 25 MB cap', function (): void {
     expect(Document::query()->count())->toBe(1);
 });
 
-test('uses an owner row lock to serialize concurrent uploads', function (): void {
+test('locks the owner row while uploading', function (): void {
     if (DB::connection()->getDriverName() !== 'pgsql') {
         $this->markTestSkipped('PostgreSQL row locks are required.');
     }
@@ -406,6 +406,35 @@ test('rate limits uploads to 30 attempts per hour per ip', function (): void {
     )
         ->assertStatus(429)
         ->assertJsonPath('error.code', 'rate_limited');
+});
+
+test('cleans up an object if the storage adapter throws after writing it', function (): void {
+    [$request, $items, $token] = portalUploadFixture();
+
+    $disk = Storage::disk();
+    $key  = null;
+
+    Storage::shouldReceive('putFileAs')
+        ->once()
+        ->andReturnUsing(function (string $path, UploadedFile $file, string $name) use ($disk, &$key): never {
+            $key = $path.'/'.$name;
+            $disk->put($key, 'partially-written-object');
+
+            throw new RuntimeException('Storage adapter failed after writing.');
+        });
+
+    Storage::shouldReceive('delete')
+        ->once()
+        ->andReturnUsing(fn (string $storageKey): bool => $disk->delete($storageKey));
+
+    uploadPortal($token, $items[0]->getKey(), validPdf())
+        ->assertStatus(500)
+        ->assertJsonPath('error.code', 'internal_error');
+
+    expect($key)->toBeString()
+        ->and($disk->exists((string) $key))->toBeFalse()
+        ->and(Document::query()->count())->toBe(0)
+        ->and(DB::table('storage_deletion_outbox')->count())->toBe(0);
 });
 
 test('returns a consistent internal error when object storage rejects an upload', function (): void {
