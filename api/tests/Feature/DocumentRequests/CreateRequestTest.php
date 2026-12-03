@@ -208,7 +208,7 @@ test('Pro and Max owners bypass Free request limits', function (): void {
     }
 });
 
-test('uses an owner row lock to serialize concurrent request creation', function (): void {
+test('locks the owner row while creating a request', function (): void {
     if (DB::connection()->getDriverName() !== 'pgsql') {
         $this->markTestSkipped('PostgreSQL row locks are required.');
     }
