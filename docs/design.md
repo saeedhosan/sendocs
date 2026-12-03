@@ -47,7 +47,7 @@ This system does one job, one request, one link, one place for the files, with e
 
 ### Free Plan Limits
 
-- Each owner can have at most 5 active document requests.
+- Until paid plans are introduced, every owner uses the free plan and can have at most 5 active document requests.
 - An active request has `revoked_at IS NULL` and `expires_at > now()`; completed requests still count until revoked, expired, or deleted.
 - Each request contains 1–5 required document items, with one uploaded file per item.
 - The active-request limit is checked atomically during creation so concurrent requests cannot exceed the cap.
