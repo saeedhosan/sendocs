@@ -545,7 +545,7 @@ Hold no auth state in the app, so instances scale horizontally. Sessions, rate l
 **One File Per Item**
 
 - Benefit: progress is unambiguous, and a duplicate upload is a 409.
-- Cost: a 10-item request means 10 uploads.
+- Cost: a 5-item request means 5 uploads.
 - The portal absorbs this with a single screen, any-order uploads, and resumability.
 
 **Token in the URL Path**
