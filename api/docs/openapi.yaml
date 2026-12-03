@@ -486,7 +486,7 @@ paths:
       tags: [Document Requests]
       operationId: createRequest
       summary: Create a request and its items.
-      description: The magic link is returned only in this response. Display it once and do not persist it client-side. Free owners may have at most 5 active requests; revoked or expired requests do not count, while completed requests count until revoked or expired. Each request accepts 1–5 items.
+      description: The magic link is returned only in this response. Display it once and do not persist it client-side. Free owners may have at most 5 active requests and 10 lifetime request creations; revoked or expired requests do not count toward the active limit, while completed requests count until revoked or expired. Each request accepts 1–5 items. Pro and Max bypass the lifetime creation quota.
       security: [{ sessionCookie: [] }, { csrfToken: [] }]
       x-rate-limit: { limit: 120, window: 60, key: user }
       requestBody:
@@ -507,7 +507,22 @@ paths:
         "403":
           $ref: "#/components/responses/CsrfFailed"
         "409":
-          $ref: "#/components/responses/ActiveRequestLimitReached"
+          description: The active-request limit or lifetime request-creation quota was reached.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              examples:
+                activeRequestLimit:
+                  value:
+                    error:
+                      code: active_request_limit_reached
+                      message: You have reached the 5 active request limit. Revoke, delete, or wait for a request to expire before creating another.
+                requestCreationQuota:
+                  value:
+                    error:
+                      code: request_creation_quota_exhausted
+                      message: You have used all 10 request creations included in the Free plan.
         "422":
           $ref: "#/components/responses/ValidationFailed"
         "429":
@@ -663,9 +678,7 @@ paths:
                   type: string
                   format: binary
                   description: |
-                    At most 25 MB. The type is sniffed from the content and must be one
-                    of PDF, JPEG, PNG, DOCX, XLSX, CSV, or TXT, and must agree with the
-                    file extension. The filename is display only and never becomes a path.
+                    At most 25 MB per file. Free owners also have a 250 MB aggregate storage quota; pending object deletions continue to count until cleanup succeeds. The type is sniffed from the content and must be one of PDF, JPEG, PNG, DOCX, XLSX, CSV, or TXT, and must agree with the file extension. The filename is display only and never becomes a path.
       responses:
         "200":
           description: Stored, with the updated portal view.
@@ -676,7 +689,22 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
         "409":
-          $ref: "#/components/responses/DuplicateUpload"
+          description: The item already has a file, or the owner's Free-plan storage quota is exhausted.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              examples:
+                duplicateUpload:
+                  value:
+                    error:
+                      code: duplicate_upload
+                      message: A file has already been uploaded for this item.
+                storageLimit:
+                  value:
+                    error:
+                      code: storage_limit_exceeded
+                      message: The request owner has reached the available storage limit. Ask the owner to free storage.
         "410":
           $ref: "#/components/responses/InvalidLink"
         "413":
@@ -885,8 +913,18 @@ components:
             error:
               code: duplicate_upload
               message: A file has already been uploaded for this item.
+    StorageLimitExceeded:
+      description: The Free-plan owner has reached the 250 MB aggregate storage quota. Pending object deletions count until cleanup succeeds.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            error:
+              code: storage_limit_exceeded
+              message: The request owner has reached the available storage limit. Ask the owner to free storage.
     FileTooLarge:
-      description: Over the 25 MB cap, rejected before the body was buffered.
+      description: Over the 25 MB per-file cap, rejected before the body was buffered.
       content:
         application/json:
           schema:
