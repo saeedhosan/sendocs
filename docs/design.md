@@ -18,7 +18,7 @@ This system does one job, one request, one link, one place for the files, with e
 ## Core Features
 
 - **Auth and Access:** authentication and access control for owner accounts.
-- **Document Requests:** owners create requests with 1–10 required documents.
+- **Document Requests:** owners create requests with 1–5 required documents.
 - **Secure Magic Link:** secure, expiring, revocable client access.
 - **Progress Tracking:** derived from uploaded documents, never stored.
 - **Owner Dashboard:** list requests, view progress, revoke links, download files.
@@ -45,13 +45,21 @@ This system does one job, one request, one link, one place for the files, with e
 
 ## Requirements
 
+### Free Plan Limits
+
+- Each owner can have at most 5 active document requests.
+- An active request has `revoked_at IS NULL` and `expires_at > now()`; completed requests still count until revoked, expired, or deleted.
+- Each request contains 1–5 required document items, with one uploaded file per item.
+- The active-request limit is checked atomically during creation so concurrent requests cannot exceed the cap.
+
+
 ### Functional Requirements
 
 - Owner can register and sign in.
 - Owner can reset and change password.
 - Owner can verify their email address.
 - Owner can delete their account and everything it owns.
-- Owner can create a request with 1–10 required documents.
+- Owner can create a request with 1–5 required documents.
 - Owner receives the magic link once at creation.
 - Owner can view a request and download its documents.
 - Owner can delete an uploaded document to be replaced.
@@ -271,8 +279,8 @@ We wil define the main core table we need for this system and for details databa
 
 **Constraints:**
 
-- A request holds 1–10 items, checked in the transaction that creates them.
-- Item position is 1 to 10 and unique per request, enforced by the database.
+- A request holds 1–5 items, checked in the transaction that creates them.
+- Item position is 1 to 5 and unique per request, enforced by the database.
 
 **Scaling:**
 
