@@ -259,7 +259,7 @@ Owner Reads, Downloads, Revokes, or Deletes
 
 **Request Creation**
 
-- Check active requests and `remaining_request_quota` in the creation transaction. Decrement quota only on successful Free-plan creation; Pro and Max skip this check.
+- Lock the owner row while checking active requests and `remaining_request_quota`. Decrement quota only on successful Free-plan creation; Pro and Max skip these Free-plan checks.
 
 - The request, its items, and the magic-link hash are inserted in one transaction.
 - title is trimmed, collapsed, and capped at 200 characters.
@@ -302,7 +302,7 @@ Owner Reads, Downloads, Revokes, or Deletes
 
 - Size cap enforced while streaming.
 - Over 25 MB per file returns 413; connection closed.
-- Enforce the 250 MB Free storage quota atomically; pending deletions count until cleanup succeeds. Release reservations when uploads fail.
+- Lock the owner row while checking storage usage and persisting uploads. Pending deletions count until cleanup succeeds; failed uploads roll back document metadata.
 - MIME type sniffed from content bytes, not Content-Type header.
 - Sniffed type must be in allowlist and match file extension.
 - Allowed: PDF, JPEG, PNG, DOCX, XLSX, CSV, TXT.
