@@ -166,9 +166,7 @@ final readonly class UploadDocument
                 );
 
                 if (! is_string($storedKey) || $storedKey === '') {
-                    if (Storage::exists($storageKey)) {
-                        $stored = $storageKey;
-                    }
+                    $stored = Storage::exists($storageKey) ? $storageKey : null;
 
                     throw new RuntimeException('The document could not be stored.');
                 }
