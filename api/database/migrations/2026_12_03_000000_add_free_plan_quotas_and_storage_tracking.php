@@ -53,6 +53,13 @@ return new class extends Migration
 
     public function down(): void
     {
+        // Preserve per-owner accounting until every pending object is removed.
+        if (DB::table('storage_deletion_outbox')->exists()) {
+            throw new RuntimeException(
+                'Run storage:cleanup until storage_deletion_outbox is empty before rolling back this migration.',
+            );
+        }
+
         if (Schema::getConnection()->getDriverName() === 'pgsql') {
             DB::statement('ALTER TABLE users DROP CONSTRAINT users_plan_check');
             DB::statement('ALTER TABLE users DROP CONSTRAINT users_remaining_request_quota_check');
