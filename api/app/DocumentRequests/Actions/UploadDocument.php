@@ -9,9 +9,11 @@ use App\Exceptions\ApiException;
 use App\Models\Document;
 use App\Models\DocumentRequest;
 use App\Models\RequestItem;
+use App\Models\User;
 use App\Storage\StorageDeletionOutbox;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use RuntimeException;
@@ -19,7 +21,9 @@ use Throwable;
 
 final readonly class UploadDocument
 {
-    private const MAX_FILE_SIZE = 25 * 1024 * 1024;
+    private const int MAX_FILE_SIZE = 25 * 1024 * 1024;
+
+    private const int FREE_STORAGE_LIMIT = 250 * 1024 * 1024;
 
     public function __construct(
         private DocumentTypeDetector $typeDetector,
@@ -82,47 +86,92 @@ final readonly class UploadDocument
             );
         }
 
+        $realPath = $file->getRealPath();
+
+        if (! is_string($realPath)) {
+            throw new RuntimeException('The uploaded file path is unavailable.');
+        }
+
+        $sha256 = hash_file('sha256', $realPath);
+
+        if (! is_string($sha256)) {
+            throw new RuntimeException('The document hash could not be calculated.');
+        }
+
         $storageKey = $portalRequest->getKey().'/'.Str::random(64);
         $stored     = null;
 
         try {
-            $storedKey = Storage::putFileAs(
-                $portalRequest->getKey(),
-                $file,
-                basename($storageKey),
-            );
+            DB::transaction(function () use ($portalRequest, $item, $storageKey, $file, $detected, $size, $sha256, &$stored): void {
+                $owner = User::query()
+                    ->whereKey($portalRequest->owner_id)
+                    ->lockForUpdate()
+                    ->firstOrFail();
 
-            if (! is_string($storedKey) || $storedKey === '') {
-                throw new RuntimeException('The document could not be stored.');
-            }
+                if ($owner->isFreePlan()) {
+                    $storedBytes = DB::table('documents')
+                        ->join('request_items', 'request_items.id', '=', 'documents.request_item_id')
+                        ->join('document_requests', 'document_requests.id', '=', 'request_items.request_id')
+                        ->where('document_requests.owner_id', $owner->getKey())
+                        ->sum('documents.size_bytes');
 
-            $stored = $storedKey;
+                    $pendingBytes = DB::table('storage_deletion_outbox')
+                        ->where('owner_id', $owner->getKey())
+                        ->sum('size_bytes');
 
-            $realPath = $file->getRealPath();
+                    if ((int) $storedBytes + (int) $pendingBytes + $size > self::FREE_STORAGE_LIMIT) {
+                        throw new ApiException(
+                            'storage_limit_exceeded',
+                            'The request owner has reached the storage limit.',
+                            409,
+                        );
+                    }
+                }
 
-            if (! is_string($realPath)) {
-                throw new RuntimeException('The uploaded file path is unavailable.');
-            }
+                if (Document::query()->where('request_item_id', $item->getKey())->exists()) {
+                    throw new ApiException(
+                        'duplicate_upload',
+                        'A file has already been uploaded for this item.',
+                        409,
+                    );
+                }
 
-            $sha256 = hash_file('sha256', $realPath);
+                $document = new Document([
+                    'request_item_id' => $item->getKey(),
+                    'storage_key'     => $storageKey,
+                    'original_name'   => $this->sanitizeOriginalName($file->getClientOriginalName()),
+                    'mime_type'       => $detected['mimeType'],
+                    'size_bytes'      => $size,
+                    'sha256'          => $sha256,
+                    'uploaded_at'     => now(),
+                ]);
 
-            if (! is_string($sha256)) {
-                throw new RuntimeException('The document hash could not be calculated.');
-            }
+                $document->save();
 
-            $document = new Document([
-                'request_item_id' => $item->getKey(),
-                'storage_key'     => $stored,
-                'original_name'   => $this->sanitizeOriginalName($file->getClientOriginalName()),
-                'mime_type'       => $detected['mimeType'],
-                'size_bytes'      => $size,
-                'sha256'          => $sha256,
-                'uploaded_at'     => now(),
-            ]);
+                // Keep the owner lock while writing the object and committing
+                // metadata so concurrent uploads cannot overspend the quota.
+                $storedKey = Storage::putFileAs(
+                    $portalRequest->getKey(),
+                    $file,
+                    basename($storageKey),
+                );
 
-            $document->save();
+                if (! is_string($storedKey) || $storedKey === '') {
+                    if (Storage::exists($storageKey)) {
+                        $stored = $storageKey;
+                    }
+
+                    throw new RuntimeException('The document could not be stored.');
+                }
+
+                $stored = $storedKey;
+            });
+        } catch (ApiException $exception) {
+            $this->deleteStoredFile($stored, (string) $portalRequest->owner_id, $size);
+
+            throw $exception;
         } catch (UniqueConstraintViolationException $exception) {
-            $this->deleteStoredFile($stored);
+            $this->deleteStoredFile($stored, (string) $portalRequest->owner_id, $size);
 
             throw new ApiException(
                 'duplicate_upload',
@@ -131,7 +180,7 @@ final readonly class UploadDocument
                 previous: $exception,
             );
         } catch (Throwable $exception) {
-            $this->deleteStoredFile($stored);
+            $this->deleteStoredFile($stored, (string) $portalRequest->owner_id, $size);
 
             throw new ApiException(
                 'internal_error',
@@ -155,7 +204,7 @@ final readonly class UploadDocument
         return Str::substr($name === '' ? 'file' : $name, 0, 255);
     }
 
-    private function deleteStoredFile(?string $storageKey): void
+    private function deleteStoredFile(?string $storageKey, string $ownerId, int $sizeBytes): void
     {
         if ($storageKey === null) {
             return;
@@ -165,12 +214,20 @@ final readonly class UploadDocument
             if (Storage::delete($storageKey)) {
                 return;
             }
+
+            if (! Storage::exists($storageKey)) {
+                return;
+            }
         } catch (Throwable $throwable) {
             report($throwable);
         }
 
         try {
-            $this->storageDeletionOutbox->enqueue([$storageKey]);
+            $this->storageDeletionOutbox->enqueue([[
+                'storage_key' => $storageKey,
+                'owner_id'    => $ownerId,
+                'size_bytes'  => $sizeBytes,
+            ]]);
         } catch (Throwable $throwable) {
             report($throwable);
         }

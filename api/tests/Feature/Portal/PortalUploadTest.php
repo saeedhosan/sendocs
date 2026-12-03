@@ -5,13 +5,20 @@ declare(strict_types=1);
 use App\Models\Document;
 use App\Models\DocumentRequest;
 use App\Models\User;
+use App\Storage\StorageDeletionOutbox;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 
-function portalUploadFixture(): array
+function portalUploadFixture(?string $plan = null): array
 {
     $token = rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '=');
     $owner = User::factory()->create();
+
+    if ($plan !== null) {
+        $owner->forceFill(['plan' => $plan])->save();
+    }
 
     $request = DocumentRequest::create([
         'owner_id'   => $owner->getKey(),
@@ -52,6 +59,44 @@ function sizedPdf(int $bytes): UploadedFile
         'large.pdf',
         $header.str_repeat('0', $bytes - strlen($header)),
     );
+}
+
+function seedOwnerStorage(User $owner, int $documentCount, int $sizeBytes): array
+{
+    $documents = [];
+    $created   = 0;
+
+    while ($created < $documentCount) {
+        $request = DocumentRequest::create([
+            'owner_id'   => $owner->getKey(),
+            'title'      => 'Existing storage',
+            'token_hash' => hash('sha256', random_bytes(32)),
+            'expires_at' => now()->addDays(14),
+        ]);
+
+        $itemsInRequest = min(5, $documentCount - $created);
+
+        for ($position = 1; $position <= $itemsInRequest; $position++) {
+            $item = $request->items()->create([
+                'label'    => "Existing file {$created}",
+                'position' => $position,
+            ]);
+            $storageKey = $request->getKey().'/'.Str::random(32).'.pdf';
+
+            $documents[] = $item->document()->create([
+                'storage_key'   => $storageKey,
+                'original_name' => 'existing.pdf',
+                'mime_type'     => 'application/pdf',
+                'size_bytes'    => $sizeBytes,
+                'sha256'        => hash('sha256', $storageKey),
+                'uploaded_at'   => now(),
+            ]);
+
+            $created++;
+        }
+    }
+
+    return $documents;
 }
 
 beforeEach(function (): void {
@@ -179,6 +224,74 @@ test('accepts a file at the 25 MB cap', function (): void {
     expect(Document::query()->count())->toBe(1);
 });
 
+test('rejects uploads when Free storage would exceed 250 MB', function (): void {
+    [$request, $items, $token] = portalUploadFixture();
+
+    $owner = User::query()->findOrFail($request->owner_id);
+
+    seedOwnerStorage($owner, 10, 25 * 1024 * 1024);
+
+    uploadPortal($token, $items[0]->getKey(), validPdf())
+        ->assertStatus(409)
+        ->assertExactJson([
+            'error' => [
+                'code'    => 'storage_limit_exceeded',
+                'message' => 'The request owner has reached the storage limit.',
+            ],
+        ]);
+
+    expect(Document::query()->count())->toBe(10);
+    Storage::assertEmpty();
+});
+
+test('counts pending deletions until storage cleanup succeeds', function (): void {
+    [$request, $items, $token] = portalUploadFixture();
+
+    $owner           = User::query()->findOrFail($request->owner_id);
+    $documents       = seedOwnerStorage($owner, 10, 25 * 1024 * 1024);
+    $pendingDocument = $documents[0];
+
+    Storage::put($pendingDocument->storage_key, 'pdf');
+
+    DB::transaction(function () use ($pendingDocument, $owner): void {
+        app(StorageDeletionOutbox::class)->enqueue([[
+            'storage_key' => $pendingDocument->storage_key,
+            'owner_id'    => (string) $owner->getKey(),
+            'size_bytes'  => $pendingDocument->size_bytes,
+        ]]);
+
+        $pendingDocument->delete();
+    });
+
+    uploadPortal($token, $items[0]->getKey(), validPdf())
+        ->assertStatus(409)
+        ->assertJsonPath('error.code', 'storage_limit_exceeded');
+
+    $entry = DB::table('storage_deletion_outbox')
+        ->where('storage_key', $pendingDocument->storage_key)
+        ->first();
+
+    expect($entry->owner_id)->toBe($owner->getKey())
+        ->and($entry->size_bytes)->toBe(25 * 1024 * 1024);
+
+    test()->artisan('storage:cleanup')->assertExitCode(0);
+
+    uploadPortal($token, $items[0]->getKey(), validPdf())->assertOk();
+    Storage::assertMissing($pendingDocument->storage_key);
+});
+
+test('Pro and Max owners are not subject to Free storage limits', function (): void {
+    foreach ([User::PLAN_PRO, User::PLAN_MAX] as $plan) {
+        [$request, $items, $token] = portalUploadFixture($plan);
+
+        $owner = User::query()->findOrFail($request->owner_id);
+
+        seedOwnerStorage($owner, 10, 25 * 1024 * 1024);
+
+        uploadPortal($token, $items[0]->getKey(), validPdf())->assertOk();
+    }
+});
+
 test('rejects a renamed file when its content type disagrees with its extension', function (): void {
     [, $items, $token] = portalUploadFixture();
 
@@ -272,5 +385,6 @@ test('returns a consistent internal error when object storage rejects an upload'
         ]);
 
     expect(Document::query()->count())->toBe(0)
+        ->and(DB::table('storage_deletion_outbox')->count())->toBe(0)
         ->and($request->fresh())->not->toBeNull();
 });

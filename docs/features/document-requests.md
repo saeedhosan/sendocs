@@ -252,7 +252,7 @@ Owner Reads, Downloads, Revokes, or Deletes
 
 **StorageDeletionOutbox** - Persist storage cleanup intent in PostgreSQL and retry it outside the request path.
 
-- `enqueue(array $storageKeys): void` - records keys and sizes in the caller's transaction
+- `enqueue(array $entries): void` - records each storage key, owner, and byte size in the caller's transaction
 - Pending deletions count toward storage until cleanup succeeds.
 
 ## Low-Level Design

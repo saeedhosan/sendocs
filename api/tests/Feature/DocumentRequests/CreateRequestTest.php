@@ -8,9 +8,9 @@ use App\Models\DocumentRequest;
 use App\Models\RequestItem;
 use App\Models\User;
 
-function createRequestAsOwner(array $attributes = []): array
+function createRequestAsOwner(array $attributes = [], ?User $owner = null): array
 {
-    $owner   = User::factory()->create();
+    $owner ??= User::factory()->create();
     $session = app(SessionService::class)->issue($owner);
     test()->withCredentials();
     useDevice(queuedSessionToken());
@@ -69,7 +69,8 @@ test('creates a request with ordered items and returns the magic link once', fun
     expect($request->owner_id)->toBe($result['owner']->getKey())
         ->and($request->token_hash)->toBe(hash('sha256', $token))
         ->and($request->token_hash)->not->toBe($token)
-        ->and($request->items()->count())->toBe(2);
+        ->and($request->items()->count())->toBe(2)
+        ->and($result['owner']->fresh()->remaining_request_quota)->toBe(9);
 });
 
 test('requires an authenticated owner and csrf token', function (): void {
@@ -94,17 +95,17 @@ test('rejects invalid titles and item counts', function (): void {
         createRequestAsOwner(['title' => $title])['response']->assertStatus(422);
     }
 
-    foreach ([[], array_fill(0, 11, ['label' => 'Item'])] as $items) {
+    foreach ([[], array_fill(0, 6, ['label' => 'Item'])] as $items) {
         createRequestAsOwner(['items' => $items])['response']->assertStatus(422);
     }
 
     createRequestAsOwner(['title' => str_repeat('a', 200), 'items' => [['label' => 'Item']]])['response']->assertCreated();
 });
 
-test('accepts one and ten items and preserves submitted order', function (): void {
+test('accepts one and five items and preserves submitted order', function (): void {
     createRequestAsOwner(['items' => [['label' => 'Only item']]])['response']->assertCreated();
 
-    $items  = array_map(fn (int $number): array => ['label' => "Item {$number}"], range(1, 10));
+    $items  = array_map(fn (int $number): array => ['label' => "Item {$number}"], range(1, 5));
     $result = createRequestAsOwner(['items' => $items]);
 
     $result['response']->assertCreated();
@@ -112,7 +113,7 @@ test('accepts one and ten items and preserves submitted order', function (): voi
     $requestId = $result['response']->json('request.id');
 
     expect(RequestItem::query()->where('request_id', $requestId)->orderBy('position')->pluck('position')->all())
-        ->toBe(range(1, 10))
+        ->toBe(range(1, 5))
         ->and(RequestItem::query()->where('request_id', $requestId)->orderBy('position')->pluck('label')->all())
         ->toBe(array_column($items, 'label'));
 });
@@ -142,11 +143,72 @@ test('rolls back the request and items when an item insert fails', function (): 
     $result['response']->assertStatus(500);
 
     expect(DocumentRequest::query()->count())->toBe(0)
-        ->and(RequestItem::query()->count())->toBe(0);
+        ->and(RequestItem::query()->count())->toBe(0)
+        ->and($result['owner']->fresh()->remaining_request_quota)->toBe(10);
+});
+
+test('limits Free owners to five active requests and frees slots for revoked or expired requests', function (): void {
+    $owner      = User::factory()->create();
+    $requestIds = [];
+
+    foreach (range(1, 5) as $number) {
+        $response = createRequestAsOwner(['title' => "Request {$number}"], $owner)['response'];
+        $response->assertCreated();
+        $requestIds[] = $response->json('request.id');
+    }
+
+    createRequestAsOwner(['title' => 'Request 6'], $owner)['response']
+        ->assertStatus(409)
+        ->assertJsonPath('error.code', 'active_request_limit_reached');
+
+    DocumentRequest::query()->whereKey($requestIds[0])->update(['expires_at' => now()->subMinute()]);
+    createRequestAsOwner(['title' => 'Replacement 1'], $owner)['response']->assertCreated();
+
+    DocumentRequest::query()->whereKey($requestIds[1])->update(['revoked_at' => now()]);
+    createRequestAsOwner(['title' => 'Replacement 2'], $owner)['response']->assertCreated();
+});
+
+test('enforces ten lifetime creations after requests are deleted, revoked, or expired', function (): void {
+    $owner = User::factory()->create();
+
+    foreach (range(1, 10) as $number) {
+        $response = createRequestAsOwner(['title' => "Request {$number}"], $owner)['response'];
+        $response->assertCreated();
+        $requestId = $response->json('request.id');
+
+        if ($number % 3 === 0) {
+            DocumentRequest::query()->whereKey($requestId)->delete();
+        } elseif ($number % 3 === 1) {
+            DocumentRequest::query()->whereKey($requestId)->update(['revoked_at' => now()]);
+        } else {
+            DocumentRequest::query()->whereKey($requestId)->update(['expires_at' => now()->subMinute()]);
+        }
+    }
+
+    createRequestAsOwner(['title' => 'Request 11'], $owner)['response']
+        ->assertStatus(409)
+        ->assertJsonPath('error.code', 'request_creation_quota_exhausted');
+
+    expect($owner->fresh()->remaining_request_quota)->toBe(0);
+});
+
+test('Pro and Max owners bypass Free request limits', function (): void {
+    foreach ([User::PLAN_PRO, User::PLAN_MAX] as $plan) {
+        $owner = User::factory()->create();
+        $owner->forceFill(['plan' => $plan])->save();
+
+        foreach (range(1, 11) as $number) {
+            $response = createRequestAsOwner(['title' => "Request {$number}"], $owner)['response'];
+            $response->assertCreated();
+        }
+
+        expect($owner->fresh()->remaining_request_quota)->toBe(10);
+    }
 });
 
 test('rate limits request creation to 120 attempts per minute per owner', function (): void {
-    $owner   = User::factory()->create();
+    $owner = User::factory()->create();
+    $owner->forceFill(['plan' => User::PLAN_MAX])->save();
     $session = app(SessionService::class)->issue($owner);
     test()->withCredentials();
     useDevice(queuedSessionToken());
