@@ -229,7 +229,7 @@ The portal adds nothing to the server schema. Every value it shows comes from th
 - Rejected files never touch network.
 - Server still determines sniffed MIME type (local check is a courtesy).
 - Accepted types shown in picker.
-- Size cap 25 MB; max 10 items; both shown on screen.
+- Size cap 25 MB; max 5 items; both shown on screen.
 
 **Transfer Feedback**
 
