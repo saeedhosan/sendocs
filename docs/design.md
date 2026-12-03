@@ -47,11 +47,9 @@ This system does one job, one request, one link, one place for the files, with e
 
 ### Free Plan Limits
 
-- Free owners can have at most 5 active requests and create at most 10 requests over the lifetime of the account.
-- Free owners can store up to 250 MB in total; each file is limited to 25 MB.
-- Each request contains 1–5 required document items, with one uploaded file per item.
-- A request is active when `revoked_at IS NULL` and `expires_at > now()`; completed requests count until revoked, expired, or deleted.
-- Free-plan request and storage quotas are enforced atomically. Pro and Max bypass the lifetime request-creation quota; their other limits remain undecided.
+- 5 active requests; 10 lifetime creations.
+- 1–5 items per request; 25 MB per file; 250 MB total storage.
+- Deletion, revocation, and expiry do not restore creation quota. Pro and Max bypass it.
 
 
 ### Functional Requirements
@@ -200,7 +198,7 @@ We wil define the main core table we need for this system and for details databa
 - `password (VARCHAR 255)` - Argon2id hash; never logged or returned.
 - `email_verified_at (TIMESTAMPTZ, nullable)` - The verification link is used.
 - `created_at (TIMESTAMPTZ)` - creation time.
-- `remaining_request_quota (INTEGER)` - Free-plan lifetime request creations remaining; defaults to 10. Decrement on successful request creation and never restore on request deletion, revocation, or expiry. Pro and Max bypass this quota.
+- `remaining_request_quota (INTEGER)` - Free lifetime creations remaining; defaults to 10 and decrements on successful creation. Pro and Max bypass it.
 
 **sessions**
 
@@ -333,7 +331,7 @@ Enforced server-side:
 
 - **Names:** The original filename is stored for display only; rest server-generated.
 - **Maximum size:** `25 MB` per file, rejected with `413` before the body is buffered.
-- **Free-plan storage:** `250 MB` total per owner. Reject an upload that exceeds the remaining quota with `409 storage_limit_exceeded`; paid-plan storage limits are undecided.
+- **Free storage:** `250 MB` per owner; excess uploads return `409 storage_limit_exceeded`.
 - **Allowed types:** PDF, JPEG, PNG, DOCX, XLSX, CSV, TXT.
 - **Validation:**
     - The type is sniffed from content, never from the Content-Type header.
