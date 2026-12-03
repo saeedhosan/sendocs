@@ -17,7 +17,8 @@ info:
 
     | Limit | Value |
     | --- | --- |
-    | Items per request | 1 to 10 |
+    | Active requests per free owner | 5 |
+    | Items per request | 1 to 5 |
     | Request title | 200 characters |
     | Item label | 200 characters |
     | File size | 25 MB, enforced while streaming |
@@ -485,7 +486,7 @@ paths:
       tags: [Document Requests]
       operationId: createRequest
       summary: Create a request and its items.
-      description: The magic link is returned only in this response. Display it once and do not persist it client-side.
+      description: Returns the magic link once. Free: 5 active requests and 10 lifetime creations. Pro and Max bypass the lifetime quota.
       security: [{ sessionCookie: [] }, { csrfToken: [] }]
       x-rate-limit: { limit: 120, window: 60, key: user }
       requestBody:
@@ -505,6 +506,23 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/CsrfFailed"
+        "409":
+          description: Active-request or Free lifetime creation quota reached.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              examples:
+                activeRequestLimit:
+                  value:
+                    error:
+                      code: active_request_limit_reached
+                      message: You have reached the 5 active request limit.
+                requestCreationQuota:
+                  value:
+                    error:
+                      code: request_creation_quota_exhausted
+                      message: You have used all 10 Free request creations.
         "422":
           $ref: "#/components/responses/ValidationFailed"
         "429":
@@ -660,9 +678,7 @@ paths:
                   type: string
                   format: binary
                   description: |
-                    At most 25 MB. The type is sniffed from the content and must be one
-                    of PDF, JPEG, PNG, DOCX, XLSX, CSV, or TXT, and must agree with the
-                    file extension. The filename is display only and never becomes a path.
+                    25 MB per file; Free accounts have 250 MB total storage. Pending deletions count until cleanup succeeds. Content must match an allowed type and its extension.
       responses:
         "200":
           description: Stored, with the updated portal view.
@@ -673,7 +689,22 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
         "409":
-          $ref: "#/components/responses/DuplicateUpload"
+          description: Duplicate upload or Free storage quota reached.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              examples:
+                duplicateUpload:
+                  value:
+                    error:
+                      code: duplicate_upload
+                      message: A file has already been uploaded for this item.
+                storageLimit:
+                  value:
+                    error:
+                      code: storage_limit_exceeded
+                      message: The request owner has reached the storage limit.
         "410":
           $ref: "#/components/responses/InvalidLink"
         "413":
@@ -862,6 +893,16 @@ components:
             error:
               code: password_not_supported
               message: Password operations are not available for this account.
+    ActiveRequestLimitReached:
+      description: The owner already has 5 active document requests on the free plan.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            error:
+              code: active_request_limit_reached
+              message: You have reached the 5 active request limit.
     DuplicateUpload:
       description: The item already has a file, so this upload was discarded.
       content:
@@ -872,8 +913,18 @@ components:
             error:
               code: duplicate_upload
               message: A file has already been uploaded for this item.
+    StorageLimitExceeded:
+      description: The Free-plan owner has reached the 250 MB aggregate storage quota. Pending object deletions count until cleanup succeeds.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            error:
+              code: storage_limit_exceeded
+              message: The request owner has reached the storage limit.
     FileTooLarge:
-      description: Over the 25 MB cap, rejected before the body was buffered.
+      description: Over the 25 MB per-file cap, rejected before the body was buffered.
       content:
         application/json:
           schema:
@@ -903,7 +954,7 @@ components:
               code: validation_failed
               message: Check the highlighted fields.
               details:
-                items: "Between 1 and 10 items are required."
+                items: "Between 1 and 5 items are required."
     RateLimited:
       description: Rate limit exceeded.
       headers:
@@ -1080,7 +1131,7 @@ components:
         items:
           type: array
           minItems: 1
-          maxItems: 10
+          maxItems: 5
           description: Labels in display order; duplicates are allowed.
           items:
             type: object
@@ -1122,11 +1173,11 @@ components:
         uploaded:
           type: integer
           minimum: 0
-          maximum: 10
+          maximum: 5
         total:
           type: integer
           minimum: 1
-          maximum: 10
+          maximum: 5
         lastActivityAt:
           type: string
           format: date-time
@@ -1189,7 +1240,7 @@ components:
         position:
           type: integer
           minimum: 1
-          maximum: 10
+          maximum: 5
         state:
           $ref: "#/components/schemas/ItemState"
         document:
@@ -1213,11 +1264,11 @@ components:
         uploaded:
           type: integer
           minimum: 0
-          maximum: 10
+          maximum: 5
         total:
           type: integer
           minimum: 1
-          maximum: 10
+          maximum: 5
         lastActivityAt:
           type: string
           format: date-time
@@ -1235,7 +1286,7 @@ components:
         items:
           type: array
           minItems: 1
-          maxItems: 10
+          maxItems: 5
           items:
             $ref: "#/components/schemas/RequestItem"
 
@@ -1276,11 +1327,11 @@ components:
         uploaded:
           type: integer
           minimum: 0
-          maximum: 10
+          maximum: 5
         total:
           type: integer
           minimum: 1
-          maximum: 10
+          maximum: 5
         lastActivityAt:
           type: string
           format: date-time
@@ -1293,7 +1344,7 @@ components:
         items:
           type: array
           minItems: 1
-          maxItems: 10
+          maxItems: 5
           description: Includes all items, whether uploaded or not.
           items:
             $ref: "#/components/schemas/PortalItem"
@@ -1316,7 +1367,7 @@ components:
         position:
           type: integer
           minimum: 1
-          maximum: 10
+          maximum: 5
         state:
           $ref: "#/components/schemas/ItemState"
         file:

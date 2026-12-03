@@ -144,9 +144,9 @@ The portal adds nothing to the server schema. Every value it shows comes from th
 - **Payload:** `file` (multipart)
 - **Response:** `200` - the updated portal view
 - **Failure:** `404` - the item is not on the request this token resolved
-- **Failure:** `409` - the item already has a file
-- **Failure:** `410` - unknown, malformed, expired, revoked, or tampered, one identical body
-- **Failure:** `413` - over the 25 MB cap
+- **Failure:** `409` - duplicate upload or Free storage quota reached
+- **Failure:** `410` - invalid, expired, or revoked link (identical response).
+- **Failure:** `413` - over the 25 MB per-file cap
 - **Failure:** `415` - sniffed type not allowed, or extension mismatch
 - **Failure:** `429` - rate limited (30 uploads per hour per IP)
 
@@ -229,7 +229,7 @@ The portal adds nothing to the server schema. Every value it shows comes from th
 - Rejected files never touch network.
 - Server still determines sniffed MIME type (local check is a courtesy).
 - Accepted types shown in picker.
-- Size cap 25 MB; max 10 items; both shown on screen.
+- Show the 25 MB file cap and 5-item maximum; the server enforces aggregate storage.
 
 **Transfer Feedback**
 
