@@ -151,6 +151,10 @@ final readonly class UploadDocument
 
                 $document->save();
 
+                // Track the intended key before I/O: a storage adapter can throw
+                // after the object was written, and that object still needs cleanup.
+                $stored = $storageKey;
+
                 // Keep the owner lock while writing the object and committing
                 // metadata so concurrent uploads cannot overspend the quota.
                 $storedKey = Storage::putFileAs(
