@@ -6,12 +6,13 @@ This document defines how document requests work for owners. It covers creating 
 
 ### Free Plan Limits
 
-- Until paid plans are introduced, every owner uses the free plan and may have at most 5 active document requests.
-- A request is active when `revoked_at IS NULL` and `expires_at` is later than the current time. Completed requests still count while their links remain active.
-- Revoked, expired, and deleted requests do not count toward the limit.
-- The limit applies to active requests, not lifetime request creation.
-- Check the count and create the request in one transaction with concurrency protection, so simultaneous creates cannot take an owner over 5 active requests.
-- When the owner already has 5 active requests, creation returns `409 active_request_limit_reached` and creates nothing.
+- Free owners may have at most 5 active document requests and 10 successful request creations over the lifetime of the account.
+- A request is active when `revoked_at IS NULL` and `expires_at` is later than the current time. Completed requests still count while their links remain active. Revoked, expired, and deleted requests do not count toward the active limit.
+- Each request contains 1–5 required document items, with one uploaded file per item.
+- Free owners have 250 MB of total stored-file capacity per account; each file is limited to 25 MB.
+- `users.remaining_request_quota` defaults to 10 for Free accounts. Decrement it once for each successfully created request; never restore it when a request is deleted, revoked, or expires.
+- Pro and Max bypass the lifetime request-creation quota. Their active-request, per-file, and storage limits are not yet defined.
+- Enforce active-request and lifetime-creation limits atomically with request creation. When the active limit is reached, return `409 active_request_limit_reached`; when the remaining lifetime quota is zero, return `409 request_creation_quota_exhausted`. A rejected create writes no request, items, or token hash.
 
 
 ### In Scope
@@ -149,12 +150,12 @@ Owner Reads, Downloads, Revokes, or Deletes
 
 **POST /api/v1/requests** - Create a request with its required items.
 
-- Free plan: at most 5 active requests per owner; each request has 1–5 items. Revoked or expired requests do not count; completed requests count until their link is revoked or expires.
+- Free plan: at most 5 active requests and 10 lifetime request creations per owner; each request has 1–5 items. Revoked or expired requests do not count toward the active limit; completed requests count until revoked or expired. Pro and Max bypass the lifetime creation quota.
 
 - **Payload:** `title`, `items` (1–5 labels, in display order)
 - **Response:** `201` - request, items, and the magic link, shown once
 - **Failure:** `401` - no valid session
-- **Failure:** `409` - the owner already has 5 active requests (`active_request_limit_reached`).
+- **Failure:** `409` - the owner has 5 active requests (`active_request_limit_reached`) or has no lifetime creations remaining (`request_creation_quota_exhausted`).
 - **Failure:** `422` - title or item count out of range, with per-field details
 - **Failure:** `429` - rate limited (120 per minute)
 
@@ -254,15 +255,16 @@ Owner Reads, Downloads, Revokes, or Deletes
 
 **StorageDeletionOutbox** - Persist storage cleanup intent in PostgreSQL and retry it outside the request path.
 
-- `enqueue(array $storageKeys): void` - inserts keys in the caller's transaction
-- `processBatch(): int` - attempts up to 100 pending deletions and keeps failures for retry
+- `enqueue(array $storageKeys): void` - inserts keys and their byte sizes in the caller's transaction
+- `processBatch(): int` - attempts up to 100 pending deletions and keeps failures for retry; pending bytes continue to count against the owner's storage quota until object deletion succeeds
 
 ## Low-Level Design
 
 **Request Creation**
 
-- Before creating a request, count the owner's active requests (`revoked_at IS NULL` and `expires_at > now()`). Completed requests remain active until revoked or expired.
-- Enforce the 5-request cap in the same transaction as creation, using a concurrency-safe owner-level lock or equivalent. A rejected create writes no request, items, or token hash.
+- Before creating a request, check the owner's active request count and, for Free accounts, `remaining_request_quota`.
+- Enforce both Free-plan checks and the request insert in one transaction with a concurrency-safe owner-level lock. Decrement `remaining_request_quota` in that transaction only when creation succeeds. Pro and Max skip the lifetime quota check and decrement.
+- A rejected create writes no request, items, or token hash and does not consume quota.
 
 - The request, its items, and the magic-link hash are inserted in one transaction.
 - title is trimmed, collapsed, and capped at 200 characters.
@@ -304,7 +306,8 @@ Owner Reads, Downloads, Revokes, or Deletes
 **Upload Validation**
 
 - Size cap enforced while streaming.
-- Over 25 MB returns 413; connection closed.
+- Over 25 MB per file returns 413; connection closed.
+- For Free owners, reject an upload when the owner's stored files plus pending object deletions would exceed 250 MB with `409 storage_limit_exceeded`.
 - MIME type sniffed from content bytes, not Content-Type header.
 - Sniffed type must be in allowlist and match file extension.
 - Allowed: PDF, JPEG, PNG, DOCX, XLSX, CSV, TXT.
@@ -506,6 +509,8 @@ Owner Reads, Downloads, Revokes, or Deletes
 | `403`  | `csrf_failed`       | Valid session, missing or mismatched token.                    |
 | `404`  | `not_found`         | Request, item, or document missing, or owned by another owner. |
 | `409`  | `active_request_limit_reached` | The owner already has 5 active requests. |
+| `409`  | `request_creation_quota_exhausted` | The Free owner's 10 lifetime request creations are used. |
+| `409`  | `storage_limit_exceeded` | The Free owner's stored and pending-deletion files would exceed 250 MB. |
 | `409`  | `duplicate_upload`  | The item already has a file.                                   |
 | `413`  | `file_too_large`    | Over 25 MB, rejected before buffering.                         |
 | `415`  | `unsupported_type`  | Sniffed type not allowed, or extension mismatch.               |
@@ -558,9 +563,16 @@ belong to the portal surface, defined in secure-magic-link.md.
 - The link appears once; a later GET /requests/{id} never returns it.
 - Create with 0 or 6 items returns 422 and writes nothing.
 - Create with 5 active requests returns 409 `active_request_limit_reached` and writes nothing.
+- A Free account starts with 10 remaining request creations; each successful create decrements it once.
+- Deleting, revoking, or expiring a request never restores lifetime request quota.
+- A Free account with zero remaining request quota receives 409 `request_creation_quota_exhausted`; failed creates do not consume quota.
+- Pro and Max bypass lifetime request quota validation and decrement.
+- Concurrent creates cannot overspend the lifetime request quota.
 - Revoked and expired requests do not count toward the active limit; completed but unrevoked and unexpired requests do count.
 - Deleting or revoking an active request frees one slot; an expired request does not consume a slot.
 - Concurrent creates cannot take an owner above 5 active requests.
+- A Free upload that would exceed 250 MB returns 409 `storage_limit_exceeded` and stores no document.
+- Deleting a document releases storage quota only after its object deletion succeeds; failed cleanup remains counted while pending in the outbox.
 - Create with a duplicate label succeeds.
 - List returns only the caller's requests, newest first.
 - limit defaults to 20, caps at 100, and rejects 101.
