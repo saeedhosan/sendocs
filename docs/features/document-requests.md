@@ -149,10 +149,10 @@ Owner Reads, Downloads, Revokes, or Deletes
 
 - Request creation is limited by the owner's remaining plan quota; each request has between 1 and the plan's maximum items. Quota rules are defined in [subscription.md](../subscription.md).
 
-- **Payload:** `title`, `items` (1–5 labels, in display order)
+- **Payload:** `title`, `items` (1 to the current plan's item limit, in display order)
 - **Response:** `201` - request, items, and the magic link, shown once
 - **Failure:** `401` - no valid session
-- **Failure:** `409` - the owner has 5 active requests (`active_request_limit_reached`) or has no lifetime creations remaining (`request_creation_quota_exhausted`).
+- **Failure:** `409` - the owner's request quota is exhausted (`request_creation_quota_exhausted`).
 - **Failure:** `422` - title or item count out of range, with per-field details
 - **Failure:** `429` - rate limited (120 per minute)
 
@@ -269,9 +269,9 @@ Owner Reads, Downloads, Revokes, or Deletes
 
 **Document Items**
 
-- Count must be 1–5, checked in the same transaction.
+- Count must be between 1 and the current plan's item limit, checked in the same transaction.
 - Items are immutable after creation.
-- Database enforces position between 1–5 and uniqueness per position.
+- Database enforces position between 1–20 and uniqueness per position.
 - position comes from array order, renumbered from 1.
 - Labels are trimmed and capped at 200 characters; empties return 422.
 - Duplicate labels are allowed.
@@ -301,7 +301,7 @@ Owner Reads, Downloads, Revokes, or Deletes
 **Upload Validation**
 
 - Size cap enforced while streaming.
-- Over 25 MB per file returns 413; connection closed.
+- A file exceeding the current plan's file-size limit returns 413; connection closed.
 - Lock the owner row while checking storage usage and persisting uploads. Pending deletions count until cleanup succeeds; failed uploads roll back document metadata.
 - MIME type sniffed from content bytes, not Content-Type header.
 - Sniffed type must be in allowlist and match file extension.
@@ -503,11 +503,10 @@ Owner Reads, Downloads, Revokes, or Deletes
 | `401`  | `unauthenticated`   | Missing, malformed, unknown, or expired session.               |
 | `403`  | `csrf_failed`       | Valid session, missing or mismatched token.                    |
 | `404`  | `not_found`         | Request, item, or document missing, or owned by another owner. |
-| `409`  | `active_request_limit_reached` | 5 active requests reached. |
-| `409`  | `request_creation_quota_exhausted` | Free lifetime quota exhausted. |
+| `409`  | `request_creation_quota_exhausted` | Current plan request quota exhausted. |
 | `409`  | `storage_limit_exceeded` | Free storage quota exhausted. |
 | `409`  | `duplicate_upload`  | The item already has a file.                                   |
-| `413`  | `file_too_large`    | Over 25 MB, rejected before buffering.                         |
+| `413`  | `file_too_large`    | Over the current plan's file-size limit, rejected before buffering. |
 | `415`  | `unsupported_type`  | Sniffed type not allowed, or extension mismatch.               |
 | `422`  | `validation_failed` | Title, item count, or cursor out of range.                     |
 | `429`  | `rate_limited`      | Bucket exhausted; includes Retry-After.                        |
@@ -557,12 +556,12 @@ belong to the portal surface, defined in secure-magic-link.md.
 - Create returns 201 with items in the submitted order and a magic link.
 - The link appears once; a later GET /requests/{id} never returns it.
 - Create with 0 or 6 items returns 422 and writes nothing.
-- Create with 5 active requests returns 409 `active_request_limit_reached` and writes nothing.
+- Create with exhausted request quota returns 409 `request_creation_quota_exhausted` and writes nothing.
 - Free starts with 10 creations; successful creates decrement quota. Deletion, revocation, expiry, and failed creates do not restore or consume it. Pro and Max bypass it.
-- Concurrent creates cannot exceed the lifetime quota.
+- Concurrent creates cannot exceed the applicable plan quota.
 - Revoked and expired requests do not count toward the active limit; completed but unrevoked and unexpired requests do count.
-- Deleting or revoking an active request frees one slot; an expired request does not consume a slot.
-- Concurrent creates cannot take an owner above 5 active requests.
+- Completing, deleting, revoking, or expiring a request does not restore consumed request quota.
+- Concurrent creates cannot exceed the applicable request quota.
 - Free uploads cannot exceed 250 MB, including pending deletions; failed uploads release reserved bytes.
 - Create with a duplicate label succeeds.
 - List returns only the caller's requests, newest first.
@@ -575,7 +574,7 @@ belong to the portal surface, defined in secure-magic-link.md.
 - Delete a document returns 204; a second call is 404; a foreign itemId is 404.
 - Deleting a document removes its object and allows re-upload.
 - A second upload to the same item returns 409 and the stored file is the first one.
-- A 25 MB file is accepted; 25 MB plus one byte is 413.
+- The maximum accepted file size depends on the current plan and is enforced before buffering.
 - A text file renamed to .pdf is 415; a real PDF named .txt is 415.
 - A false Content-Type header is ignored in favor of the sniffed type.
 - An unsupported type, such as a zip, is 415.
