@@ -48,7 +48,7 @@ This system does one job, one request, one link, one place for the files, with e
 
 ### Plan Requirements
 
-Plan limits, entitlements, and premium behavior are defined in [Subscription Design](subscription.md).
+Plan limits, entitlements, and subscription behavior are defined in [Subscription Design](subscription.md).
 
 
 ### Functional Requirements
