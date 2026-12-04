@@ -10,7 +10,7 @@ This system does one job, one request, one link, one place for the files, with e
 
 - **Auth and Access:** authentication and access control for owner accounts.
 - **Owner Dashboard:** list requests, view progress, revoke links, download files.
-- **Document Requests:** Free users get up to 5 client requests with 25 uploads; premium users get more.
+- **Document Requests:** Free users get 5 lifetime request creations; Pro and Max receive monthly request quotas.
 - **Secure Magic Link:** secure, expiring, revocable client access.
 - **Progress Tracking:** derived from uploaded documents, never stored.
 - **Client Portal:** clients view required items and upload files without an account.
@@ -85,7 +85,7 @@ _Environment: Ubuntu 26.04.1 LTS · AMD EPYC 7763 · 4 vCPU · 15.6 GiB RAM_
 ## Documentation Guide
 
 - [Design](docs/design.md) - system scope, data, architecture, deployment.
-- [Premium plans](docs/premium.md) - plans, entitlements, pricing, and premium system design.
+- [Subscription design](docs/subscription.md) - plans, quotas, billing, and subscription lifecycle.
 - [Decisions](docs/decisions.md) - architectural choices and their reasoning.
 - [Scalability](docs/scalability.md) - capacity targets, load-test, criteria, and requirements.
 - [Performance results](docs/performance.md) - recorded benchmark measurements.
