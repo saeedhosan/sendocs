@@ -134,7 +134,6 @@ The subscription system defines Free, Pro, and Max plans for Sendocs owners and 
 | `provider_customer_id` | VARCHAR(255) | UNIQUE, NULL | Provider customer reference |
 | `provider_subscription_id` | VARCHAR(255) | UNIQUE, NULL | Provider subscription reference |
 | `status` | VARCHAR(20) | NOT NULL | `free`, `active`, `past_due`, or `canceling` |
-
 | `requests_used` | INTEGER | NOT NULL, default 0, CHECK >= 0 | Request creations used in the current billing period |
 | `current_period_start` | TIMESTAMPTZ | NULL | Current paid billing period start; null for Free |
 | `current_period_end` | TIMESTAMPTZ | NULL | Renewal date and billing period end; null for Free |
