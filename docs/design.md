@@ -199,7 +199,7 @@ We wil define the main core table we need for this system and for details databa
 - `created_at (TIMESTAMPTZ)` - creation time.
 - `plan (VARCHAR 20)` - `free`, `pro`, or `max`; defaults to `free`.
 - `free_requests_used (INTEGER)` - Free lifetime request creations used; defaults to 0 and increments only after successful creation.
-- `subscriptions` stores one current paid subscription per user, including provider references, paid-plan usage, billing-period dates, cancellation state, and payment-failure state.
+- `subscriptions` stores one current subscription-state record per user, including provider references, paid-plan usage, billing-period dates, cancellation state, and payment-failure state.
 
 **sessions**
 
@@ -251,7 +251,7 @@ We wil define the main core table we need for this system and for details databa
 - `users` **1:N** `document_requests`
 - `users` **1:N** `sessions`
 - `users` **1:N** `account_tokens`
-- `users` **1:0..1** `subscriptions`
+- `users` **1:1** `subscriptions`
 - `document_requests` **1:N** `request_items`
 - `request_items` **1:1** `documents`
 
