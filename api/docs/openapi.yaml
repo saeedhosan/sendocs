@@ -17,9 +17,12 @@ info:
 
     | Limit | Value |
     | --- | --- |
-    | Active requests per free owner | 5 |
-    | Lifetime request creations per free owner | 10 |
-    | Total storage per free owner | 250 MB |
+    | Free request creations | 5 lifetime |
+    | Pro request creations | 25 per billing period |
+    | Max request creations | 100 per billing period |
+    | Free total storage | 250 MB |
+    | Pro total storage | 10 GB |
+    | Max total storage | 50 GB |
     | Items per request | 1 to 20 maximum; plan limit applies |
     | Request title | 200 characters |
     | Item label | 200 characters |
@@ -459,6 +462,25 @@ paths:
         "429":
           $ref: "#/components/responses/RateLimited"
 
+  /api/v1/account/usage:
+    get:
+      tags: [Owner Account]
+      operationId: getAccountUsage
+      summary: Get the authenticated owner's plan usage and limits.
+      security: [{ sessionCookie: [] }]
+      x-rate-limit: { limit: 120, window: 60, key: user }
+      responses:
+        "200":
+          description: Current plan, request quota, storage usage, and plan limits.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccountUsage"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
   /api/v1/requests:
     get:
       tags: [Document Requests]
@@ -518,8 +540,8 @@ paths:
                 activeRequestLimit:
                   value:
                     error:
-                      code: active_request_limit_reached
-                      message: You have reached the 5 active request limit.
+                      code: request_creation_quota_exhausted
+                      message: You have reached your plan's request quota.
                 requestCreationQuota:
                   value:
                     error:
@@ -680,7 +702,7 @@ paths:
                   type: string
                   format: binary
                   description: |
-                    25 MB per file; Free accounts have 250 MB total storage. Pending deletions count until cleanup succeeds. Content must match an allowed type and its extension.
+                    25 MB per file; Storage limits depend on the current plan. Pending deletions count until cleanup succeeds. Content must match an allowed type and its extension.
       responses:
         "200":
           description: Stored, with the updated portal view.
@@ -895,8 +917,7 @@ components:
             error:
               code: password_not_supported
               message: Password operations are not available for this account.
-    ActiveRequestLimitReached:
-      description: The owner already has 5 active document requests on the free plan.
+      description: The owner has exhausted the request quota for the current plan.
       content:
         application/json:
           schema:
@@ -916,7 +937,7 @@ components:
               code: duplicate_upload
               message: A file has already been uploaded for this item.
     StorageLimitExceeded:
-      description: The Free-plan owner has reached the 250 MB aggregate storage quota. Pending object deletions count until cleanup succeeds.
+      description: The owner has reached the aggregate storage quota for the current plan. Pending object deletions count until cleanup succeeds.
       content:
         application/json:
           schema:
@@ -1159,6 +1180,49 @@ components:
           type: string
           format: date-time
           description: 14 days after creation, clamped to a 90-day maximum.
+
+    AccountUsage:
+      type: object
+      required: [plan, requests, storage, itemsPerRequestLimit, maxFileSizeBytes]
+      properties:
+        plan:
+          type: string
+          enum: [free, pro, max]
+        requests:
+          type: object
+          required: [used, limit, remaining, resetsAt]
+          properties:
+            used:
+              type: integer
+              minimum: 0
+            limit:
+              type: integer
+              minimum: 1
+            remaining:
+              type: integer
+              minimum: 0
+            resetsAt:
+              type: string
+              format: date-time
+              nullable: true
+              description: Null for the non-resetting Free lifetime quota.
+        storage:
+          type: object
+          required: [usedBytes, limitBytes]
+          properties:
+            usedBytes:
+              type: integer
+              minimum: 0
+            limitBytes:
+              type: integer
+              minimum: 1
+        itemsPerRequestLimit:
+          type: integer
+          minimum: 1
+          maximum: 20
+        maxFileSizeBytes:
+          type: integer
+          minimum: 1
 
     RequestSummary:
       type: object
