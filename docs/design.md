@@ -18,7 +18,7 @@ This system does one job, one request, one link, one place for the files, with e
 ## Core Features
 
 - **Auth and Access:** authentication and access control for owner accounts.
-- **Document Requests:** owners create requests with 1–5 required documents.
+- **Document Requests:** owners create requests with 1–20 required documents, subject to plan limits.
 - **Secure Magic Link:** secure, expiring, revocable client access.
 - **Progress Tracking:** derived from uploaded documents, never stored.
 - **Owner Dashboard:** list requests, view progress, revoke links, download files.
@@ -28,7 +28,7 @@ This system does one job, one request, one link, one place for the files, with e
 ## Table of Contents
 
 - [Core Features](#core-features)
-- [Premium Plans](premium.md)
+- [Subscription Design](subscription.md)
 - [Requirements](#requirements)
 - [UX and UI](#ux-and-ui)
 - [Assumptions](#assumptions)
@@ -48,7 +48,7 @@ This system does one job, one request, one link, one place for the files, with e
 
 ### Plan Requirements
 
-Plan limits, entitlements, and premium behavior are defined in [Premium Plans](premium.md).
+Plan limits, entitlements, and subscription behavior are defined in [Subscription Design](subscription.md).
 
 
 ### Functional Requirements
@@ -57,7 +57,7 @@ Plan limits, entitlements, and premium behavior are defined in [Premium Plans](p
 - Owner can reset and change password.
 - Owner can verify their email address.
 - Owner can delete their account and everything it owns.
-- Owner can create a request with 1–5 required documents.
+- Owner can create a request with 1–20 required documents, subject to plan limits.
 - Owner receives the magic link once at creation.
 - Owner can view a request and download its documents.
 - Owner can delete an uploaded document to be replaced.
@@ -89,7 +89,7 @@ Plan limits, entitlements, and premium behavior are defined in [Premium Plans](p
 - E-signatures and agreements.
 - Client accounts and passwords.
 - Audit logs, retention policies, and virus scanning.
-- Billing, pricing, and waitlists.
+- Waitlists.
 
 ## UX and UI
 
@@ -198,7 +198,8 @@ We wil define the main core table we need for this system and for details databa
 - `email_verified_at (TIMESTAMPTZ, nullable)` - The verification link is used.
 - `created_at (TIMESTAMPTZ)` - creation time.
 - `plan (VARCHAR 20)` - `free`, `pro`, or `max`; defaults to `free`.
-- `remaining_request_quota (INTEGER)` - Free lifetime creations remaining; defaults to 10 and decrements on successful creation. Pro and Max bypass it.
+- `free_requests_used (INTEGER)` - Free lifetime request creations used; defaults to 0 and increments only after successful creation.
+- `subscriptions` stores one current subscription-state record per user, including provider references, paid-plan usage, billing-period dates, cancellation state, and payment-failure state.
 
 **sessions**
 
@@ -250,6 +251,7 @@ We wil define the main core table we need for this system and for details databa
 - `users` **1:N** `document_requests`
 - `users` **1:N** `sessions`
 - `users` **1:N** `account_tokens`
+- `users` **1:1** `subscriptions`
 - `document_requests` **1:N** `request_items`
 - `request_items` **1:1** `documents`
 
@@ -279,8 +281,8 @@ We wil define the main core table we need for this system and for details databa
 
 **Constraints:**
 
-- A request holds 1–5 items, checked in the transaction that creates them.
-- Item position is 1 to 5 and unique per request, enforced by the database.
+- A request holds 1–20 items maximum; the current plan's lower item limit is enforced in the creation transaction.
+- Item position is 1 to 20 and unique per request, enforced by the database.
 
 **Scaling:**
 
@@ -316,6 +318,10 @@ We defined the core endpoints we need for the design and rest live at document-r
 - `POST /requests/{id}/revoke: 200 Request` - revoke the link.
 - `DELETE /requests/{id}: 204` - delete the request and its files.
 
+### Account Usage
+
+- `GET /account/usage: 200 AccountUsage` - return the authenticated owner's current plan, request quota, storage usage, and plan limits.
+
 ### Client Portal
 
 We defined the core endpoints we need for the design and rest live at client-portal.md
@@ -330,7 +336,7 @@ We defined the core limits we need for the design and rest live at docs/features
 Enforced server-side:
 
 - **Names:** The original filename is stored for display only; rest server-generated.
-- **Maximum size:** `25 MB` per file, rejected with `413` before the body is buffered.
+- **Maximum size:** `50 MB` absolute maximum per file, with the effective plan limit enforced before the body is buffered.
 - **Free storage:** `250 MB` per owner; excess uploads return `409 storage_limit_exceeded`.
 - **Allowed types:** PDF, JPEG, PNG, DOCX, XLSX, CSV, TXT.
 - **Validation:**

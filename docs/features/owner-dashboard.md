@@ -10,6 +10,7 @@ The signed-in dashboard lets owners view, track, and manage document requests. I
 - Request detail: header, items, per-item state, files, action bar.
 - New request form: item entry, ordering, validation feedback.
 - Navigation between screens, account menu, and sign-out.
+- Billing & Usage page showing the current plan and usage.
 - Link sharing, including once-only reveal.
 - Confirmations for revoke, delete document, and delete request.
 - Session-aware states: signed out, expired, CSRF failure.
@@ -35,6 +36,7 @@ The signed-in dashboard lets owners view, track, and manage document requests. I
 - `/requests/new` - create a new request.
 - `/requests/{id}` - View and manage the request detail.
 - `/settings/password`, `/settings/delete` - covered by auth-and-access.md.
+- `/account/billing` - Billing & Usage, with rules in [subscription.md](../subscription.md).
 
 **User Flow**
 
@@ -71,7 +73,7 @@ Dashboard Shows Progress on Return
 **Foundation Screens**
 
 - Request list: title, status, progress, uploaded/total counts, last activity.
-- New request: title, 1–5 item rows, add/remove/reorder; disable creation at 5 active requests and explain that revoking, expiry, or deletion frees a slot.
+- New request: title, item rows within the current plan limit, add/remove/reorder; explain when the request quota is exhausted.
 - Request detail: status, expiry, item states, file actions, and link controls.
 - Link revealed once: copy first, with visible text fallback.
 - Empty dashboard: one sentence, one action, no sample data.
@@ -83,6 +85,7 @@ Dashboard Shows Progress on Return
 - Request detail from list row.
 - Dashboard from brand and every detail screen.
 - Account settings and sign out from user menu.
+- Billing & Usage appears after Profile in the account menu.
 - After completed actions, navigate to dashboard (never dead detail URL).
 
 **Discovery Screens**
@@ -181,6 +184,8 @@ It adds no table and no migration; every value it shows comes from the request A
 ## API Design
 
 ### Consumed Endpoints
+
+**GET /api/v1/account/usage** - Current plan, request quota, storage usage, and plan limits; defined in [subscription.md](../subscription.md).
 
 **GET /api/v1/requests** - One page for the list.
 
