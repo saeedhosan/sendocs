@@ -11,7 +11,7 @@ This document defines how authentication and authorization work for the owner ac
 - Owner can signup and signin using auth provider google.
 - Owner can look up their current session and logout, delete session.
 - Owner can request and complete password reset when custom register.
-- Owner can delete their account and everything it owns at any time.
+- Owner can delete their account and everything it owns after any paid subscription has ended and the account is on the Free plan.
 - Owner can be authenticated and authorized to access only their own data.
 - Owner can verify their email address when signup with email and password.
 - The system issues secure session cookies with hashed tokens.
@@ -695,6 +695,7 @@ Only the guard boundary is noted here; the endpoint itself is defined in secure-
 - Mail is asserted through a faked queue, never a live send.
 - A failed job retries, then logs, and the owner can still resend.
 - Account deletion requires the password and the matching confirmation, then cascades.
+- Account deletion is blocked while a paid subscription is active, past due, scheduled to cancel, or in its grace period; the owner must cancel and wait until the subscription ends.
 - Expired, revoked, tampered, and malformed portal links each return 410
 - portal link byte-identical body, and a malformed token never reaches the database.
 - A token paired with another request's itemId returns 404.
