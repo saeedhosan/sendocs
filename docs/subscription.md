@@ -73,7 +73,8 @@ The subscription system defines Free, Pro, and Max plans for Sendocs owners and 
 
 - **Retries:** Three payment retry attempts, one per day.
 - **Grace period:** Three days; the paid plan remains active during the grace period.
-- **Refunds:** Manual review; follow the payment provider's policy and applicable requirements.
+- **Refunds:** Manual review; a full refund ends the paid subscription and moves the owner to Free.
+- **Disputes:** Suspend paid entitlements while a chargeback or payment dispute is unresolved. Restore the paid plan if the dispute is upheld; move the owner to Free if it is lost.
 
 ## Subscription Lifecycle
 
@@ -86,7 +87,10 @@ The subscription system defines Free, Pro, and Max plans for Sendocs owners and 
 | active | Cancellation requested | canceling | Paid access until current period ends |
 | canceling | Resume before period end | active | Paid access continues |
 | canceling | Current period ends | free | Free plan limits apply |
-| active | Upgrade payment succeeds | active | New plan applies immediately |
+| active | Upgrade payment succeeds | active | New plan applies immediately; current-period request usage carries over |
+| active | Payment dispute opened | disputed | Paid entitlements are suspended until resolution |
+| disputed | Dispute upheld | active | Existing paid plan and access are restored |
+| disputed | Dispute lost | free | Free plan limits apply |
 | active | Downgrade requested | active | Current plan remains until next renewal |
 
 - `free` is the user's plan when no paid subscription is active; it is not a Stripe subscription status.
@@ -98,6 +102,7 @@ The subscription system defines Free, Pro, and Max plans for Sendocs owners and 
 
 - **Effective:** Immediately after successful payment.
 - **Proration:** Charge the prorated price difference for the remaining current billing period.
+- **Usage:** Carry the current request usage counter into the upgraded plan; apply the new plan limit immediately without resetting usage.
 
 **Downgrades**
 
@@ -114,6 +119,7 @@ The subscription system defines Free, Pro, and Max plans for Sendocs owners and 
 - **Effective:** At the end of the current billing period.
 - **Resume:** Allow resuming before the current billing period ends; after expiry, the user must subscribe again.
 - **Data retention:** No automatic deletion due to cancellation or downgrade; normal owner deletion and account deletion rules still apply.
+- **Account deletion:** Block account deletion while a paid subscription is active, past due, scheduled to cancel, or in its grace period. The owner must cancel the subscription and wait until it has ended and the account is on Free before deleting the account.
 
 ## Data Model
 
@@ -132,9 +138,9 @@ The subscription system defines Free, Pro, and Max plans for Sendocs owners and 
 | `id` | UUID | PK | Subscription identifier |
 | `user_id` | UUID | FK users.id, UNIQUE | One current subscription record per user |
 | `provider` | VARCHAR(20) | NULL | `stripe` for paid subscriptions; null for Free |
-| `provider_customer_id` | VARCHAR(255) | UNIQUE, NULL | Provider customer reference |
-| `provider_subscription_id` | VARCHAR(255) | UNIQUE, NULL | Provider subscription reference |
-| `status` | VARCHAR(20) | NOT NULL | `free`, `active`, `past_due`, or `canceling` |
+| `provider_customer_id` | VARCHAR(255) | UNIQUE(provider, provider_customer_id), NULL | Provider customer reference |
+| `provider_subscription_id` | VARCHAR(255) | UNIQUE(provider, provider_subscription_id), NULL | Provider subscription reference |
+| `status` | VARCHAR(20) | NOT NULL | `free`, `active`, `past_due`, `canceling`, or `disputed` |
 | `requests_used` | INTEGER | NOT NULL, default 0, CHECK >= 0 | Request creations used in the current billing period |
 | `current_period_start` | TIMESTAMPTZ | NULL | Current paid billing period start; null for Free |
 | `current_period_end` | TIMESTAMPTZ | NULL | Renewal date and billing period end; null for Free |
@@ -149,20 +155,28 @@ The subscription system defines Free, Pro, and Max plans for Sendocs owners and 
 | Column | Type | Key / Constraint | Purpose |
 | --- | --- | --- | --- |
 | `id` | UUID | PK | Processing record identifier |
-| `provider_event_id` | VARCHAR(255) | UNIQUE, NOT NULL | Prevent duplicate webhook processing |
+| `provider_event_id` | VARCHAR(255) | NOT NULL | Event identifier from the provider |
 | `provider` | VARCHAR(20) | NOT NULL | Event provider |
-| `processed_at` | TIMESTAMPTZ | NOT NULL | Successful processing time |
+| `status` | VARCHAR(20) | NOT NULL, default `pending` | `pending`, `processing`, `processed`, or `failed` |
+| `attempt_count` | INTEGER | NOT NULL, default 0, CHECK >= 0 | Number of processing attempts |
+| `last_attempt_at` | TIMESTAMPTZ | NULL | Most recent processing attempt |
+| `next_retry_at` | TIMESTAMPTZ | NULL | Scheduled retry time |
+| `processed_at` | TIMESTAMPTZ | NULL | Successful processing time |
+| `last_error` | TEXT | NULL | Sanitized summary of the last failure; never store secrets or payload credentials |
+| | | UNIQUE(provider, provider_event_id) | Provider-scoped idempotency key |
 
 **Indexes**
 
 - `subscriptions.user_id`: enforce one current subscription per user and support account lookup.
-- `subscriptions.provider_subscription_id`: locate a subscription from provider events.
-- `billing_webhook_events.provider_event_id`: enforce webhook idempotency.
+- `subscriptions(provider, provider_customer_id)`: locate a provider customer without cross-provider collisions.
+- `subscriptions(provider, provider_subscription_id)`: locate a subscription from provider events without cross-provider collisions.
+- `billing_webhook_events(provider, provider_event_id)`: enforce provider-scoped webhook idempotency.
+- `billing_webhook_events(status, next_retry_at)`: find pending and retryable events.
 
 **Relationships**
 
 - `users` → `subscriptions`: one-to-one; one current subscription-state record is maintained for every user.
-- `users` → `billing_webhook_events`: no direct relationship; provider events are globally unique.
+- `users` → `billing_webhook_events`: no direct relationship; provider events are unique within each provider.
 
 ## API Design
 
@@ -218,9 +232,11 @@ Returns the authenticated owner's current plan, usage, and limits. The backend i
 **Processing Rules**
 
 - **Signature:** Verify the Stripe signature using the endpoint secret before processing.
-- **Duplicates:** Store each provider event ID under a unique constraint and process it once.
+- **Duplicates:** Store each event under `UNIQUE(provider, provider_event_id)` and process it once.
+- **State:** Create the event record as `pending`, mark it `processing` during work, then `processed` or `failed` when the attempt ends.
+- **Retries:** Increment `attempt_count`, record `last_attempt_at`, and set `next_retry_at` for transient failures. Retry failed events with backoff; alert after repeated failures and retain the event for recovery.
+- **Recovery:** Reclaim stale `processing` events after a worker interruption; never mark an event processed before its subscription update commits.
 - **Out-of-order:** Retrieve the current subscription from Stripe and apply the latest provider state instead of trusting event arrival order.
-- **Failures:** Retry transient failures; alert after repeated processing failures and rely on provider redelivery.
 
 ## Security
 
@@ -241,6 +257,9 @@ Returns the authenticated owner's current plan, usage, and limits. The backend i
 - Verify quota consumption occurs only after successful request creation.
 - Verify completed, deleted, revoked, and expired requests do not restore quota.
 - Verify prorated upgrade and renewal-period boundaries.
+- Verify upgrades carry current-period request usage without resetting the counter.
+- Verify full refunds, disputed payments, and dispute resolution update paid access correctly.
+- Verify account deletion is blocked until the paid subscription has ended.
 
 **Feature Tests**
 
@@ -249,8 +268,10 @@ Returns the authenticated owner's current plan, usage, and limits. The backend i
 - Downgrade and cancellation preserve existing requests and files.
 - Over-limit new actions are blocked under the effective plan.
 - Usage endpoint returns only the authenticated owner's usage.
-- Invalid webhook signatures are rejected and duplicate events are processed once.
-- Payment failure retries and grace-period transitions apply the documented rules.
+- Invalid webhook signatures are rejected and duplicate events are processed once per provider.
+- Webhook failures persist retry state, recover stale processing records, and alert after repeated failures.
+- Payment failure retries, grace-period transitions, refunds, and dispute outcomes apply the documented rules.
+- Account deletion is rejected while a paid subscription remains active, past due, canceling, or disputed.
 
 **End-to-End Tests**
 
@@ -273,7 +294,11 @@ Returns the authenticated owner's current plan, usage, and limits. The backend i
 - Upgrades are immediate with prorated charges; downgrades apply at renewal without credit.
 - Cancellation applies at period end and can be resumed before expiry.
 - Payment failures have three daily retries and a three-day grace period.
-- Refunds require manual review.
+- Full refunds require manual review and end the paid subscription.
+- An unresolved payment dispute suspends paid entitlements; an upheld dispute restores the paid plan and a lost dispute moves the owner to Free.
+- Account deletion is blocked until a paid subscription has ended and the owner is on Free.
+- Upgrading carries request usage into the new plan without resetting the counter.
+- Webhook event IDs are unique per provider; webhook processing state and retry metadata are persisted.
 - Existing data is retained after downgrade or cancellation.
 - The backend is authoritative for plan limits and usage.
 
