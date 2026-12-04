@@ -198,6 +198,7 @@ We wil define the main core table we need for this system and for details databa
 - `password (VARCHAR 255)` - Argon2id hash; never logged or returned.
 - `email_verified_at (TIMESTAMPTZ, nullable)` - The verification link is used.
 - `created_at (TIMESTAMPTZ)` - creation time.
+- `plan (VARCHAR 20)` - `free`, `pro`, or `max`; defaults to `free`.
 - `remaining_request_quota (INTEGER)` - Free lifetime creations remaining; defaults to 10 and decrements on successful creation. Pro and Max bypass it.
 
 **sessions**
@@ -512,14 +513,14 @@ progress is derived, so a client can return later and finish the rest.
 
 **File consistency**
 
-Remove the stored file if database persistence fails; if cleanup fails, persist its key in the storage-deletion outbox when the database is available.
+Remove the stored file if database persistence fails; if cleanup fails, persist its key, owner, and size in the storage-deletion outbox when the database is available.
 **File downloads**
 
 Authorize through the API, then return a 5-minute signed URL with attachment and nosniff.
 
 **Deletion**
 
-Delete metadata and record storage keys in one database transaction. A scheduled outbox processor removes stored objects after commit and retries failures.
+Delete metadata and record storage keys, owner, and byte size in one database transaction. A scheduled outbox processor removes stored objects after commit and retries failures.
 
 **Progress**
 

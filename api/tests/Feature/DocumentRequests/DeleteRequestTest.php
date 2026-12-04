@@ -8,6 +8,7 @@ use App\DocumentRequests\Actions\DeleteRequest;
 use App\DocumentRequests\Actions\ShowRequest;
 use App\Models\DocumentRequest;
 use App\Models\User;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
 
@@ -72,6 +73,13 @@ test('deletes a request, its items, documents, and stored files', function (): v
 
     expect(DocumentRequest::query()->find($request->getKey()))->toBeNull();
     expect($request->items()->count())->toBe(0);
+
+    $pendingDeletions = DB::table('storage_deletion_outbox')
+        ->where('owner_id', $owner->getKey())
+        ->get();
+
+    expect($pendingDeletions)->toHaveCount(3)
+        ->and($pendingDeletions->sum('size_bytes'))->toBe(9);
 
     foreach ($request->items as $item) {
         expect($item->document)->toBeNull();

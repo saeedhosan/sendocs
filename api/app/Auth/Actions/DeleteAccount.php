@@ -56,12 +56,19 @@ final readonly class DeleteAccount
                 ->pluck('request_items.id')
                 ->all();
 
-            $storageKeys = DB::table('documents')
+            $documents = DB::table('documents')
                 ->whereIn('request_item_id', $itemIds)
-                ->pluck('storage_key')
-                ->all();
+                ->get(['storage_key', 'size_bytes']);
 
-            $this->storageDeletionOutbox->enqueue($storageKeys);
+            $entries = $documents->map(
+                static fn (object $document): array => [
+                    'storage_key' => $document->storage_key,
+                    'owner_id'    => (string) $lockedUser->getKey(),
+                    'size_bytes'  => (int) $document->size_bytes,
+                ],
+            )->all();
+
+            $this->storageDeletionOutbox->enqueue($entries);
 
             $lockedUser->delete();
         });

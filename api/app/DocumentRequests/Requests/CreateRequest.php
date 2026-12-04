@@ -17,7 +17,7 @@ class CreateRequest extends FormRequest
     {
         return [
             'title'         => ['required', 'string', 'min:1', 'max:200'],
-            'items'         => ['required', 'array', 'min:1', 'max:10'],
+            'items'         => ['required', 'array', 'min:1', 'max:5'],
             'items.*'       => ['required', 'array'],
             'items.*.label' => ['required', 'string', 'min:1', 'max:200'],
         ];
