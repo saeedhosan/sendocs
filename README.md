@@ -10,7 +10,7 @@ This system does one job, one request, one link, one place for the files, with e
 
 - **Auth and Access:** authentication and access control for owner accounts.
 - **Owner Dashboard:** list requests, view progress, revoke links, download files.
-- **Document Requests:** Free users get 5 active requests and 10 lifetime creations; Pro and Max offer higher limits.
+- **Document Requests:** Free users get up to 5 client requests with 25 uploads; premium users get more.
 - **Secure Magic Link:** secure, expiring, revocable client access.
 - **Progress Tracking:** derived from uploaded documents, never stored.
 - **Client Portal:** clients view required items and upload files without an account.
