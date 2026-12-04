@@ -144,7 +144,7 @@ The subscription system defines Free, Pro, and Max plans for Sendocs owners and 
 | `created_at` | TIMESTAMPTZ | NOT NULL | Record creation time |
 | `updated_at` | TIMESTAMPTZ | NOT NULL | Last update time |
 
-**processed_webhook_events**
+**billing_webhook_events**
 
 | Column | Type | Key / Constraint | Purpose |
 | --- | --- | --- | --- |
@@ -157,12 +157,12 @@ The subscription system defines Free, Pro, and Max plans for Sendocs owners and 
 
 - `subscriptions.user_id`: enforce one current subscription per user and support account lookup.
 - `subscriptions.provider_subscription_id`: locate a subscription from provider events.
-- `processed_webhook_events.provider_event_id`: enforce webhook idempotency.
+- `billing_webhook_events.provider_event_id`: enforce webhook idempotency.
 
 **Relationships**
 
 - `users` → `subscriptions`: one-to-one; one current subscription-state record is maintained for every user.
-- `users` → `processed_webhook_events`: no direct relationship; provider events are globally unique.
+- `users` → `billing_webhook_events`: no direct relationship; provider events are globally unique.
 
 ## API Design
 
