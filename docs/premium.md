@@ -16,8 +16,6 @@ Prices are monthly and listed in USD.
 | Maximum file size | 10 MB | 25 MB | 50 MB |
 | Total storage | 250 MB | 10 GB | 50 GB |
 
-Link expiration is shared across all plans: 14-day default, 90-day maximum. It is not a paid entitlement.
-
 ## Plan Rules
 
 - Free is the default plan; Pro and Max are paid tiers.
