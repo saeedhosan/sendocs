@@ -130,14 +130,14 @@ The subscription system defines Free, Pro, and Max plans for Sendocs owners and 
 | --- | --- | --- | --- |
 | `id` | UUID | PK | Subscription identifier |
 | `user_id` | UUID | FK users.id, UNIQUE | One current subscription record per user |
-| `provider` | VARCHAR(20) | NOT NULL | Initial value `stripe` |
+| `provider` | VARCHAR(20) | NULL | `stripe` for paid subscriptions; null for Free |
 | `provider_customer_id` | VARCHAR(255) | UNIQUE, NULL | Provider customer reference |
 | `provider_subscription_id` | VARCHAR(255) | UNIQUE, NULL | Provider subscription reference |
-| `plan` | VARCHAR(20) | NOT NULL | Current paid plan: `pro` or `max` |
-| `status` | VARCHAR(20) | NOT NULL | `active`, `past_due`, or `canceling` |
+| `status` | VARCHAR(20) | NOT NULL | `free`, `active`, `past_due`, or `canceling` |
+
 | `requests_used` | INTEGER | NOT NULL, default 0, CHECK >= 0 | Request creations used in the current billing period |
-| `current_period_start` | TIMESTAMPTZ | NOT NULL | Current billing period start |
-| `current_period_end` | TIMESTAMPTZ | NOT NULL | Renewal date and billing period end |
+| `current_period_start` | TIMESTAMPTZ | NULL | Current paid billing period start; null for Free |
+| `current_period_end` | TIMESTAMPTZ | NULL | Renewal date and billing period end; null for Free |
 | `cancel_at_period_end` | BOOLEAN | NOT NULL, default false | Whether cancellation is scheduled |
 | `retry_count` | INTEGER | NOT NULL, default 0, CHECK >= 0 | Failed renewal attempts |
 | `grace_period_ends_at` | TIMESTAMPTZ | NULL | End of payment-failure grace period |
@@ -161,7 +161,7 @@ The subscription system defines Free, Pro, and Max plans for Sendocs owners and 
 
 **Relationships**
 
-- `users` → `subscriptions`: one-to-zero-or-one.
+- `users` → `subscriptions`: one-to-one; one current subscription-state record is maintained for every user.
 - `users` → `processed_webhook_events`: no direct relationship; provider events are globally unique.
 
 ## API Design
