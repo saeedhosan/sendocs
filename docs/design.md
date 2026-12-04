@@ -28,6 +28,7 @@ This system does one job, one request, one link, one place for the files, with e
 ## Table of Contents
 
 - [Core Features](#core-features)
+- [Premium Plans](premium.md)
 - [Requirements](#requirements)
 - [UX and UI](#ux-and-ui)
 - [Assumptions](#assumptions)
@@ -45,11 +46,9 @@ This system does one job, one request, one link, one place for the files, with e
 
 ## Requirements
 
-### Free Plan Limits
+### Plan Requirements
 
-- 5 active requests; 10 lifetime creations.
-- 1–5 items per request; 25 MB per file; 250 MB total storage.
-- Deletion, revocation, and expiry do not restore creation quota. Pro and Max bypass it.
+Plan limits, entitlements, and premium behavior are defined in [Premium Plans](premium.md).
 
 
 ### Functional Requirements

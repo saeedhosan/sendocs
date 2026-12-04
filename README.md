@@ -85,6 +85,7 @@ _Environment: Ubuntu 26.04.1 LTS · AMD EPYC 7763 · 4 vCPU · 15.6 GiB RAM_
 ## Documentation Guide
 
 - [Design](docs/design.md) - system scope, data, architecture, deployment.
+- [Premium plans](docs/premium.md) - plans, entitlements, pricing, and premium system design.
 - [Decisions](docs/decisions.md) - architectural choices and their reasoning.
 - [Scalability](docs/scalability.md) - capacity targets, load-test, criteria, and requirements.
 - [Performance results](docs/performance.md) - recorded benchmark measurements.
