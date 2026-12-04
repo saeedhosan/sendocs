@@ -13,7 +13,7 @@ The subscription system defines Free, Pro, and Max plans for Sendocs owners and 
 - Free, Pro, and Max plan entitlements.
 - Request quota tracking and renewal resets.
 - Stripe Checkout for paid subscriptions.
-- Subscription upgrades, downgrades, cancellation, and payment failures.
+- Subscription upgrades, downgrades, cancellation, payment failures, refunds, and disputes.
 - Billing & Usage page and account usage API.
 - Stripe webhook verification and idempotent processing.
 
@@ -95,6 +95,7 @@ The subscription system defines Free, Pro, and Max plans for Sendocs owners and 
 
 - `free` is the user's plan when no paid subscription is active; it is not a Stripe subscription status.
 - Subscription state is derived from verified server-side billing events, not browser redirects.
+- A `disputed` subscription keeps its paid plan identifier but receives Free entitlements until the dispute is resolved.
 
 ## Subscription Changes
 
@@ -128,7 +129,7 @@ The subscription system defines Free, Pro, and Max plans for Sendocs owners and 
 | Column | Type | Key / Constraint | Purpose |
 | --- | --- | --- | --- |
 | `id` | UUID | PK | Owner identifier |
-| `plan` | VARCHAR(20) | NOT NULL, default `free` | Current effective plan |
+| `plan` | VARCHAR(20) | NOT NULL, default `free` | Current plan identifier; disputed subscriptions temporarily receive Free entitlements |
 | `free_requests_used` | INTEGER | NOT NULL, default 0, CHECK >= 0 | Lifetime Free request creations used |
 
 **subscriptions**
@@ -215,7 +216,7 @@ Returns the authenticated owner's current plan, usage, and limits. The backend i
 **Billing Settings**
 
 - **Actions:** Display current plan, request quota, storage usage, and plan limits; defer upgrade and cancellation controls until payment processing is implemented.
-- **States:** Free, active, past due, and cancellation scheduled.
+- **States:** Free, active, past due, cancellation scheduled, and payment dispute.
 
 ## Webhooks
 
@@ -272,6 +273,7 @@ Returns the authenticated owner's current plan, usage, and limits. The backend i
 - Webhook failures persist retry state, recover stale processing records, and alert after repeated failures.
 - Payment failure retries, grace-period transitions, refunds, and dispute outcomes apply the documented rules.
 - Account deletion is rejected while a paid subscription remains active, past due, canceling, or disputed.
+- A disputed subscription receives Free entitlements while its paid plan identifier is retained for restoration if the dispute is upheld.
 
 **End-to-End Tests**
 
