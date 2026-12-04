@@ -18,6 +18,8 @@ info:
     | Limit | Value |
     | --- | --- |
     | Active requests per free owner | 5 |
+    | Lifetime request creations per free owner | 10 |
+    | Total storage per free owner | 250 MB |
     | Items per request | 1 to 5 |
     | Request title | 200 characters |
     | Item label | 200 characters |

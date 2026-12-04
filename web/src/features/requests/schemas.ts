@@ -2,10 +2,10 @@ import { z } from 'zod'
 import type { ZodError } from 'zod'
 import type { CreateRequestInput } from './types'
 
-export const ITEM_LIMIT = 10
+export const ITEM_LIMIT = 5
 
 /*
- * Mirrors api/docs/openapi.yaml: title 1..200, 1..10 items, each label 1..200.
+ * Mirrors api/docs/openapi.yaml: title 1..200, 1..5 items, each label 1..200.
  * The item count and label rules are also enforced by the API, so the client
  * only shortens the feedback loop.
  */
