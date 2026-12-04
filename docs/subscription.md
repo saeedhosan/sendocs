@@ -1,0 +1,312 @@
+# Subscription Design for Sendocs
+
+<!-- Writing rules: one fact per line, no filler, replace every [placeholder], remove unused rows. -->
+
+## Introduction
+
+The subscription system defines Free, Pro, and Max plans for Sendocs owners and enforces each plan's request, item, file-size, and storage limits. It manages paid access through Stripe Checkout while keeping client portal users account-free.
+
+## Design Scope
+
+**In Scope**
+
+- Free, Pro, and Max plan entitlements.
+- Request quota tracking and renewal resets.
+- Stripe Checkout for paid subscriptions.
+- Subscription upgrades, downgrades, cancellation, payment failures, refunds, and disputes.
+- Billing & Usage page and account usage API.
+- Stripe webhook verification and idempotent processing.
+
+**Out of Scope**
+
+- Additional payment providers in the initial integration.
+- Public API or UI for manually assigning plans.
+- Paid features beyond higher usage limits.
+- Subscription history and multiple concurrent subscriptions per user.
+
+## Pricing and Plans
+
+**Pricing Table**
+
+| Plan | Price | Interval | Trial |
+| --- | ---: | --- | --- |
+| Free | $0 | None | None |
+| Pro | $10 USD | Monthly | None |
+| Max | $20 USD | Monthly | None |
+
+**Usage Limits and Enforcement**
+
+| Resource | Plan | Limit | Reset | At Limit |
+| --- | --- | ---: | --- | --- |
+| Request creations | Free | 5 total | Never | Block new requests |
+| Request creations | Pro | 25 | Subscription renewal | Block new requests |
+| Request creations | Max | 100 | Subscription renewal | Block new requests |
+| Items per request | Free | 5 | Per request | Block additional items |
+| Items per request | Pro | 10 | Per request | Block additional items |
+| Items per request | Max | 20 | Per request | Block additional items |
+| Maximum file size | Free | 10 MB | Per upload | Reject upload |
+| Maximum file size | Pro | 25 MB | Per upload | Reject upload |
+| Maximum file size | Max | 50 MB | Per upload | Reject upload |
+| Total storage | Free | 250 MB | Until files are deleted | Block uploads |
+| Total storage | Pro | 10 GB | Until files are deleted | Block uploads |
+| Total storage | Max | 50 GB | Until files are deleted | Block uploads |
+
+- Request quota is consumed only after a request is successfully created.
+- Completing, deleting, revoking, or expiring a request does not restore request quota.
+- Unused Pro and Max request quota does not roll over.
+- Free request quota is lifetime-based and never resets.
+- Paid request quota resets on each subscription renewal date.
+- Client portal users do not need an account or subscription.
+- Storage usage includes files pending object deletion until cleanup succeeds.
+- Link expiration is a shared product rule, not a plan entitlement.
+
+## Billing and Payments
+
+**Payments**
+
+- **Provider:** Stripe is the initial provider; the design allows additional providers such as PayPal later.
+- **Checkout:** Use Stripe-hosted Checkout; do not collect or store card details in Sendocs.
+- **Currency and tax:** Prices are in USD; show applicable taxes separately at checkout based on provider support and applicable requirements.
+- **Invoices:** Provide an invoice or payment receipt for every successful payment, according to provider capabilities.
+
+**Failures and Refunds**
+
+- **Retries:** Three payment retry attempts, one per day.
+- **Grace period:** Three days; the paid plan remains active during the grace period.
+- **Refunds:** Manual review; a full refund ends the paid subscription and moves the owner to Free.
+- **Disputes:** Suspend paid entitlements while a chargeback or payment dispute is unresolved. Restore the paid plan if the dispute is upheld; move the owner to Free if it is lost.
+
+## Subscription Lifecycle
+
+| From | Event | To | Access |
+| --- | --- | --- | --- |
+| free | Successful checkout | active | Paid plan limits apply immediately |
+| active | Renewal payment fails | past_due | Paid access during the three-day grace period |
+| past_due | Payment succeeds | active | Paid access continues; renewal state is updated |
+| past_due | Three retries fail or grace period ends | free | Free plan limits apply |
+| active | Cancellation requested | canceling | Paid access until current period ends |
+| canceling | Resume before period end | active | Paid access continues |
+| canceling | Current period ends | free | Free plan limits apply |
+| active | Upgrade payment succeeds | active | New plan applies immediately; current-period request usage carries over |
+| active | Payment dispute opened | disputed | Paid entitlements are suspended until resolution |
+| disputed | Dispute upheld | active | Existing paid plan and access are restored |
+| disputed | Dispute lost | free | Free plan limits apply |
+| active | Downgrade requested | active | Current plan remains until next renewal |
+
+- `free` is the user's plan when no paid subscription is active; it is not a Stripe subscription status.
+- Subscription state is derived from verified server-side billing events, not browser redirects.
+- A `disputed` subscription keeps its paid plan identifier but receives Free entitlements until the dispute is resolved.
+
+## Subscription Changes
+
+**Upgrades**
+
+- **Effective:** Immediately after successful payment.
+- **Proration:** Charge the prorated price difference for the remaining current billing period.
+- **Usage:** Carry the current request usage counter into the upgraded plan; apply the new plan limit immediately without resetting usage.
+
+**Downgrades**
+
+- **Effective:** At the next renewal date.
+- **Credit:** No refund or credit for the remaining period.
+
+**Over-limit Data**
+
+- **Existing data:** Keep existing requests and uploaded files; never delete automatically on downgrade or cancellation.
+- **New actions:** Block actions that exceed the current plan limits until usage is within limits.
+
+**Cancellation**
+
+- **Effective:** At the end of the current billing period.
+- **Resume:** Allow resuming before the current billing period ends; after expiry, the user must subscribe again.
+- **Data retention:** No automatic deletion due to cancellation or downgrade; normal owner deletion and account deletion rules still apply.
+- **Account deletion:** Block account deletion while a paid subscription is active, past due, scheduled to cancel, or in its grace period. The owner must cancel the subscription and wait until it has ended and the account is on Free before deleting the account.
+
+## Data Model
+
+**users**
+
+| Column | Type | Key / Constraint | Purpose |
+| --- | --- | --- | --- |
+| `id` | UUID | PK | Owner identifier |
+| `plan` | VARCHAR(20) | NOT NULL, default `free` | Current plan identifier; disputed subscriptions temporarily receive Free entitlements |
+| `free_requests_used` | INTEGER | NOT NULL, default 0, CHECK >= 0 | Lifetime Free request creations used |
+
+**subscriptions**
+
+| Column | Type | Key / Constraint | Purpose |
+| --- | --- | --- | --- |
+| `id` | UUID | PK | Subscription identifier |
+| `user_id` | UUID | FK users.id, UNIQUE | One current subscription record per user |
+| `provider` | VARCHAR(20) | NULL | `stripe` for paid subscriptions; null for Free |
+| `provider_customer_id` | VARCHAR(255) | UNIQUE(provider, provider_customer_id), NULL | Provider customer reference |
+| `provider_subscription_id` | VARCHAR(255) | UNIQUE(provider, provider_subscription_id), NULL | Provider subscription reference |
+| `status` | VARCHAR(20) | NOT NULL | `free`, `active`, `past_due`, `canceling`, or `disputed` |
+| `requests_used` | INTEGER | NOT NULL, default 0, CHECK >= 0 | Request creations used in the current billing period |
+| `current_period_start` | TIMESTAMPTZ | NULL | Current paid billing period start; null for Free |
+| `current_period_end` | TIMESTAMPTZ | NULL | Renewal date and billing period end; null for Free |
+| `cancel_at_period_end` | BOOLEAN | NOT NULL, default false | Whether cancellation is scheduled |
+| `retry_count` | INTEGER | NOT NULL, default 0, CHECK >= 0 | Failed renewal attempts |
+| `grace_period_ends_at` | TIMESTAMPTZ | NULL | End of payment-failure grace period |
+| `created_at` | TIMESTAMPTZ | NOT NULL | Record creation time |
+| `updated_at` | TIMESTAMPTZ | NOT NULL | Last update time |
+
+**billing_webhook_events**
+
+| Column | Type | Key / Constraint | Purpose |
+| --- | --- | --- | --- |
+| `id` | UUID | PK | Processing record identifier |
+| `provider_event_id` | VARCHAR(255) | NOT NULL | Event identifier from the provider |
+| `provider` | VARCHAR(20) | NOT NULL | Event provider |
+| `status` | VARCHAR(20) | NOT NULL, default `pending` | `pending`, `processing`, `processed`, or `failed` |
+| `attempt_count` | INTEGER | NOT NULL, default 0, CHECK >= 0 | Number of processing attempts |
+| `last_attempt_at` | TIMESTAMPTZ | NULL | Most recent processing attempt |
+| `next_retry_at` | TIMESTAMPTZ | NULL | Scheduled retry time |
+| `processed_at` | TIMESTAMPTZ | NULL | Successful processing time |
+| `last_error` | TEXT | NULL | Sanitized summary of the last failure; never store secrets or payload credentials |
+| | | UNIQUE(provider, provider_event_id) | Provider-scoped idempotency key |
+
+**Indexes**
+
+- `subscriptions.user_id`: enforce one current subscription per user and support account lookup.
+- `subscriptions(provider, provider_customer_id)`: locate a provider customer without cross-provider collisions.
+- `subscriptions(provider, provider_subscription_id)`: locate a subscription from provider events without cross-provider collisions.
+- `billing_webhook_events(provider, provider_event_id)`: enforce provider-scoped webhook idempotency.
+- `billing_webhook_events(status, next_retry_at)`: find pending and retryable events.
+
+**Relationships**
+
+- `users` → `subscriptions`: one-to-one; one current subscription-state record is maintained for every user.
+- `users` → `billing_webhook_events`: no direct relationship; provider events are unique within each provider.
+
+## API Design
+
+### Account Usage
+
+Returns the authenticated owner's current plan, usage, and limits. The backend is authoritative for all entitlement checks.
+
+**GET /api/v1/account/usage**: Get current plan usage and limits.
+
+- **Payload:** None; requires owner session cookie.
+- **Success:** `200`.
+- **Failure:** `401`: no valid owner session.
+- **Failure:** `429`: rate limit exceeded.
+- **Response:** `{ plan, requests: { used, limit, remaining, resetsAt }, storage: { usedBytes, limitBytes }, itemsPerRequestLimit, maxFileSizeBytes }`; `resetsAt` is null for Free.
+
+- No public plan-change endpoint is provided initially.
+- Plan assignment remains backend-managed until payment integration automates verified changes.
+- Subscription and usage values are never accepted from the browser as authoritative input.
+
+## UI and UX
+
+**Page Routing**
+
+- `/account/billing`: Billing & Usage page, linked after Profile in the account menu.
+
+**Pricing**
+
+- **Actions:** Show Free, Pro, and Max prices and plan limits; no upgrade action in the initial UI.
+- **States:** Current plan and plan comparison.
+
+**Checkout**
+
+- **Actions:** Stripe-hosted Checkout is used when checkout is introduced; Sendocs does not collect card details.
+- **States:** Checkout success or cancellation returns to the application; verified webhooks determine plan access.
+
+**Billing Settings**
+
+- **Actions:** Display current plan, request quota, storage usage, and plan limits; defer upgrade and cancellation controls until payment processing is implemented.
+- **States:** Free, active, past due, cancellation scheduled, and payment dispute.
+
+## Webhooks
+
+**Events**
+
+| Event | Action |
+| --- | --- |
+| Checkout completed | Verify provider subscription and apply the paid plan |
+| Invoice payment succeeded | Mark subscription active and reset paid request quota for the new billing period |
+| Invoice payment failed | Mark subscription past due and begin the three-day grace period |
+| Subscription updated | Synchronize verified plan, billing period, and cancellation state |
+| Subscription deleted | Move the user to Free and preserve existing data |
+
+**Processing Rules**
+
+- **Signature:** Verify the Stripe signature using the endpoint secret before processing.
+- **Duplicates:** Store each event under `UNIQUE(provider, provider_event_id)` and process it once.
+- **State:** Create the event record as `pending`, mark it `processing` during work, then `processed` or `failed` when the attempt ends.
+- **Retries:** Increment `attempt_count`, record `last_attempt_at`, and set `next_retry_at` for transient failures. Retry failed events with backoff; alert after repeated failures and retain the event for recovery.
+- **Recovery:** Reclaim stale `processing` events after a worker interruption; never mark an event processed before its subscription update commits.
+- **Out-of-order:** Retrieve the current subscription from Stripe and apply the latest provider state instead of trusting event arrival order.
+
+## Security
+
+- Verify Stripe webhook signatures before trusting event data.
+- Grant paid entitlements only from verified server-side provider state.
+- Never trust plan, price, quota, or subscription status supplied by the browser.
+- Keep Stripe secret keys and webhook secrets outside source control and client bundles.
+- Do not store payment card numbers or security codes in Sendocs.
+- Scope usage queries and quota enforcement to the authenticated owner.
+- Apply request and storage checks atomically to prevent concurrent quota overuse.
+
+## Testing
+
+**Unit Tests**
+
+- Resolve plan limits for Free, Pro, and Max.
+- Calculate remaining request quota and reset dates.
+- Verify quota consumption occurs only after successful request creation.
+- Verify completed, deleted, revoked, and expired requests do not restore quota.
+- Verify prorated upgrade and renewal-period boundaries.
+- Verify upgrades carry current-period request usage without resetting the counter.
+- Verify full refunds, disputed payments, and dispute resolution update paid access correctly.
+- Verify account deletion is blocked until the paid subscription has ended.
+
+**Feature Tests**
+
+- Free request quota remains consumed permanently.
+- Pro and Max request quotas reset at renewal and do not roll over.
+- Downgrade and cancellation preserve existing requests and files.
+- Over-limit new actions are blocked under the effective plan.
+- Usage endpoint returns only the authenticated owner's usage.
+- Invalid webhook signatures are rejected and duplicate events are processed once per provider.
+- Webhook failures persist retry state, recover stale processing records, and alert after repeated failures.
+- Payment failure retries, grace-period transitions, refunds, and dispute outcomes apply the documented rules.
+- Account deletion is rejected while a paid subscription remains active, past due, canceling, or disputed.
+- A disputed subscription receives Free entitlements while its paid plan identifier is retained for restoration if the dispute is upheld.
+
+**End-to-End Tests**
+
+- Billing & Usage page shows the current plan, request quota, storage usage, and limits.
+- Hosted checkout return does not grant a plan without a verified webhook.
+- Upgrade, downgrade, cancellation, resume, and payment-failure states display correctly.
+
+## Decisions
+
+**Decided**
+
+- Plans: Free, Pro, and Max; monthly prices are $0, $10, and $20 USD.
+- Free allows five lifetime request creations; Pro allows 25 and Max allows 100 per billing period.
+- Free quota never resets; paid quota resets on each renewal date without rollover.
+- Successful request creation consumes one quota unit; deleting or completing requests does not restore it.
+- Stripe is the initial provider and hosted Stripe Checkout is the checkout flow.
+- The provider boundary should allow PayPal or another provider later.
+- Paid subscription details are stored separately from the user plan.
+- One current subscription record is maintained per user; subscription history is out of scope.
+- Upgrades are immediate with prorated charges; downgrades apply at renewal without credit.
+- Cancellation applies at period end and can be resumed before expiry.
+- Payment failures have three daily retries and a three-day grace period.
+- Full refunds require manual review and end the paid subscription.
+- An unresolved payment dispute suspends paid entitlements; an upheld dispute restores the paid plan and a lost dispute moves the owner to Free.
+- Account deletion is blocked until a paid subscription has ended and the owner is on Free.
+- Upgrading carries request usage into the new plan without resetting the counter.
+- Webhook event IDs are unique per provider; webhook processing state and retry metadata are persisted.
+- Existing data is retained after downgrade or cancellation.
+- The backend is authoritative for plan limits and usage.
+
+**Open Questions**
+
+- Which Stripe-supported payment methods should be enabled at launch?
+- Which tax calculation and invoice settings should be configured in Stripe?
+- What customer support and refund response times should apply?
+- Which additional payment provider should be integrated after Stripe?

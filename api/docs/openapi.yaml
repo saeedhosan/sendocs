@@ -17,13 +17,16 @@ info:
 
     | Limit | Value |
     | --- | --- |
-    | Active requests per free owner | 5 |
-    | Lifetime request creations per free owner | 10 |
-    | Total storage per free owner | 250 MB |
-    | Items per request | 1 to 5 |
+    | Free request creations | 5 lifetime |
+    | Pro request creations | 25 per billing period |
+    | Max request creations | 100 per billing period |
+    | Free total storage | 250 MB |
+    | Pro total storage | 10 GB |
+    | Max total storage | 50 GB |
+    | Items per request | 1 to 20 maximum; plan limit applies |
     | Request title | 200 characters |
     | Item label | 200 characters |
-    | File size | 25 MB, enforced while streaming |
+    | File size | 50 MB absolute maximum; plan limit applies |
     | Accepted types | PDF, JPEG, PNG, DOCX, XLSX, CSV, TXT |
     | Page size | `limit` defaults to 20, capped at 100 |
     | Magic-link expiry | 14 days default, 90 days maximum |
@@ -425,7 +428,7 @@ paths:
       tags: [Owner Authentication]
       operationId: deleteAccount
       summary: Delete the owner account and its data.
-      description: Requires the password and email confirmation. Metadata is deleted immediately; stored files are cleaned up afterwards.
+      description: Requires the password and email confirmation. Account deletion is blocked until any paid subscription has ended and the account is on the Free plan. Metadata is deleted immediately; stored files are cleaned up afterwards.
       security: [{ sessionCookie: [] }, { csrfToken: [] }]
       x-rate-limit: { limit: 120, window: 60, key: user }
       requestBody:
@@ -454,8 +457,37 @@ paths:
           $ref: "#/components/responses/InvalidCredentials"
         "403":
           $ref: "#/components/responses/CsrfFailed"
+        "409":
+          description: Account deletion is blocked while a paid subscription has not ended.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error:
+                  code: paid_subscription_active
+                  message: Cancel your paid subscription and wait for it to end before deleting your account.
         "422":
           $ref: "#/components/responses/ValidationFailed"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /api/v1/account/usage:
+    get:
+      tags: [Owner Account]
+      operationId: getAccountUsage
+      summary: Get the authenticated owner's plan usage and limits.
+      security: [{ sessionCookie: [] }]
+      x-rate-limit: { limit: 120, window: 60, key: user }
+      responses:
+        "200":
+          description: Current plan, request quota, storage usage, and plan limits.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccountUsage"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
         "429":
           $ref: "#/components/responses/RateLimited"
 
@@ -488,7 +520,7 @@ paths:
       tags: [Document Requests]
       operationId: createRequest
       summary: Create a request and its items.
-      description: Returns the magic link once. Free: 5 active requests and 10 lifetime creations. Pro and Max bypass the lifetime quota.
+      description: Returns the magic link once. Request quota and item limits depend on the owner's current plan.
       security: [{ sessionCookie: [] }, { csrfToken: [] }]
       x-rate-limit: { limit: 120, window: 60, key: user }
       requestBody:
@@ -509,22 +541,15 @@ paths:
         "403":
           $ref: "#/components/responses/CsrfFailed"
         "409":
-          description: Active-request or Free lifetime creation quota reached.
+          description: The request quota for the current plan is exhausted.
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
-              examples:
-                activeRequestLimit:
-                  value:
-                    error:
-                      code: active_request_limit_reached
-                      message: You have reached the 5 active request limit.
-                requestCreationQuota:
-                  value:
-                    error:
-                      code: request_creation_quota_exhausted
-                      message: You have used all 10 Free request creations.
+              example:
+                error:
+                  code: request_creation_quota_exhausted
+                  message: You have used all request creations available on your current plan.
         "422":
           $ref: "#/components/responses/ValidationFailed"
         "429":
@@ -680,7 +705,7 @@ paths:
                   type: string
                   format: binary
                   description: |
-                    25 MB per file; Free accounts have 250 MB total storage. Pending deletions count until cleanup succeeds. Content must match an allowed type and its extension.
+                    50 MB absolute maximum per file; the current plan's lower file-size limit applies. Pending deletions count until cleanup succeeds. Content must match an allowed type and its extension.
       responses:
         "200":
           description: Stored, with the updated portal view.
@@ -691,7 +716,7 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
         "409":
-          description: Duplicate upload or Free storage quota reached.
+          description: Duplicate upload or the current plan's storage quota reached.
           content:
             application/json:
               schema:
@@ -895,16 +920,6 @@ components:
             error:
               code: password_not_supported
               message: Password operations are not available for this account.
-    ActiveRequestLimitReached:
-      description: The owner already has 5 active document requests on the free plan.
-      content:
-        application/json:
-          schema:
-            $ref: "#/components/schemas/Error"
-          example:
-            error:
-              code: active_request_limit_reached
-              message: You have reached the 5 active request limit.
     DuplicateUpload:
       description: The item already has a file, so this upload was discarded.
       content:
@@ -916,7 +931,7 @@ components:
               code: duplicate_upload
               message: A file has already been uploaded for this item.
     StorageLimitExceeded:
-      description: The Free-plan owner has reached the 250 MB aggregate storage quota. Pending object deletions count until cleanup succeeds.
+      description: The owner has reached the aggregate storage quota for the current plan. Pending object deletions count until cleanup succeeds.
       content:
         application/json:
           schema:
@@ -926,7 +941,7 @@ components:
               code: storage_limit_exceeded
               message: The request owner has reached the storage limit.
     FileTooLarge:
-      description: Over the 25 MB per-file cap, rejected before the body was buffered.
+      description: Over the 50 MB absolute per-file cap, rejected before the body was buffered.
       content:
         application/json:
           schema:
@@ -934,7 +949,7 @@ components:
           example:
             error:
               code: file_too_large
-              message: The file is larger than 25 MB.
+              message: The file exceeds the current plan's file-size limit.
     UnsupportedType:
       description: The sniffed type is not allowed, or it disagrees with the file extension.
       content:
@@ -956,7 +971,7 @@ components:
               code: validation_failed
               message: Check the highlighted fields.
               details:
-                items: "Between 1 and 5 items are required."
+                items: "The number of items exceeds the current plan's item limit."
     RateLimited:
       description: Rate limit exceeded.
       headers:
@@ -1133,7 +1148,7 @@ components:
         items:
           type: array
           minItems: 1
-          maxItems: 5
+          maxItems: 20
           description: Labels in display order; duplicates are allowed.
           items:
             type: object
@@ -1160,6 +1175,49 @@ components:
           format: date-time
           description: 14 days after creation, clamped to a 90-day maximum.
 
+    AccountUsage:
+      type: object
+      required: [plan, requests, storage, itemsPerRequestLimit, maxFileSizeBytes]
+      properties:
+        plan:
+          type: string
+          enum: [free, pro, max]
+        requests:
+          type: object
+          required: [used, limit, remaining, resetsAt]
+          properties:
+            used:
+              type: integer
+              minimum: 0
+            limit:
+              type: integer
+              minimum: 1
+            remaining:
+              type: integer
+              minimum: 0
+            resetsAt:
+              type: string
+              format: date-time
+              nullable: true
+              description: Null for the non-resetting Free lifetime quota.
+        storage:
+          type: object
+          required: [usedBytes, limitBytes]
+          properties:
+            usedBytes:
+              type: integer
+              minimum: 0
+            limitBytes:
+              type: integer
+              minimum: 1
+        itemsPerRequestLimit:
+          type: integer
+          minimum: 1
+          maximum: 20
+        maxFileSizeBytes:
+          type: integer
+          minimum: 1
+
     RequestSummary:
       type: object
       required: [id, title, status, uploaded, total, createdAt, expiresAt]
@@ -1175,11 +1233,11 @@ components:
         uploaded:
           type: integer
           minimum: 0
-          maximum: 5
+          maximum: 20
         total:
           type: integer
           minimum: 1
-          maximum: 5
+          maximum: 20
         lastActivityAt:
           type: string
           format: date-time
@@ -1242,7 +1300,7 @@ components:
         position:
           type: integer
           minimum: 1
-          maximum: 5
+          maximum: 20
         state:
           $ref: "#/components/schemas/ItemState"
         document:
@@ -1266,11 +1324,11 @@ components:
         uploaded:
           type: integer
           minimum: 0
-          maximum: 5
+          maximum: 20
         total:
           type: integer
           minimum: 1
-          maximum: 5
+          maximum: 20
         lastActivityAt:
           type: string
           format: date-time
@@ -1288,7 +1346,7 @@ components:
         items:
           type: array
           minItems: 1
-          maxItems: 5
+          maxItems: 20
           items:
             $ref: "#/components/schemas/RequestItem"
 
@@ -1329,11 +1387,11 @@ components:
         uploaded:
           type: integer
           minimum: 0
-          maximum: 5
+          maximum: 20
         total:
           type: integer
           minimum: 1
-          maximum: 5
+          maximum: 20
         lastActivityAt:
           type: string
           format: date-time
@@ -1346,7 +1404,7 @@ components:
         items:
           type: array
           minItems: 1
-          maxItems: 5
+          maxItems: 20
           description: Includes all items, whether uploaded or not.
           items:
             $ref: "#/components/schemas/PortalItem"
@@ -1369,7 +1427,7 @@ components:
         position:
           type: integer
           minimum: 1
-          maximum: 5
+          maximum: 20
         state:
           $ref: "#/components/schemas/ItemState"
         file:
