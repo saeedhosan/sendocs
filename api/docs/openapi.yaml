@@ -510,7 +510,7 @@ paths:
       tags: [Document Requests]
       operationId: createRequest
       summary: Create a request and its items.
-      description: Returns the magic link once. Free: 5 active requests and 10 lifetime creations. Pro and Max bypass the lifetime quota.
+      description: Returns the magic link once. Request quota and item limits depend on the owner's current plan.
       security: [{ sessionCookie: [] }, { csrfToken: [] }]
       x-rate-limit: { limit: 120, window: 60, key: user }
       requestBody:
@@ -531,22 +531,15 @@ paths:
         "403":
           $ref: "#/components/responses/CsrfFailed"
         "409":
-          description: Active-request or Free lifetime creation quota reached.
+          description: The request quota for the current plan is exhausted.
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
-              examples:
-                activeRequestLimit:
-                  value:
-                    error:
-                      code: request_creation_quota_exhausted
-                      message: You have reached your plan's request quota.
-                requestCreationQuota:
-                  value:
-                    error:
-                      code: request_creation_quota_exhausted
-                      message: You have used all 10 Free request creations.
+              example:
+                error:
+                  code: request_creation_quota_exhausted
+                  message: You have used all request creations available on your current plan.
         "422":
           $ref: "#/components/responses/ValidationFailed"
         "429":
@@ -702,7 +695,7 @@ paths:
                   type: string
                   format: binary
                   description: |
-                    25 MB per file; Storage limits depend on the current plan. Pending deletions count until cleanup succeeds. Content must match an allowed type and its extension.
+                    50 MB absolute maximum per file; the current plan's lower file-size limit applies. Pending deletions count until cleanup succeeds. Content must match an allowed type and its extension.
       responses:
         "200":
           description: Stored, with the updated portal view.
@@ -713,7 +706,7 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
         "409":
-          description: Duplicate upload or Free storage quota reached.
+          description: Duplicate upload or the current plan's storage quota reached.
           content:
             application/json:
               schema:
@@ -924,8 +917,8 @@ components:
             $ref: "#/components/schemas/Error"
           example:
             error:
-              code: active_request_limit_reached
-              message: You have reached the 5 active request limit.
+              code: request_creation_quota_exhausted
+              message: You have used all request creations available on your current plan.
     DuplicateUpload:
       description: The item already has a file, so this upload was discarded.
       content:
