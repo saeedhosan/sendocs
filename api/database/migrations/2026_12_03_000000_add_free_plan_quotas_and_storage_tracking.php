@@ -21,7 +21,7 @@ return new class extends Migration
         }
 
         Schema::table('users', function (Blueprint $table): void {
-            $table->string('plan', 20)->default('free');
+            $table->enum('plan', ['free', 'pro', 'max'])->default('free');
             $table->unsignedInteger('remaining_request_quota')->default(10);
         });
 
@@ -43,7 +43,6 @@ return new class extends Migration
             DB::statement(
                 'ALTER TABLE request_items ADD CONSTRAINT request_items_position_check CHECK (position BETWEEN 1 AND 5) NOT VALID'
             );
-            DB::statement("ALTER TABLE users ADD CONSTRAINT users_plan_check CHECK (plan IN ('free', 'pro', 'max'))");
             DB::statement(
                 'ALTER TABLE users ADD CONSTRAINT users_remaining_request_quota_check CHECK (remaining_request_quota >= 0)'
             );
@@ -60,7 +59,6 @@ return new class extends Migration
         }
 
         if (Schema::getConnection()->getDriverName() === 'pgsql') {
-            DB::statement('ALTER TABLE users DROP CONSTRAINT users_plan_check');
             DB::statement('ALTER TABLE users DROP CONSTRAINT users_remaining_request_quota_check');
             DB::statement('ALTER TABLE request_items DROP CONSTRAINT request_items_position_check');
             DB::statement(
