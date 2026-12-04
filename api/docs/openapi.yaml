@@ -20,10 +20,10 @@ info:
     | Active requests per free owner | 5 |
     | Lifetime request creations per free owner | 10 |
     | Total storage per free owner | 250 MB |
-    | Items per request | 1 to 5 |
+    | Items per request | 1 to 20 maximum; plan limit applies |
     | Request title | 200 characters |
     | Item label | 200 characters |
-    | File size | 25 MB, enforced while streaming |
+    | File size | 50 MB absolute maximum; plan limit applies |
     | Accepted types | PDF, JPEG, PNG, DOCX, XLSX, CSV, TXT |
     | Page size | `limit` defaults to 20, capped at 100 |
     | Magic-link expiry | 14 days default, 90 days maximum |
@@ -926,7 +926,7 @@ components:
               code: storage_limit_exceeded
               message: The request owner has reached the storage limit.
     FileTooLarge:
-      description: Over the 25 MB per-file cap, rejected before the body was buffered.
+      description: Over the 50 MB absolute per-file cap, rejected before the body was buffered.
       content:
         application/json:
           schema:
@@ -934,7 +934,7 @@ components:
           example:
             error:
               code: file_too_large
-              message: The file is larger than 25 MB.
+              message: The file exceeds the current plan's file-size limit.
     UnsupportedType:
       description: The sniffed type is not allowed, or it disagrees with the file extension.
       content:
@@ -956,7 +956,7 @@ components:
               code: validation_failed
               message: Check the highlighted fields.
               details:
-                items: "Between 1 and 5 items are required."
+                items: "The number of items exceeds the current plan's item limit."
     RateLimited:
       description: Rate limit exceeded.
       headers:
@@ -1133,7 +1133,7 @@ components:
         items:
           type: array
           minItems: 1
-          maxItems: 5
+          maxItems: 20
           description: Labels in display order; duplicates are allowed.
           items:
             type: object
@@ -1175,11 +1175,11 @@ components:
         uploaded:
           type: integer
           minimum: 0
-          maximum: 5
+          maximum: 20
         total:
           type: integer
           minimum: 1
-          maximum: 5
+          maximum: 20
         lastActivityAt:
           type: string
           format: date-time
@@ -1242,7 +1242,7 @@ components:
         position:
           type: integer
           minimum: 1
-          maximum: 5
+          maximum: 20
         state:
           $ref: "#/components/schemas/ItemState"
         document:
@@ -1266,11 +1266,11 @@ components:
         uploaded:
           type: integer
           minimum: 0
-          maximum: 5
+          maximum: 20
         total:
           type: integer
           minimum: 1
-          maximum: 5
+          maximum: 20
         lastActivityAt:
           type: string
           format: date-time
@@ -1288,7 +1288,7 @@ components:
         items:
           type: array
           minItems: 1
-          maxItems: 5
+          maxItems: 20
           items:
             $ref: "#/components/schemas/RequestItem"
 
@@ -1329,11 +1329,11 @@ components:
         uploaded:
           type: integer
           minimum: 0
-          maximum: 5
+          maximum: 20
         total:
           type: integer
           minimum: 1
-          maximum: 5
+          maximum: 20
         lastActivityAt:
           type: string
           format: date-time
@@ -1346,7 +1346,7 @@ components:
         items:
           type: array
           minItems: 1
-          maxItems: 5
+          maxItems: 20
           description: Includes all items, whether uploaded or not.
           items:
             $ref: "#/components/schemas/PortalItem"
@@ -1369,7 +1369,7 @@ components:
         position:
           type: integer
           minimum: 1
-          maximum: 5
+          maximum: 20
         state:
           $ref: "#/components/schemas/ItemState"
         file:
