@@ -144,9 +144,9 @@ The portal adds nothing to the server schema. Every value it shows comes from th
 - **Payload:** `file` (multipart)
 - **Response:** `200` - the updated portal view
 - **Failure:** `404` - the item is not on the request this token resolved
-- **Failure:** `409` - duplicate upload or Free storage quota reached
+- **Failure:** `409` - duplicate upload or the current plan's storage quota reached
 - **Failure:** `410` - invalid, expired, or revoked link (identical response).
-- **Failure:** `413` - over the 25 MB per-file cap
+- **Failure:** `413` - over the current plan's per-file size limit
 - **Failure:** `415` - sniffed type not allowed, or extension mismatch
 - **Failure:** `429` - rate limited (30 uploads per hour per IP)
 
@@ -229,7 +229,7 @@ The portal adds nothing to the server schema. Every value it shows comes from th
 - Rejected files never touch network.
 - Server still determines sniffed MIME type (local check is a courtesy).
 - Accepted types shown in picker.
-- Show the 25 MB file cap and 5-item maximum; the server enforces aggregate storage.
+- Show the current plan's file-size and item limits; the server enforces aggregate storage.
 
 **Transfer Feedback**
 
@@ -430,7 +430,7 @@ The portal adds nothing to the server schema. Every value it shows comes from th
 | `404`  | `not_found`         | The item is not on this request                 | Reload the view; the row disappears.          |
 | `409`  | `duplicate_upload`  | The item already has a file                     | Treated as success; the row reads done.       |
 | `410`  | `invalid_link`      | Unknown, expired, revoked, or tampered          | Dead-link screen, once, with no retry.        |
-| `413`  | `file_too_large`    | Over the 25 MB cap                              | Inline on the row, with the cap stated.       |
+| `413`  | `file_too_large`    | Over the current plan's file-size limit                              | Inline on the row, with the cap stated.       |
 | `415`  | `unsupported_type`  | Sniffed type not allowed, or extension mismatch | Inline on the row, naming the accepted types. |
 | `422`  | `validation_failed` | Field-level failure from the API                | Inline on the offending row.                  |
 | `429`  | `rate_limited`      | Read or upload budget exhausted                 | Show the wait; disable the action.            |
@@ -477,7 +477,7 @@ The portal adds nothing to the server schema. Every value it shows comes from th
 - No portal response sets a cookie.
 - Uploading one file marks that row done and leaves every other row untouched.
 - Uploading an item twice returns 409 and the row reads done, not failed.
-- A 25 MB file is accepted and 25 MB plus one byte is 413, inline on the row.
+- A file at the current plan's maximum size is accepted; one byte above it returns 413, inline on the row.
 - A renamed file is 415, and the message names the accepted types.
 - A locally rejected file produces no network request.
 - A failed transfer leaves the row retryable and resends only that file.
@@ -521,9 +521,9 @@ The portal adds nothing to the server schema. Every value it shows comes from th
 
 **Large Files on Mobile Data**
 
-- The 25 MB cap suits scans but not videos or large archives.
+- The plan-specific file-size cap suits document scans and rejects large media or archives.
 - Open: vary limits or accepted types per item?
-- Option: Keep one 25 MB limit for all items.
+- Option: Keep plan-specific file-size limits.
 - Option: Allow per-item limits and types.
 
 **Upload Queue Persistence**
