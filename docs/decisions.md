@@ -72,7 +72,7 @@ One managed instance is enough for this load.
 ### Context
 
 - Files are stored apart from the application's data.
-- A file can be up to 25 MB. Expect about 75 GB a month.
+- A file can be up to 50 MB, subject to the owner's plan limit. Expect about 75 GB a month.
 - Files stay private. Only an authorized request may read one.
 
 ### Decision
