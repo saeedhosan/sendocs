@@ -428,7 +428,7 @@ paths:
       tags: [Owner Authentication]
       operationId: deleteAccount
       summary: Delete the owner account and its data.
-      description: Requires the password and email confirmation. Metadata is deleted immediately; stored files are cleaned up afterwards.
+      description: Requires the password and email confirmation. Account deletion is blocked until any paid subscription has ended and the account is on the Free plan. Metadata is deleted immediately; stored files are cleaned up afterwards.
       security: [{ sessionCookie: [] }, { csrfToken: [] }]
       x-rate-limit: { limit: 120, window: 60, key: user }
       requestBody:
@@ -457,6 +457,16 @@ paths:
           $ref: "#/components/responses/InvalidCredentials"
         "403":
           $ref: "#/components/responses/CsrfFailed"
+        "409":
+          description: Account deletion is blocked while a paid subscription has not ended.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error:
+                  code: paid_subscription_active
+                  message: Cancel your paid subscription and wait for it to end before deleting your account.
         "422":
           $ref: "#/components/responses/ValidationFailed"
         "429":
