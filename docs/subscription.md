@@ -57,6 +57,7 @@ The subscription system defines Free, Pro, and Max plans for Sendocs owners and 
 - Free request quota is lifetime-based and never resets.
 - Paid request quota resets on each subscription renewal date.
 - Client portal users do not need an account or subscription.
+- Storage usage includes files pending object deletion until cleanup succeeds.
 - Link expiration is a shared product rule, not a plan entitlement.
 
 ## Billing and Payments
