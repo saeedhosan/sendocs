@@ -4,12 +4,12 @@ This document defines how document requests work for owners. It covers creating 
 
 ## Scope
 
-### Free Plan Limits
+### Plan Limits
 
-- 5 active requests; 10 lifetime creations (`users.remaining_request_quota`).
-- 1–5 items per request; 25 MB per file; 250 MB total storage.
-- Revoking, deleting, or expiring a request does not restore creation quota. Pro and Max bypass this quota.
-- Enforce request and storage quotas atomically. Return `409 active_request_limit_reached`, `request_creation_quota_exhausted`, or `storage_limit_exceeded` as applicable.
+- Plan request quotas, item limits, file-size limits, and storage limits are owned by [subscription.md](../subscription.md).
+- Free allows 5 lifetime request creations; Pro allows 25 and Max allows 100 per billing period.
+- Request quota is consumed only after successful creation and is not restored by completion, deletion, revocation, or expiry.
+- Enforce plan limits atomically; return `409 request_creation_quota_exhausted` or `storage_limit_exceeded` as applicable.
 
 
 ### In Scope
@@ -147,7 +147,7 @@ Owner Reads, Downloads, Revokes, or Deletes
 
 **POST /api/v1/requests** - Create a request with its required items.
 
-- Free plan: at most 5 active requests and 10 lifetime request creations per owner; each request has 1–5 items. Revoked or expired requests do not count toward the active limit; completed requests count until revoked or expired. Pro and Max bypass the lifetime creation quota.
+- Request creation is limited by the owner's remaining plan quota; each request has between 1 and the plan's maximum items. Quota rules are defined in [subscription.md](../subscription.md).
 
 - **Payload:** `title`, `items` (1–5 labels, in display order)
 - **Response:** `201` - request, items, and the magic link, shown once
@@ -259,7 +259,7 @@ Owner Reads, Downloads, Revokes, or Deletes
 
 **Request Creation**
 
-- Lock the owner row while checking active requests and `remaining_request_quota`. Decrement quota only on successful Free-plan creation; Pro and Max skip these Free-plan checks.
+- Lock the owner and relevant subscription row while checking quota. Increment the applicable Free or paid usage counter only after successful request creation.
 
 - The request, its items, and the magic-link hash are inserted in one transaction.
 - title is trimmed, collapsed, and capped at 200 characters.
