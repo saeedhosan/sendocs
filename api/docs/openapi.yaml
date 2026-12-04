@@ -910,15 +910,6 @@ components:
             error:
               code: password_not_supported
               message: Password operations are not available for this account.
-      description: The owner has exhausted the request quota for the current plan.
-      content:
-        application/json:
-          schema:
-            $ref: "#/components/schemas/Error"
-          example:
-            error:
-              code: request_creation_quota_exhausted
-              message: You have used all request creations available on your current plan.
     DuplicateUpload:
       description: The item already has a file, so this upload was discarded.
       content:
