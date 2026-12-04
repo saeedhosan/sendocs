@@ -15,22 +15,21 @@ Sendocs uses plans to define the limits and features available to an owner accou
 - Plan entitlements apply to the owner account and the resources it owns.
 - Client portal users do not need an account or subscription.
 
-The initial model differentiates plans primarily by capacity and support. Premium-only features should be added only when there is a clear product need.
+The initial model differentiates plans primarily by capacity. Premium-only features should be added only when there is a clear product need.
 
 ## Plans and Pricing
 
+Prices are monthly and listed in USD.
+
 | Entitlement | Free | Pro | Max |
-| --- | --- | --- | --- |
-| Active requests | 5 | TBD | TBD |
-| Total storage | 250 MB | TBD | TBD |
-| Items per request | 5 | TBD | TBD |
-| Maximum file size | 25 MB | TBD | TBD |
-| Request link expiration | 14 days default, 90 days maximum | TBD | TBD |
-| Customer support | Standard | TBD | TBD |
+| --- | ---: | ---: | ---: |
+| Monthly price | $0 | $10 | $20 |
+| Active client requests | 5 | 25 | 100 |
+| Items per client request | 5 | 10 | 20 |
+| Maximum file size | 10 MB | 25 MB | 50 MB |
+| Total storage | 250 MB | 10 GB | 50 GB |
 
-Pricing and billing periods are **TBD**.
-
-The Free values reflect the current product rules. Pro and Max values must be decided before paid-plan enforcement is implemented. Do not interpret an undecided value as unlimited.
+Link expiration is a product-wide rule, not a plan entitlement. The same default and maximum lifetime apply to every plan.
 
 ## Entitlements
 
@@ -38,15 +37,13 @@ An entitlement is a plan capability or limit that the application can evaluate f
 
 ### Capacity limits
 
-- **Active requests:** maximum number of requests that count as active for an owner.
+- **Active client requests:** maximum number of requests that count as active for an owner.
 - **Total storage:** maximum stored document bytes attributed to an owner.
-- **Items per request:** maximum required document items in one request.
+- **Items per client request:** maximum required document items in one request.
 - **Maximum file size:** maximum size of an individual uploaded file.
-- **Request link expiration:** allowed default and maximum lifetime for a client link.
 
-### Features and service
+### Features
 
-- **Customer support:** support level and response expectations for each plan.
 - **Premium features:** paid-only capabilities must be explicitly listed here before implementation.
 
 Do not use plan names as scattered authorization checks. Application code should ask for a named entitlement, such as a limit or feature capability.
@@ -60,7 +57,6 @@ Enforce each entitlement at the operation that consumes or changes it:
 - Request creation checks the active-request limit and the applicable creation quota.
 - Request item creation checks the items-per-request limit.
 - Upload checks the per-file size and the owner's available storage.
-- Request creation or link changes validate the permitted expiration.
 - Premium-only operations check the relevant feature entitlement.
 
 Use a centralized entitlement resolver so plan configuration and enforcement do not become duplicated across controllers or feature services.
@@ -88,7 +84,7 @@ The application must eventually define behavior for:
 - Subscription expiration.
 - Manual support or administrative plan changes.
 
-A billing provider, billing period, grace period, and downgrade policy have not been selected. Do not assume that cancellation immediately removes paid entitlements; that behavior must be decided and documented before billing is implemented.
+A billing provider, grace period, and downgrade policy have not been selected. Do not assume that cancellation immediately removes paid entitlements; that behavior must be decided and documented before billing is implemented.
 
 ## Application Behavior
 
@@ -169,20 +165,18 @@ These are logical concepts, not a committed database schema. Add tables only whe
 
 ## Decisions
 
-- Free, Pro, and Max are the planned tiers.
-- Free currently allows 5 active requests, 10 lifetime request creations, 1–5 items per request, 25 MB per file, and 250 MB total storage.
+- Free, Pro, and Max are the planned tiers, priced monthly at $0, $10, and $20 USD respectively.
+- Free allows 5 active requests, 10 lifetime request creations, up to 5 items per request, a 10 MB maximum file size, and 250 MB total storage.
+- Pro allows 25 active requests, up to 10 items per request, a 25 MB maximum file size, and 10 GB total storage.
+- Max allows 100 active requests, up to 20 items per request, a 50 MB maximum file size, and 50 GB total storage.
 - Pro and Max bypass the Free lifetime request-creation quota.
 - Active request usage and lifetime creation quota are separate limits.
+- Link expiration is the same product-wide rule for all plans, not a paid entitlement.
 - Plan entitlements must be enforced by the backend.
 - Plan-specific rules are owned by this document; feature workflows remain in their owning documents.
-- Pricing, Pro/Max limits, and billing provider are not yet decided.
 
 ## Open Questions
 
-- What are the Pro and Max values for each capacity entitlement?
-- What are the prices and billing periods?
-- What support level does each plan include?
-- Should request link expiration differ by plan?
 - What should happen to existing resources when an owner downgrades below their current usage?
 - When does cancellation take effect, and is there a grace period after payment failure?
 - Which payment provider and supported payment methods should be used?
