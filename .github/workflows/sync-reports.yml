@@ -25,6 +25,10 @@ jobs:
       - name: Merge main into reports
         run: |
           git fetch origin
+
           git checkout reports
+          git pull --ff-only origin reports
+
           git merge origin/main --no-edit
+
           git push origin reports
