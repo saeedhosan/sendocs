@@ -54,26 +54,19 @@ The React (web) app and API are separate parts of the same repository. PostgreSQ
 - **Dev/prod parity:** one Compose file and multi-stage images run the same code everywhere; Vite and nginx proxy the API so sessions and CSRF match.
 - **Automated quality gates:** CI runs Pest, PHPStan, Pint, Rector, Vitest, Playwright, ESLint, and tsc, then builds images and ships production on a version tag.
 
-## Performance Metrics
+## Performance
 
-The following results summarize 30-minute load tests at 1,000, 2,000, and 3,000 concurrent virtual users per workload. Each target links to its [GitHub Actions run](https://github.com/saeedhosan/sendocs/actions/runs/45236907950), [2k run](https://github.com/saeedhosan/sendocs/actions/runs/45246296425), or [3k run](https://github.com/saeedhosan/sendocs/actions/runs/46116819350).
+**3,000 concurrent users · 30 minutes · 0% failures** on a single 4 vCPU / 16 GB server.
 
-| Workload | Target VUs | Throughput (RPS) | p95 latency | Failure rate |
-| -------- | ---------: | ---------------: | ----------: | -----------: |
-| Landing | [1,000](https://github.com/saeedhosan/sendocs/actions/runs/45236907950) | 14,268.05 | 76.18 ms | 0.00% |
-| Landing | [2,000](https://github.com/saeedhosan/sendocs/actions/runs/45246296425) | 13,683.86 | 153.16 ms | 0.00% |
-| Landing | [3,000](https://github.com/saeedhosan/sendocs/actions/runs/46116819350) | 13,396.87 | 235.00 ms | 0.00% |
-| Authentication | [1,000](https://github.com/saeedhosan/sendocs/actions/runs/45236907950) | 975.29 | 758.59 ms | 0.00% |
-| Authentication | [2,000](https://github.com/saeedhosan/sendocs/actions/runs/45246296425) | 509.42 | 4,630.31 ms | 0.00% |
-| Authentication | [3,000](https://github.com/saeedhosan/sendocs/actions/runs/46116819350) | 952.13 | 3,640.88 ms | 0.00% |
-| Client portal | [1,000](https://github.com/saeedhosan/sendocs/actions/runs/45236907950) | 560.46 | 1,134.49 ms | 0.00% |
-| Client portal | [2,000](https://github.com/saeedhosan/sendocs/actions/runs/45246296425) | 940.00 | 1,439.84 ms | 0.00% |
-| Client portal | [3,000](https://github.com/saeedhosan/sendocs/actions/runs/46116819350) | 928.82 | 2,955.77 ms | 0.00% |
-| Owner portal | [1,000](https://github.com/saeedhosan/sendocs/actions/runs/45236907950) | 462.35 | 2,215.85 ms | 0.00% |
-| Owner portal | [2,000](https://github.com/saeedhosan/sendocs/actions/runs/45246296425) | 862.43 | 2,401.90 ms | 0.00% |
-| Owner portal | [3,000](https://github.com/saeedhosan/sendocs/actions/runs/46116819350) | 856.43 | 3,967.21 ms | 0.00% |
+| Users                                                                | Throughput (min) | p95 latency (max) |
+| -------------------------------------------------------------------- | ---------------: | ----------------: |
+| [1k](https://github.com/saeedhosan/sendocs/actions/runs/45236907950) |        462 req/s |             2.2 s |
+| [2k](https://github.com/saeedhosan/sendocs/actions/runs/45246296425) |        509 req/s |             4.6 s |
+| [3k](https://github.com/saeedhosan/sendocs/actions/runs/46116819350) |        856 req/s |             4.0 s |
 
-The 1k run used an AMD EPYC 7763 runner; the 2k and 3k runs used an AMD EPYC 9V45 runner. All runners had 4 vCPUs and 15.6 GiB RAM, so results should be interpreted with the hardware difference in mind. See [detailed performance results](docs/performance.md) for methodology and measurements.
+Worst result across 4 workloads / 7 routes (landing, login, client portal, owner portal), each a 30-minute k6 run with 0% failures. [Per-workload results](docs/performance.md)
+
+**Before and after:** 500 users caused 30% failed logins; after the fixes, 3,000 users run with 0% failures.
 
 ## Documentation Guide
 
