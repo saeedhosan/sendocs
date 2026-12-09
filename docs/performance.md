@@ -4,16 +4,16 @@
 
 Sendocs is load-tested across four application workloads: the public landing page, authentication, the client portal, and the owner portal.
 
-This page presents the representative results from the longer, 30-minute runs. Shorter experiments and historical runs are retained in the [detailed benchmark reports](#detailed-reports).
+This report summarizes representative 30-minute load tests at 500, 1,000, 2,000, and 3,000 virtual users. It focuses on throughput, p95 latency, and failure rate.
 
 ## Test Environment
 
 - **Runner:** GitHub-hosted Ubuntu runner
 - **Resources:** 4 vCPUs and approximately 15.5 GiB RAM
-- **Duration:** 30 minutes for each representative run
+- **Duration:** 30 minutes per representative run
 - **Load levels:** 500, 1,000, 2,000, and 3,000 virtual users
 
-The 500- and 1,000-VU runs used AMD EPYC 7763 runners. The 2,000- and 3,000-VU runs used AMD EPYC 9V45 runners. Since the CPU model changes between the 1,000- and 2,000-VU runs, comparisons across that boundary are not hardware-controlled.
+The 500- and 1,000-VU runs used AMD EPYC 7763 runners. The 2,000- and 3,000-VU runs used AMD EPYC 9V45 runners. The CPU model therefore differs between the 1,000- and 2,000-VU groups, so comparisons across that boundary are not hardware-controlled.
 
 ## Workloads
 
@@ -26,7 +26,7 @@ The 500- and 1,000-VU runs used AMD EPYC 7763 runners. The 2,000- and 3,000-VU r
 
 ## Performance Results
 
-The tables below use one 30-minute run per load level. Each target links to its corresponding GitHub Actions run. Metrics are reported separately for each workload.
+Each table reports the representative 30-minute run at each load level. The target VU count links to its GitHub Actions workflow.
 
 ### Landing
 
@@ -66,27 +66,15 @@ The tables below use one 30-minute run per load level. Each target links to its 
 
 ## Observations
 
-- The landing workload sustained the highest throughput across the tested load levels, while its p95 latency increased as concurrency increased.
-- Authentication and portal workloads showed substantially higher p95 latency at heavier load.
-- Throughput did not increase proportionally with virtual-user count. The authentication workload also varied between the 2,000- and 3,000-VU runs.
-- The selected 30-minute runs recorded a 0.00% failure rate for all four workloads. This does not mean every experiment passed; some shorter and historical runs recorded failures and are retained in the detailed reports.
-
-These are measurements from the stated GitHub-hosted runner configurations, not a claim of production capacity or a guarantee of equivalent results on different hardware.
+- The landing workload recorded the highest throughput across all tested load levels.
+- p95 latency increased with concurrency across all four workloads.
+- Authentication and portal workloads showed substantially higher p95 latency under heavier load.
+- Throughput did not increase proportionally with virtual-user count. Authentication throughput also varied between the 2,000- and 3,000-VU runs.
+- All four workloads recorded a 0.00% failure rate in these selected 30-minute runs.
 
 ## Limitations
 
 - The runner CPU model differs between the 500/1,000-VU and 2,000/3,000-VU groups.
 - GitHub-hosted runner hardware is not a fixed, dedicated benchmark environment.
-- The results represent the tested routes and workload mix only; they should not be interpreted as a universal capacity limit.
-- Shorter runs are useful for experimentation but are not directly comparable to the 30-minute representative runs.
-
-## Detailed Reports
-
-The repository retains the individual runs and experiments, including shorter durations and historical results:
-
-- [Benchmark run index](benchmark.md)
-- [500 virtual users](performance/vus-500.md)
-- [1,000 virtual users](performance/vus-1k.md)
-- [2,000 virtual users](performance/vus-2k.md)
-- [3,000 virtual users](performance/vus-3k.md)
-- [Mixed-load experiments](performance/mix-metrics.md)
+- Results cover only the routes and workload mix described above. They should not be interpreted as a universal capacity limit or a guarantee of production performance.
+- These representative results do not include shorter experimental runs.
