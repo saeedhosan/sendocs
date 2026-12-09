@@ -36,7 +36,7 @@ else:
         )
 
     show = subprocess.run(
-        ["git", "show", f"{history_ref}:docs/performance.md"],
+        ["git", "show", f"{history_ref}:docs/benchmark.md"],
         check=False,
         capture_output=True,
         text=True,
