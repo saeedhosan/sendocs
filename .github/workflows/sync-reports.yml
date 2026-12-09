@@ -26,5 +26,5 @@ jobs:
         run: |
           git fetch origin
           git checkout reports
-          git merge origin/main --no-edit
+          git merge origin/main --no-edit -X theirs
           git push origin reports

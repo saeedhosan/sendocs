@@ -186,12 +186,12 @@ jobs:
 
             - name: Apply performance history
               if: always() && steps.append.outputs.appended == 'true'
-              run: cp "${{ steps.append.outputs.prepared-history }}" docs/performance.md
+              run: cp "${{ steps.append.outputs.prepared-history }}" docs/benchmark.md
 
             - name: Commit performance metrics
               if: always() && steps.append.outputs.appended == 'true'
               uses: stefanzweifel/git-auto-commit-action@v7
               with:
                   branch: reports
-                  file_pattern: docs/performance.md
+                  file_pattern: docs/benchmark.md
                   commit_message: "docs: record performance metrics"
