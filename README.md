@@ -71,11 +71,9 @@ Worst result across 4 workloads / 7 routes (landing, login, client portal, owner
 ## Documentation Guide
 
 - [Design](docs/design.md) - system scope, data, architecture, deployment.
-- [Subscription design](docs/subscription.md) - plans, quotas, billing, and subscription lifecycle.
 - [Decisions](docs/decisions.md) - architectural choices and their reasoning.
-- [Scalability](docs/scalability.md) - capacity targets, load-test, criteria, and requirements.
-- [Performance results](docs/performance.md) - recorded benchmark measurements.
-- [Frontend](docs/frontend.md) - shared React rendering and data handling.
+- [Performance](docs/performance.md) - recorded benchmark measurements.
+- [Subscription](docs/subscription.md) - plans, quotas, billing, and subscription lifecycle.
 - [Feature specs](docs/features/) - auth, account, document requests, magic links, dashboards, etc.
 - [API reference](https://saeedhosan.github.io/sendocs/) - browse endpoints, schemas, and responses.
 - [OpenAPI contract](api/docs/openapi.yaml) - the source specification used to generate the reference.
