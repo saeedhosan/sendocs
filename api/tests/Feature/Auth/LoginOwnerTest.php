@@ -93,3 +93,36 @@ test('login adds a session without revoking the sessions already issued', functi
 
     expect(Session::query()->count())->toBe(2);
 });
+
+test('login with remember keeps the device signed in for thirty days with a persistent cookie', function (): void {
+    $this->freezeTime();
+    User::factory()->create(['email' => 'ada@example.com', 'password' => Hash::make('analytical-engine')]);
+
+    $response = loginOwner(['remember' => true])->assertOk();
+
+    $cookie    = $response->getCookie('sendocs_session', decrypt: false);
+    $expiresAt = now()->addDays(30);
+
+    expect(Session::query()->sole()->expires_at->equalTo($expiresAt))->toBeTrue()
+        ->and($cookie->getExpiresTime())->toBe($expiresAt->getTimestamp())
+        ->and($response->json('expiresAt'))->toBe($expiresAt->toIso8601String());
+});
+
+test('login without remember issues a browser-session cookie that expires on the server after two hours', function (array $attributes): void {
+    $this->freezeTime();
+    User::factory()->create(['email' => 'ada@example.com', 'password' => Hash::make('analytical-engine')]);
+
+    $response = loginOwner($attributes)->assertOk();
+
+    expect(Session::query()->sole()->expires_at->equalTo(now()->addHours(2)))->toBeTrue()
+        ->and($response->getCookie('sendocs_session', decrypt: false)->getExpiresTime())->toBe(0);
+})->with([
+    'unchecked' => [['remember' => false]],
+    'omitted'   => [[]],
+]);
+
+test('login rejects a remember value that is not a boolean', function (): void {
+    loginOwner(['remember' => 'forever'])->assertStatus(422)
+        ->assertJsonPath('error.code', 'validation_failed')
+        ->assertJsonPath('error.details.remember', 'The remember field must be true or false.');
+});

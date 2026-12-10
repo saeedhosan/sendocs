@@ -1123,6 +1123,13 @@ components:
         password:
           type: string
           format: password
+        remember:
+          type: boolean
+          default: false
+          description: >-
+            Remember this device. True issues a persistent long-lived session cookie;
+            false or omitted issues a short-lived browser-session cookie. Lifetimes
+            are owned by docs/features/auth-and-access.md.
 
     ProgressStatus:
       type: string
