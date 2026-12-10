@@ -6,9 +6,9 @@ namespace App\Auth\Services;
 
 use App\Models\Session;
 use App\Models\User;
-use Illuminate\Support\Carbon;
 use DateTimeInterface;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cookie;
 use Symfony\Component\HttpFoundation\Cookie as SymfonyCookie;
 use Throwable;
