@@ -95,7 +95,7 @@ test('login adds a session without revoking the sessions already issued', functi
 });
 
 test('login with remember keeps the device signed in for thirty days with a persistent cookie', function (): void {
-    $this->freezeTime();
+    $this->freezeSecond();
     User::factory()->create(['email' => 'ada@example.com', 'password' => Hash::make('analytical-engine')]);
 
     $response = loginOwner(['remember' => true])->assertOk();
@@ -103,18 +103,18 @@ test('login with remember keeps the device signed in for thirty days with a pers
     $cookie    = $response->getCookie('sendocs_session', decrypt: false);
     $expiresAt = now()->addDays(30);
 
-    expect(Session::query()->sole()->expires_at->equalTo($expiresAt))->toBeTrue()
+    expect(Session::query()->sole()->expires_at->getTimestamp())->toBe($expiresAt->getTimestamp())
         ->and($cookie->getExpiresTime())->toBe($expiresAt->getTimestamp())
         ->and($response->json('expiresAt'))->toBe($expiresAt->toIso8601String());
 });
 
 test('login without remember issues a browser-session cookie that expires on the server after two hours', function (array $attributes): void {
-    $this->freezeTime();
+    $this->freezeSecond();
     User::factory()->create(['email' => 'ada@example.com', 'password' => Hash::make('analytical-engine')]);
 
     $response = loginOwner($attributes)->assertOk();
 
-    expect(Session::query()->sole()->expires_at->equalTo(now()->addHours(2)))->toBeTrue()
+    expect(Session::query()->sole()->expires_at->getTimestamp())->toBe(now()->addHours(2)->getTimestamp())
         ->and($response->getCookie('sendocs_session', decrypt: false)->getExpiresTime())->toBe(0);
 })->with([
     'unchecked' => [['remember' => false]],
