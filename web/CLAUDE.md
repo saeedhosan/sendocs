@@ -11,7 +11,6 @@ Owner dashboard, client portal and landing pages. React 19, TypeScript, Vite 8, 
 - `src/components/forms/` - `FormField`, `FormError`.
 - `src/layouts/` - `AuthLayout`, `GuestLayout`, `UserLayout`.
 - `src/lib/api/` - `client.ts` (`apiRequest`, `ApiError`), `csrf.ts`, `errors.ts`.
-- `src/` is the source of truth; `web/docs/structure.md` is an older plan and does not match it.
 
 ## Conventions
 

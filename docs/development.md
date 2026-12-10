@@ -46,9 +46,8 @@ sendocs/
 │   └── bun.lock
 ├── mobile/           Mobile client, when scheduled
 ├── desktop/          Desktop client, when scheduled
-├── docs/             Design documents and OpenAPI contract
+├── docs/             Design documents (OpenAPI contract is in api/docs/)
 ├── compose.yaml      Service composition for every environment
-├── package.json      Root command surface
 └── .env.example      Documented environment variables
 ```
 
@@ -72,7 +71,6 @@ sendocs/
 | :-------- | :-------------- | :-------------- | :------------------ | :------ |
 | `api/`    | `composer.json` | `composer.lock` | `api/vendor/`       | PHP 8.4 + FrankenPHP / Octane |
 | `web/`    | `package.json`  | `bun.lock`      | `web/node_modules/` | Bun     |
-| root      | `package.json` | none            | none                | Node.js |
 
 ## Containers
 
