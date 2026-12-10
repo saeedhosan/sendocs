@@ -135,7 +135,7 @@ The portal adds nothing to the server schema. Every value it shows comes from th
 **GET /api/v1/portal/{token}** - Load the portal view.
 
 - **Payload:** none; the token is in the path
-- **Response:** `200` - `PortalView`: request title, `expiresAt`, the four progress fields including `lastActivityAt`, and every item
+- **Response:** `200` - `PortalView`: request title, `expiresAt`, the four progress fields including `lastActivityAt`, `maxFileSizeBytes` for the owner's current plan, and every item
 - **Failure:** `410` - unknown, malformed, expired, revoked, or tampered, one identical body for all five
 - **Failure:** `429` - rate limited (60 reads per minute per IP)
 
@@ -419,7 +419,7 @@ The portal adds nothing to the server schema. Every value it shows comes from th
 - **Concurrency** - at most two transfers, so a phone's connection is not fragmented.
 - **Validation** - the local pre-check avoids a doomed transfer entirely; server sniffing reads only the first bytes.
 - **Refetch** - on focus and after each upload, never on a timer.
-- **Payload** - a portal view is a title, up to ten items, and four numbers; there are no file bytes.
+- **Payload** - a portal view is a title, up to twenty items, and a few numbers; there are no file bytes.
 - **Rendering** - the list is small enough that no virtualisation is needed.
 - **Budget** - the page is dominated by the transfer, not by anything this design adds.
 

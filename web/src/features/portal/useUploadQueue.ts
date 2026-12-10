@@ -97,6 +97,8 @@ export type UploadQueue = {
 
 type UseUploadQueueOptions = {
   token: string
+  /** The owner's plan cap from the latest view; the server stays authoritative. */
+  maxFileSizeBytes?: number
   onUploaded: (view: PortalView) => void
   onDuplicate: () => void
   onDeadLink: () => void
@@ -111,6 +113,7 @@ type UseUploadQueueOptions = {
  */
 export function useUploadQueue({
   token,
+  maxFileSizeBytes,
   onUploaded,
   onDuplicate,
   onDeadLink,
@@ -216,7 +219,7 @@ export function useUploadQueue({
 
   const enqueue = useCallback(
     (itemId: string, file: File) => {
-      const result = precheck(file)
+      const result = precheck(file, maxFileSizeBytes)
 
       if (!result.ok) {
         dispatch({
@@ -235,7 +238,7 @@ export function useUploadQueue({
       queueRef.current.push({ itemId, file })
       pumpRef.current()
     },
-    [],
+    [maxFileSizeBytes],
   )
 
   const cancelAll = useCallback(() => {

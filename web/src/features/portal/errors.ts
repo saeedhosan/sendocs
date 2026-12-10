@@ -5,11 +5,11 @@ import { ACCEPTED_TYPES_LABEL } from './precheck'
  * never shown; every sentence is authored here.
  */
 const MESSAGES: Record<string, string> = {
-  file_too_large: 'The file is larger than 25 MB. Choose a smaller file.',
+  file_too_large: 'The file is larger than this request accepts. Choose a smaller file.',
   unsupported_type: `That file type is not accepted. Upload a ${ACCEPTED_TYPES_LABEL} file.`,
   not_found: 'This item is no longer part of the request.',
   duplicate_upload: 'A file has already been uploaded for this item.',
-  storage_limit_exceeded: 'The request owner has reached the 250 MB storage limit. Contact them to continue.',
+  storage_limit_exceeded: 'The request owner has reached their storage limit. Contact them to continue.',
   rate_limited: 'Too many uploads right now. Please wait a moment and try again.',
   internal_error: 'Something went wrong. Try again.',
   network_error:

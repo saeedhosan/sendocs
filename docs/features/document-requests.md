@@ -504,7 +504,7 @@ Owner Reads, Downloads, Revokes, or Deletes
 | `403`  | `csrf_failed`       | Valid session, missing or mismatched token.                    |
 | `404`  | `not_found`         | Request, item, or document missing, or owned by another owner. |
 | `409`  | `request_creation_quota_exhausted` | Current plan request quota exhausted. |
-| `409`  | `storage_limit_exceeded` | Free storage quota exhausted. |
+| `409`  | `storage_limit_exceeded` | Current plan storage quota exhausted. |
 | `409`  | `duplicate_upload`  | The item already has a file.                                   |
 | `413`  | `file_too_large`    | Over the current plan's file-size limit, rejected before buffering. |
 | `415`  | `unsupported_type`  | Sniffed type not allowed, or extension mismatch.               |
@@ -557,12 +557,12 @@ belong to the portal surface, defined in secure-magic-link.md.
 - The link appears once; a later GET /requests/{id} never returns it.
 - Create with 0 or 6 items returns 422 and writes nothing.
 - Create with exhausted request quota returns 409 `request_creation_quota_exhausted` and writes nothing.
-- Free starts with 10 creations; successful creates decrement quota. Deletion, revocation, expiry, and failed creates do not restore or consume it. Pro and Max bypass it.
+- Free usage is lifetime on `users.free_requests_used`; Pro and Max usage is per billing period on `subscriptions.requests_used`. Failed creates do not consume quota.
 - Concurrent creates cannot exceed the applicable plan quota.
 - Revoked and expired requests do not count toward the active limit; completed but unrevoked and unexpired requests do count.
 - Completing, deleting, revoking, or expiring a request does not restore consumed request quota.
 - Concurrent creates cannot exceed the applicable request quota.
-- Free uploads cannot exceed 250 MB, including pending deletions; failed uploads release reserved bytes.
+- Uploads cannot exceed the current plan's storage limit, including pending deletions; failed uploads release reserved bytes.
 - Create with a duplicate label succeeds.
 - List returns only the caller's requests, newest first.
 - limit defaults to 20, caps at 100, and rejects 101.

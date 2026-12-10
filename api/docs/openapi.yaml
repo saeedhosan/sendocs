@@ -1376,7 +1376,7 @@ components:
     PortalView:
       type: object
       required:
-        [title, status, uploaded, total, lastActivityAt, expiresAt, items]
+        [title, status, uploaded, total, lastActivityAt, expiresAt, maxFileSizeBytes, items]
       properties:
         title:
           type: string
@@ -1401,6 +1401,10 @@ components:
           type: string
           format: date-time
           description: Time when the link expires.
+        maxFileSizeBytes:
+          type: integer
+          minimum: 1
+          description: Largest file the request owner's current plan accepts.
         items:
           type: array
           minItems: 1

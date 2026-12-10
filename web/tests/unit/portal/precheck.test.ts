@@ -21,6 +21,16 @@ describe('precheck', () => {
     ).toEqual({ ok: false, code: 'file_too_large' })
   })
 
+  it('applies a smaller plan cap when one is given', () => {
+    const cap = 10 * 1024 * 1024
+
+    expect(precheck(makeFile('scan.pdf', 'application/pdf', cap), cap)).toEqual({ ok: true })
+    expect(precheck(makeFile('scan.pdf', 'application/pdf', cap + 1), cap)).toEqual({
+      ok: false,
+      code: 'file_too_large',
+    })
+  })
+
   it('accepts every allowed extension', () => {
     const types: Record<string, string> = {
       pdf: 'application/pdf',

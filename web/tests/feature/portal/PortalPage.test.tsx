@@ -25,6 +25,7 @@ function makeView(overrides: Partial<PortalView> = {}): PortalView {
     total: 3,
     lastActivityAt: null,
     expiresAt: '2099-01-01T00:00:00Z',
+    maxFileSizeBytes: 10 * 1024 * 1024,
     items: [
       { id: 'i1', label: 'Passport or Government ID', position: 1, state: 'waiting', file: null },
       { id: 'i2', label: 'Certificate of Incorporation', position: 2, state: 'waiting', file: null },
@@ -140,18 +141,19 @@ describe('PortalPage', () => {
     expect(within(row.closest('li') as HTMLElement).getAllByText('Uploaded')).toHaveLength(2)
   })
 
-  it('rejects an oversized file locally without any network call', async () => {
+  it('rejects a file over the owner plan cap locally without any network call', async () => {
     viewMock.mockResolvedValue(makeView())
     const user = userEvent.setup()
     renderPortal()
 
     await screen.findByText('Passport or Government ID')
+    expect(screen.getAllByText(/Max 10 MB/)).toHaveLength(3)
     await user.upload(
       inputFor('Passport or Government ID'),
-      file('big.pdf', 'application/pdf', 25 * 1024 * 1024 + 1),
+      file('big.pdf', 'application/pdf', 10 * 1024 * 1024 + 1),
     )
 
-    expect(await screen.findByText(/larger than 25 MB/i)).toBeInTheDocument()
+    expect(await screen.findByText(/larger than this request accepts/i)).toBeInTheDocument()
     expect(uploadMock).not.toHaveBeenCalled()
   })
 
