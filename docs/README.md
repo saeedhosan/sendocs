@@ -23,9 +23,11 @@ Design docs live in `docs/`. Each feature has one doc and one owner, so rules ar
 | [`secure-magic-link.md`](features/secure-magic-link.md) | Token generation, validation, expiry, revocation, and leakage |
 | [`progress-tracking.md`](features/progress-tracking.md) | Derived progress and why it is never stored                   |
 | [`owner-dashboard.md`](features/owner-dashboard.md)     | Owner screens, states, and interactions                       |
+| [`owner-account.md`](features/owner-account.md)         | Owner account page and display name                           |
 | [`client-portal.md`](features/client-portal.md)         | Client screens, uploads, and untrusted rendering              |
+| [`subscription.md`](subscription.md)                    | Plans, quotas, billing, and subscription lifecycle            |
 | [`frontend.md`](frontend.md)                            | Shared React rendering, loading, and data handling            |
-| [`structure.md`](../web/docs/structure.md)              | Repository layout, containers, and root commands              |
+| [`development.md`](development.md)                      | Repository layout, containers, and local commands             |
 | [`openapi.yaml`](../api/docs/openapi.yaml)              | HTTP contract: endpoints, bodies, responses, and limits       |
 | [`decisions.md`](decisions.md)                          | Architectural decisions and their reasoning                   |
 
