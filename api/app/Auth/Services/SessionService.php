@@ -140,7 +140,7 @@ final class SessionService
         return Cookie::make(
             (string) config('session.owner_cookie.name'),
             $token,
-            $expiresAt === null ? 0 : (int) now()->diffInMinutes($expiresAt),
+            $expiresAt instanceof DateTimeInterface ? (int) now()->diffInMinutes($expiresAt) : 0,
             '/',
             null,
             (bool) config('session.owner_cookie.secure'),
