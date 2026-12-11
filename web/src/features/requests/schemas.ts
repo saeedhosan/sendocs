@@ -2,14 +2,15 @@ import { z } from 'zod'
 import type { ZodError } from 'zod'
 import type { CreateRequestInput } from './types'
 
+/** The Free plan's item limit, used until the owner's own limit is known. */
 export const ITEM_LIMIT = 5
 
 /*
- * Mirrors api/docs/openapi.yaml: title 1..200, 1..5 items, each label 1..200.
- * The item count and label rules are also enforced by the API, so the client
- * only shortens the feedback loop.
+ * Mirrors api/docs/openapi.yaml: title 1..200, 1..plan-limit items, each label
+ * 1..200. The item count and label rules are also enforced by the API, so the
+ * client only shortens the feedback loop.
  */
-export const createRequestSchema = z.object({
+export const createRequestSchema = (itemLimit: number = ITEM_LIMIT) => z.object({
   title: z
     .string()
     .trim()
@@ -26,7 +27,7 @@ export const createRequestSchema = z.object({
       }),
     )
     .min(1, 'Add at least one item.')
-    .max(ITEM_LIMIT, `Add no more than ${ITEM_LIMIT} items.`),
+    .max(itemLimit, `Add no more than ${itemLimit} items.`),
 })
 
 /** Turn a Zod error into a flat `path -> message` map (`items.0.label`). */

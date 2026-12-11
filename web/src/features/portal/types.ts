@@ -28,5 +28,7 @@ export type PortalView = {
   total: number
   lastActivityAt: string | null
   expiresAt: string
+  /** Largest file the owner's current plan accepts. */
+  maxFileSizeBytes: number
   items: PortalItem[]
 }

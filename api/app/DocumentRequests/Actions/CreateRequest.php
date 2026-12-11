@@ -4,18 +4,17 @@ declare(strict_types=1);
 
 namespace App\DocumentRequests\Actions;
 
+use App\Billing\Services\RequestQuota;
 use App\DocumentRequests\Services\MagicLinkService;
-use App\Exceptions\ApiException;
 use App\Models\DocumentRequest;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 
 final readonly class CreateRequest
 {
-    private const int ACTIVE_REQUEST_LIMIT = 5;
-
     public function __construct(
         private MagicLinkService $links,
+        private RequestQuota $quota,
     ) {}
 
     /** @return array{request: DocumentRequest, token: string} */
@@ -29,29 +28,7 @@ final readonly class CreateRequest
                 ->lockForUpdate()
                 ->firstOrFail();
 
-            if ($lockedOwner->isFreePlan()) {
-                $activeRequests = DocumentRequest::query()
-                    ->where('owner_id', $lockedOwner->getKey())
-                    ->whereNull('revoked_at')
-                    ->where('expires_at', '>', now())
-                    ->count();
-
-                if ($activeRequests >= self::ACTIVE_REQUEST_LIMIT) {
-                    throw new ApiException(
-                        'active_request_limit_reached',
-                        'You have reached the 5 active request limit.',
-                        409,
-                    );
-                }
-
-                if ($lockedOwner->remaining_request_quota <= 0) {
-                    throw new ApiException(
-                        'request_creation_quota_exhausted',
-                        'You have used all 10 Free request creations.',
-                        409,
-                    );
-                }
-            }
+            $this->quota->ensureAvailable($lockedOwner);
 
             $request = new DocumentRequest([
                 'owner_id'   => $lockedOwner->getKey(),
@@ -68,9 +45,7 @@ final readonly class CreateRequest
                 ]);
             }
 
-            if ($lockedOwner->isFreePlan()) {
-                $lockedOwner->decrement('remaining_request_quota');
-            }
+            $this->quota->consume($lockedOwner);
 
             return $request->load('items');
         });

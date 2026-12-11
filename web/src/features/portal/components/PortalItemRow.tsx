@@ -15,6 +15,8 @@ export type PortalItemRowProps = {
     /** Present only while this item waits for a transfer slot. */
     queued?: boolean;
     failure?: ItemFailure;
+    /** The owner's plan cap, shown as a hint before upload. */
+    maxFileSizeBytes: number;
     onPick: (itemId: string, file: File) => void;
     /** Lets the page focus the first failed item's action. */
     actionRef?: (node: HTMLButtonElement | null) => void;
@@ -25,6 +27,7 @@ export function PortalItemRow({
     percent,
     queued = false,
     failure,
+    maxFileSizeBytes,
     onPick,
     actionRef,
 }: PortalItemRowProps) {
@@ -103,7 +106,7 @@ export function PortalItemRow({
                             {item.label}
                         </p>
                         <p className="mt-1 text-xs text-ink-muted sm:text-sm">
-                            Waiting for upload · Max 25 MB
+                            Waiting for upload · Max {Math.floor(maxFileSizeBytes / (1024 * 1024))} MB
                         </p>
                     </>
                 )}

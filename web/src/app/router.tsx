@@ -141,6 +141,13 @@ export const router = createBrowserRouter([
                 ),
               },
               {
+                path: 'account/billing',
+                lazy: lazyPage(
+                  () => import('../features/account/pages/BillingPage'),
+                  'BillingPage',
+                ),
+              },
+              {
                 path: 'dashboard',
                 lazy: lazyPage(
                   () => import('../features/requests/pages/RequestsPage'),

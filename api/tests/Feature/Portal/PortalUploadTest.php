@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Billing\SubscriptionStatus;
 use App\DocumentRequests\Actions\UploadDocument;
 use App\Exceptions\ApiException;
 use App\Models\Document;
@@ -21,6 +22,10 @@ function portalUploadFixture(?string $plan = null): array
 
     if ($plan !== null) {
         $owner->forceFill(['plan' => $plan])->save();
+
+        if ($plan !== User::PLAN_FREE) {
+            $owner->subscription->forceFill(['status' => SubscriptionStatus::Active])->save();
+        }
     }
 
     $request = DocumentRequest::create([
@@ -58,10 +63,14 @@ function sizedPdf(int $bytes): UploadedFile
 {
     $header = "%PDF-1.7\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF\n";
 
-    return UploadedFile::fake()->createWithContent(
-        'large.pdf',
-        $header.str_repeat('0', $bytes - strlen($header)),
-    );
+    // Pad the file on disk so a 50 MB fixture does not need 50 MB of memory.
+    $path   = tempnam(sys_get_temp_dir(), 'sized-pdf');
+    $handle = fopen($path, 'wb');
+    fwrite($handle, $header);
+    ftruncate($handle, $bytes);
+    fclose($handle);
+
+    return new UploadedFile($path, 'large.pdf', 'application/pdf', null, true);
 }
 
 function seedOwnerStorage(User $owner, int $documentCount, int $sizeBytes): array
@@ -174,19 +183,19 @@ test('returns 404 when the item is not on the resolved request', function (): vo
     expect(Document::query()->count())->toBe(0);
 });
 
-test('rejects a file over the 25 MB cap', function (): void {
-    [, $items, $token] = portalUploadFixture();
+test('rejects a file over the plan file size cap', function (): void {
+    foreach ([User::PLAN_FREE => 10, User::PLAN_PRO => 25, User::PLAN_MAX => 50] as $plan => $megabytes) {
+        [, $items, $token] = portalUploadFixture($plan);
 
-    $file = sizedPdf(25 * 1024 * 1024 + 1);
-
-    uploadPortal($token, $items[0]->getKey(), $file)
-        ->assertStatus(413)
-        ->assertExactJson([
-            'error' => [
-                'code'    => 'file_too_large',
-                'message' => 'The file is larger than 25 MB.',
-            ],
-        ]);
+        uploadPortal($token, $items[0]->getKey(), sizedPdf($megabytes * 1024 * 1024 + 1))
+            ->assertStatus(413)
+            ->assertExactJson([
+                'error' => [
+                    'code'    => 'file_too_large',
+                    'message' => "The file is larger than {$megabytes} MB.",
+                ],
+            ]);
+    }
 
     expect(Document::query()->count())->toBe(0);
     Storage::assertEmpty();
@@ -209,7 +218,7 @@ test('returns the file size error when PHP rejects a file above its upload limit
         ->assertExactJson([
             'error' => [
                 'code'    => 'file_too_large',
-                'message' => 'The file is larger than 25 MB.',
+                'message' => 'The file is larger than 10 MB.',
             ],
         ]);
 
@@ -217,14 +226,14 @@ test('returns the file size error when PHP rejects a file above its upload limit
     Storage::assertEmpty();
 });
 
-test('accepts a file at the 25 MB cap', function (): void {
-    [, $items, $token] = portalUploadFixture();
+test('accepts a file at the plan file size cap', function (): void {
+    foreach ([User::PLAN_FREE => 10, User::PLAN_PRO => 25, User::PLAN_MAX => 50] as $plan => $megabytes) {
+        [, $items, $token] = portalUploadFixture($plan);
 
-    $file = sizedPdf(25 * 1024 * 1024);
+        uploadPortal($token, $items[0]->getKey(), sizedPdf($megabytes * 1024 * 1024))->assertOk();
+    }
 
-    uploadPortal($token, $items[0]->getKey(), $file)->assertOk();
-
-    expect(Document::query()->count())->toBe(1);
+    expect(Document::query()->count())->toBe(3);
 });
 
 test('locks the owner row while uploading', function (): void {
@@ -303,16 +312,31 @@ test('counts pending deletions until storage cleanup succeeds', function (): voi
     Storage::assertMissing($pendingDocument->storage_key);
 });
 
-test('Pro and Max owners are not subject to Free storage limits', function (): void {
-    foreach ([User::PLAN_PRO, User::PLAN_MAX] as $plan) {
+test('applies each paid plan storage limit', function (): void {
+    foreach ([User::PLAN_PRO => 10, User::PLAN_MAX => 50] as $plan => $gigabytes) {
         [$request, $items, $token] = portalUploadFixture($plan);
 
         $owner = User::query()->findOrFail($request->owner_id);
 
         seedOwnerStorage($owner, 10, 25 * 1024 * 1024);
-
         uploadPortal($token, $items[0]->getKey(), validPdf())->assertOk();
+
+        seedOwnerStorage($owner, 1, $gigabytes * 1024 * 1024 * 1024);
+        uploadPortal($token, $items[1]->getKey(), validPdf())
+            ->assertStatus(409)
+            ->assertJsonPath('error.code', 'storage_limit_exceeded');
     }
+});
+
+test('a disputed paid owner receives Free upload limits', function (): void {
+    [$request, $items, $token] = portalUploadFixture(User::PLAN_MAX);
+
+    $owner = User::query()->findOrFail($request->owner_id);
+    $owner->subscription->forceFill(['status' => SubscriptionStatus::Disputed])->save();
+
+    uploadPortal($token, $items[0]->getKey(), sizedPdf(10 * 1024 * 1024 + 1))
+        ->assertStatus(413)
+        ->assertJsonPath('error.message', 'The file is larger than 10 MB.');
 });
 
 test('rejects a renamed file when its content type disagrees with its extension', function (): void {
