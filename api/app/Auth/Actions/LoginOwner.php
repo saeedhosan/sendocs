@@ -32,6 +32,6 @@ final readonly class LoginOwner
             throw ApiException::invalidCredentials();
         }
 
-        return $this->sessions->issue($user);
+        return $this->sessions->issue($user, remember: (bool) ($attributes['remember'] ?? false));
     }
 }

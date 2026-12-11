@@ -181,7 +181,7 @@ Every Other Session Revoked
 
 **POST /api/v1/auth/login** - Exchange credentials for a session cookie.
 
-- **Payload:** `email`, `password`
+- **Payload:** `email`, `password`, optional `remember` (boolean, "Remember this device for 30 days")
 - **Response:** `200` - user, CSRF token, session cookie set
 - **Failure:** `401` - invalid credentials
 - **Failure:** `422` - malformed email or password shape, with per-field `details`
@@ -306,7 +306,11 @@ Only the guard boundary is noted here; the endpoint itself is defined in secure-
 
 - 256 bits from a CSPRNG, URL-safe base64.
 - Only SHA-256(token) is stored.
-- Cookie is HttpOnly, Secure in production, SameSite=Lax, Path=/, Max-Age=86400 \* 7.
+- Cookie is HttpOnly, Secure in production, SameSite=Lax, Path=/.
+- Lifetime depends on how the session was issued:
+  - Login with `remember: true`: 30 days (`SESSION_REMEMBER_LIFETIME_DAYS`), persistent cookie.
+  - Login with `remember` false or omitted: 2 hours (`SESSION_BROWSER_LIFETIME_MINUTES`) absolute server-side expiry, and a browser-session cookie with no Max-Age, so closing the browser also ends it.
+  - Registration, password reset, and Google sign-in: 7 days (`SESSION_LIFETIME_DAYS`), persistent cookie.
 - Lax blocks the cross-site POST that CSRF exists to stop.
 - It still allows a deep link from an email client.
 - Every sign-in creates a new session, so a second device does't logout the first.
