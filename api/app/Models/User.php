@@ -17,10 +17,10 @@ use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 
 #[Fillable(['name', 'email', 'password', 'provider'])]
-#[Hidden(['password', 'remember_token', 'plan', 'remaining_request_quota'])]
+#[Hidden(['password', 'remember_token', 'plan', 'free_requests_used'])]
 /**
  * @property string $plan
- * @property int $remaining_request_quota
+ * @property int $free_requests_used
  * @property-read Subscription|null $subscription
  */
 class User extends Authenticatable
@@ -37,7 +37,8 @@ class User extends Authenticatable
 
     /** @var array<string, mixed> */
     protected $attributes = [
-        'plan' => self::PLAN_FREE,
+        'plan'               => self::PLAN_FREE,
+        'free_requests_used' => 0,
     ];
 
     /** @return HasOne<Subscription, $this> */
@@ -82,9 +83,9 @@ class User extends Authenticatable
     protected function casts(): array
     {
         return [
-            'email_verified_at'       => 'datetime',
-            'password'                => 'hashed',
-            'remaining_request_quota' => 'integer',
+            'email_verified_at'  => 'datetime',
+            'password'           => 'hashed',
+            'free_requests_used' => 'integer',
         ];
     }
 }
