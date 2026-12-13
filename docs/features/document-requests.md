@@ -555,11 +555,10 @@ belong to the portal surface, defined in secure-magic-link.md.
 
 - Create returns 201 with items in the submitted order and a magic link.
 - The link appears once; a later GET /requests/{id} never returns it.
-- Create with 0 or 6 items returns 422 and writes nothing.
+- Create with 0 items, or more than the plan's item limit, returns 422 and writes nothing.
 - Create with exhausted request quota returns 409 `request_creation_quota_exhausted` and writes nothing.
-- Free starts with 10 creations; successful creates decrement quota. Deletion, revocation, expiry, and failed creates do not restore or consume it. Pro and Max bypass it.
+- Free usage is lifetime on `users.free_requests_used`; Pro and Max usage is per billing period on `subscriptions.requests_used`. Failed creates do not consume quota.
 - Concurrent creates cannot exceed the applicable plan quota.
-- Revoked and expired requests do not count toward the active limit; completed but unrevoked and unexpired requests do count.
 - Completing, deleting, revoking, or expiring a request does not restore consumed request quota.
 - Concurrent creates cannot exceed the applicable request quota.
 - Free uploads cannot exceed 250 MB, including pending deletions; failed uploads release reserved bytes.
