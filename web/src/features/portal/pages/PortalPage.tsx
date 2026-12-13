@@ -63,6 +63,7 @@ export function PortalPage() {
 
     const { transfers, failures, queued, enqueue } = useUploadQueue({
         token,
+        maxFileSizeBytes: view?.maxFileSizeBytes,
         onUploaded: handleUploaded,
         onDuplicate: refetch,
         onDeadLink: handleDeadLink,
@@ -238,6 +239,7 @@ export function PortalPage() {
                                     percent={transfers[item.id]}
                                     queued={queued.includes(item.id)}
                                     failure={failures[item.id]}
+                                    maxFileSizeBytes={view.maxFileSizeBytes}
                                     onPick={enqueue}
                                     actionRef={(node) => {
                                         if (node) {

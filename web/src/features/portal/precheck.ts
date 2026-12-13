@@ -1,13 +1,15 @@
 /*
  * Client-side pre-checks for the portal uploader.
  *
- * These mirror `api/docs/openapi.yaml` (25 MB cap, the accepted types) so a
+ * These mirror `api/docs/openapi.yaml` (the owner's plan file-size cap, the
+ * accepted types) so a
  * doomed transfer never touches the network. The server still sniffs the real
  * content type; this check is a courtesy, never the authority.
  */
 
-export const MAX_FILE_SIZE = 25 * 1024 * 1024
-export const MAX_ITEMS = 10
+/** The largest file any plan accepts; the view supplies the owner's own cap. */
+export const MAX_FILE_SIZE = 50 * 1024 * 1024
+export const MAX_ITEMS = 20
 
 export const ACCEPTED_EXTENSIONS = [
   'pdf',
@@ -70,8 +72,11 @@ function isAcceptedExtension(extension: string): boolean {
   return (ACCEPTED_EXTENSIONS as readonly string[]).includes(extension)
 }
 
-export function precheck(file: File): PrecheckResult {
-  if (file.size > MAX_FILE_SIZE) {
+export function precheck(
+  file: File,
+  maxFileSize: number = MAX_FILE_SIZE,
+): PrecheckResult {
+  if (file.size > maxFileSize) {
     return { ok: false, code: 'file_too_large' }
   }
 

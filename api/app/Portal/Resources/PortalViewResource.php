@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Portal\Resources;
 
+use App\Billing\Plan;
 use App\Models\DocumentRequest;
 use App\Models\RequestItem;
 use Illuminate\Http\Request;
@@ -42,13 +43,14 @@ final class PortalViewResource extends JsonResource
         }
 
         return [
-            'title'          => $model->title,
-            'status'         => $uploaded === $items->count() ? 'complete' : 'waiting',
-            'uploaded'       => $uploaded,
-            'total'          => $items->count(),
-            'lastActivityAt' => $lastActivityAt?->toIso8601String(),
-            'expiresAt'      => $expiresAt->toIso8601String(),
-            'items'          => array_map(static function (RequestItem $item): array {
+            'title'            => $model->title,
+            'status'           => $uploaded === $items->count() ? 'complete' : 'waiting',
+            'uploaded'         => $uploaded,
+            'total'            => $items->count(),
+            'lastActivityAt'   => $lastActivityAt?->toIso8601String(),
+            'expiresAt'        => $expiresAt->toIso8601String(),
+            'maxFileSizeBytes' => ($model->owner?->effectivePlan() ?? Plan::Free)->maxFileSizeBytes(),
+            'items'            => array_map(static function (RequestItem $item): array {
                 $document = $item->document;
 
                 if ($document === null) {
