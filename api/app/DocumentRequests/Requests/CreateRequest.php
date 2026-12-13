@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\DocumentRequests\Requests;
 
+use App\Billing\Plan;
+use App\Models\User;
 use Illuminate\Foundation\Http\FormRequest;
 
 class CreateRequest extends FormRequest
@@ -15,9 +17,12 @@ class CreateRequest extends FormRequest
 
     public function rules(): array
     {
+        $user = $this->user();
+        $plan = $user instanceof User ? $user->effectivePlan() : Plan::Free;
+
         return [
             'title'         => ['required', 'string', 'min:1', 'max:200'],
-            'items'         => ['required', 'array', 'min:1', 'max:5'],
+            'items'         => ['required', 'array', 'min:1', 'max:'.$plan->itemsPerRequestLimit()],
             'items.*'       => ['required', 'array'],
             'items.*.label' => ['required', 'string', 'min:1', 'max:200'],
         ];
