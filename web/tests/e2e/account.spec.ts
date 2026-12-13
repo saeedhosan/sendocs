@@ -90,4 +90,26 @@ test.describe('account profile', () => {
     await expect(nameField).toHaveValue('Alex Rivera')
     await expect(page.getByRole('main').getByRole('img', { name: 'Alex Rivera profile picture' })).toHaveText('A')
   })
+
+  test('opens Billing & usage from the account navigation', async ({ page }) => {
+    await page.route('**/api/v1/account/usage', (route) =>
+      route.fulfill(
+        json(200, {
+          plan: 'free',
+          requests: { used: 2, limit: 5, remaining: 3, resetsAt: null },
+          storage: { usedBytes: 52428800, limitBytes: 262144000 },
+          itemsPerRequestLimit: 5,
+          maxFileSizeBytes: 10485760,
+        }),
+      ),
+    )
+    await signInAndOpenAccount(page)
+
+    await page.getByRole('link', { name: 'Billing & usage' }).click()
+
+    await expect(page).toHaveURL(/\/account\/billing$/)
+    await expect(page.getByRole('heading', { name: 'Billing & usage' })).toBeVisible()
+    await expect(page.getByText('2 of 5 used')).toBeVisible()
+    await expect(page.getByText('50 MB of 250 MB')).toBeVisible()
+  })
 })
