@@ -11,6 +11,7 @@ use App\Billing\Stripe\StripeBillingProvider;
 use App\Billing\Stripe\StripeErrorBoundary;
 use App\Models\User;
 use Stripe\ApiRequestor;
+use Stripe\Exception\UnexpectedValueException;
 use Stripe\HttpClient\ClientInterface;
 use Stripe\StripeClient;
 
@@ -336,4 +337,31 @@ test('choosing the current plan withdraws a scheduled downgrade', function (): v
     expect(stripeProvider($http)->changePlan('sub_1', Plan::Max)->plan)->toBe(Plan::Max)
         ->and($http->requests)->toHaveCount(3)
         ->and($http->requests[1]['url'])->toEndWith('/v1/subscription_schedules/sub_sched_1/release');
+});
+
+test('accepts only an https link to Stripe-hosted Checkout', function (string $url, bool $accepted): void {
+    expect(StripeBillingProvider::isHostedCheckoutUrl($url))->toBe($accepted);
+})->with([
+    'stripe checkout'   => ['https://checkout.stripe.com/c/pay/cs_test_1#abc', true],
+    'plain http'        => ['http://checkout.stripe.com/c/pay/cs_test_1', false],
+    'other host'        => ['https://evil.example/c/pay/cs_test_1', false],
+    'lookalike host'    => ['https://checkout.stripe.com.evil.example/c/pay', false],
+    'subdomain'         => ['https://x.checkout.stripe.com/c/pay', false],
+    'credentials trick' => ['https://checkout.stripe.com@evil.example/c/pay', false],
+    'with port'         => ['https://checkout.stripe.com:8443/c/pay', false],
+    'javascript'        => ['javascript:alert(1)', false],
+    'relative'          => ['/account/billing', false],
+    'empty'             => ['', false],
+]);
+
+test('refuses a checkout session whose URL is not Stripe-hosted Checkout', function (): void {
+    $owner = User::factory()->create();
+    $http  = new RecordingStripeHttpClient([[
+        'id'     => 'cs_test_1',
+        'object' => 'checkout.session',
+        'url'    => 'https://evil.example/c/pay/cs_test_1',
+    ]]);
+
+    expect(fn (): CheckoutSession => stripeProvider($http)->createCheckoutSession($owner, 'cus_123', Plan::Pro, 'https://a.test', 'https://b.test'))
+        ->toThrow(UnexpectedValueException::class);
 });

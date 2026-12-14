@@ -109,13 +109,13 @@ describe('BillingPage', () => {
     const assign = vi.fn()
     vi.stubGlobal('location', { ...window.location, assign })
     usageMock.mockResolvedValue(makeUsage())
-    billing.startCheckout.mockResolvedValue({ url: 'https://checkout.stripe.test/cs_1' })
+    billing.startCheckout.mockResolvedValue({ url: 'https://checkout.stripe.com/c/pay/cs_1' })
     renderPage()
 
     await userEvent.click(await screen.findByRole('button', { name: 'Upgrade to Max' }))
 
     expect(billing.startCheckout).toHaveBeenCalledWith('max')
-    await waitFor(() => expect(assign).toHaveBeenCalledWith('https://checkout.stripe.test/cs_1'))
+    await waitFor(() => expect(assign).toHaveBeenCalledWith('https://checkout.stripe.com/c/pay/cs_1'))
     vi.unstubAllGlobals()
   })
 
@@ -210,5 +210,19 @@ describe('BillingPage', () => {
     renderPage()
 
     expect(await screen.findByText('A payment is disputed')).toBeInTheDocument()
+  })
+
+  it('refuses to leave for anything but Stripe-hosted Checkout', async () => {
+    const assign = vi.fn()
+    vi.stubGlobal('location', { ...window.location, assign })
+    usageMock.mockResolvedValue(makeUsage())
+    billing.startCheckout.mockResolvedValue({ url: 'https://checkout.stripe.com.evil.example/pay' })
+    renderPage()
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Upgrade to Pro' }))
+
+    expect(await screen.findByText('Something went wrong. Try again in a moment.')).toBeInTheDocument()
+    expect(assign).not.toHaveBeenCalled()
+    vi.unstubAllGlobals()
   })
 })

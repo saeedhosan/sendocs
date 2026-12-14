@@ -15,6 +15,7 @@ use InvalidArgumentException;
 use RuntimeException;
 use Stripe\Charge;
 use Stripe\Dispute;
+use Stripe\Exception\UnexpectedValueException;
 use Stripe\Invoice;
 use Stripe\StripeClient;
 use Stripe\StripeObject;
@@ -22,6 +23,9 @@ use Stripe\Subscription;
 
 final readonly class StripeBillingProvider implements BillingProvider
 {
+    /** The only host that Stripe-hosted Checkout is served from. */
+    public const string CHECKOUT_HOST = 'checkout.stripe.com';
+
     /**
      * @param  array<string, string|null>  $prices  Stripe price IDs keyed by plan value.
      */
@@ -30,6 +34,22 @@ final readonly class StripeBillingProvider implements BillingProvider
         private ?string $secret,
         private array $prices,
     ) {}
+
+    /**
+     * Whether a URL is a plain https link to Stripe-hosted Checkout, with no
+     * credentials or port that could point the browser elsewhere.
+     */
+    public static function isHostedCheckoutUrl(string $url): bool
+    {
+        $parts = parse_url($url);
+
+        return is_array($parts)
+            && ($parts['scheme'] ?? null) === 'https'
+            && ($parts['host'] ?? null)   === self::CHECKOUT_HOST
+            && ! isset($parts['user'])
+            && ! isset($parts['pass'])
+            && ! isset($parts['port']);
+    }
 
     public function name(): string
     {
@@ -83,8 +103,9 @@ final readonly class StripeBillingProvider implements BillingProvider
             'subscription_data'   => ['metadata' => $metadata],
         ]);
 
-        if (! is_string($session->url) || $session->url === '') {
-            throw new RuntimeException('Stripe did not return a checkout URL.');
+        if (! is_string($session->url) || ! self::isHostedCheckoutUrl($session->url)) {
+            // The browser is sent to this URL, so only Stripe's own Checkout host is accepted.
+            throw new UnexpectedValueException('Stripe did not return a checkout.stripe.com URL.');
         }
 
         return new CheckoutSession($session->id, $session->url);

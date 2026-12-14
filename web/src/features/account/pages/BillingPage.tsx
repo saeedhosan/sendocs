@@ -9,7 +9,7 @@ import { Progress } from '@/components/ui/progress'
 import { ApiError } from '@/lib/api/client'
 import { accountApi, billingApi } from '../api'
 import { AccountNavigation } from '../components/AccountNavigation'
-import { formatBytes, isUpgrade, planName, PLANS } from '../lib/plans'
+import { formatBytes, isStripeCheckoutUrl, isUpgrade, planName, PLANS } from '../lib/plans'
 import type { AccountUsage, PaidPlanId, PlanId } from '../types'
 
 type Status = 'loading' | 'error' | 'ready'
@@ -190,7 +190,13 @@ export function BillingPage() {
 
     billingApi
       .startCheckout(plan)
-      .then(({ url }) => window.location.assign(url))
+      .then(({ url }) => {
+        if (!isStripeCheckoutUrl(url)) {
+          throw new Error('Unexpected checkout URL')
+        }
+
+        window.location.assign(url)
+      })
       .catch((error: unknown) => {
         setPending(null)
         setActionError(
