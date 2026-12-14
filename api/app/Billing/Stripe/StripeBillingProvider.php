@@ -153,10 +153,24 @@ final readonly class StripeBillingProvider implements BillingProvider
 
     public function retrieveSubscription(string $subscriptionId): ProviderSubscription
     {
-        $subscription = $this->stripe->subscriptions->retrieve($subscriptionId, ['expand' => ['latest_invoice']]);
-        $item         = $subscription->items->data[0] ?? null;
-        $customer     = $subscription->customer;
-        $userId       = $subscription->metadata['user_id'] ?? null;
+        return $this->toProviderSubscription(
+            $this->stripe->subscriptions->retrieve($subscriptionId, ['expand' => ['latest_invoice']]),
+        );
+    }
+
+    public function setCancelAtPeriodEnd(string $subscriptionId, bool $cancel): ProviderSubscription
+    {
+        return $this->toProviderSubscription($this->stripe->subscriptions->update($subscriptionId, [
+            'cancel_at_period_end' => $cancel,
+            'expand'               => ['latest_invoice'],
+        ]));
+    }
+
+    private function toProviderSubscription(Subscription $subscription): ProviderSubscription
+    {
+        $item     = $subscription->items->data[0] ?? null;
+        $customer = $subscription->customer;
+        $userId   = $subscription->metadata['user_id'] ?? null;
 
         return new ProviderSubscription(
             id: $subscription->id,

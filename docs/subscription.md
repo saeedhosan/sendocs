@@ -211,6 +211,20 @@ Starts Stripe-hosted Checkout for a Free owner. The response grants nothing; the
 - The first checkout creates the Stripe customer and stores it on the subscription record; later checkouts reuse it.
 - Checkout returns to `/account/billing?checkout=success` or `?checkout=cancelled`.
 
+### Cancel and Resume
+
+**POST /api/v1/billing/subscription/cancel**: Cancel the paid subscription at the end of the current period.
+
+**POST /api/v1/billing/subscription/resume**: Withdraw a scheduled cancellation before the period ends.
+
+- **Payload:** None; requires owner session cookie and CSRF token.
+- **Success:** `204`. Repeating a request that is already in effect also returns `204` without calling Stripe.
+- **Failure:** `401`: no valid owner session. `403`: CSRF token missing or invalid.
+- **Failure:** `409` `no_subscription`: the owner has no paid subscription, or it has already ended.
+- **Failure:** `429`: more than 10 attempts per minute per owner.
+- **Failure:** `503` `billing_unavailable`: Stripe is not configured.
+- Sets `cancel_at_period_end` in Stripe and applies the subscription state Stripe returns; webhooks confirm the same state. Paid access and usage continue until the period ends.
+
 **Rules**
 
 - Plan assignment changes only from verified provider events.

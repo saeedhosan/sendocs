@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Billing\SubscriptionStatus;
 use App\Models\AccountToken;
 use App\Models\AuthIdentity;
 use App\Models\DocumentRequest;
@@ -220,3 +221,21 @@ it('rate limits deletion to 120 a minute per owner', function (): void {
         ->and($limit->decaySeconds)->toBe(60)
         ->and($limit->key)->toBe($this->owner->getKey());
 });
+
+it('refuses to delete an account with a paid subscription', function (SubscriptionStatus $status): void {
+    [$session] = signInAndKeepToken();
+
+    $this->owner->forceFill(['plan' => User::PLAN_PRO])->save();
+    $this->owner->subscription->forceFill(['status' => $status])->save();
+
+    deleteAccount('analytical-engine', 'ada@example.com', csrfFor($session))
+        ->assertStatus(409)
+        ->assertJsonPath('error.code', 'paid_subscription_active');
+
+    expect(User::query()->whereKey($this->owner->getKey())->exists())->toBeTrue();
+})->with([
+    SubscriptionStatus::Active,
+    SubscriptionStatus::PastDue,
+    SubscriptionStatus::Canceling,
+    SubscriptionStatus::Disputed,
+]);
