@@ -18,6 +18,7 @@ const waitingView = {
   total: 1,
   lastActivityAt: null,
   expiresAt: '2099-01-01T00:00:00Z',
+  maxFileSizeBytes: 10 * 1024 * 1024,
   items: [
     {
       id: 'i1',

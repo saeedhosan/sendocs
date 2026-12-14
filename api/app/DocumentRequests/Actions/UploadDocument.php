@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\DocumentRequests\Actions;
 
+use App\Billing\Plan;
+use App\Billing\Services\StorageUsage;
 use App\DocumentRequests\Services\DocumentTypeDetector;
 use App\Exceptions\ApiException;
 use App\Models\Document;
@@ -21,13 +23,10 @@ use Throwable;
 
 final readonly class UploadDocument
 {
-    private const int MAX_FILE_SIZE = 25 * 1024 * 1024;
-
-    private const int FREE_STORAGE_LIMIT = 250 * 1024 * 1024;
-
     public function __construct(
         private DocumentTypeDetector $typeDetector,
         private StorageDeletionOutbox $storageDeletionOutbox,
+        private StorageUsage $storageUsage,
     ) {}
 
     public function handle(DocumentRequest $portalRequest, string $itemId, ?UploadedFile $file): void
@@ -55,6 +54,8 @@ final readonly class UploadDocument
                     );
                 }
 
+                $plan = $owner->effectivePlan();
+
                 $item = RequestItem::query()
                     ->where('request_id', $portalRequest->getKey())
                     ->whereKey($itemId)
@@ -68,11 +69,7 @@ final readonly class UploadDocument
                     UPLOAD_ERR_INI_SIZE,
                     UPLOAD_ERR_FORM_SIZE,
                 ], true)) {
-                    throw new ApiException(
-                        'file_too_large',
-                        'The file is larger than 25 MB.',
-                        413,
-                    );
+                    throw $this->fileTooLarge($plan);
                 }
 
                 if (! $file instanceof UploadedFile || ! $file->isValid()) {
@@ -83,12 +80,8 @@ final readonly class UploadDocument
 
                 $size = $file->getSize();
 
-                if (! is_int($size) || $size > self::MAX_FILE_SIZE) {
-                    throw new ApiException(
-                        'file_too_large',
-                        'The file is larger than 25 MB.',
-                        413,
-                    );
+                if (! is_int($size) || $size > $plan->maxFileSizeBytes()) {
+                    throw $this->fileTooLarge($plan);
                 }
 
                 if (Document::query()->where('request_item_id', $item->getKey())->exists()) {
@@ -121,24 +114,13 @@ final readonly class UploadDocument
                     throw new RuntimeException('The document hash could not be calculated.');
                 }
 
-                if ($owner->isFreePlan()) {
-                    $storedBytes = DB::table('documents')
-                        ->join('request_items', 'request_items.id', '=', 'documents.request_item_id')
-                        ->join('document_requests', 'document_requests.id', '=', 'request_items.request_id')
-                        ->where('document_requests.owner_id', $owner->getKey())
-                        ->sum('documents.size_bytes');
-
-                    $pendingBytes = DB::table('storage_deletion_outbox')
-                        ->where('owner_id', $owner->getKey())
-                        ->sum('size_bytes');
-
-                    if ((int) $storedBytes + (int) $pendingBytes + $size > self::FREE_STORAGE_LIMIT) {
-                        throw new ApiException(
-                            'storage_limit_exceeded',
-                            'The request owner has reached the storage limit.',
-                            409,
-                        );
-                    }
+                // Pending deletions count until cleanup succeeds.
+                if ($this->storageUsage->usedBytes($owner) + $size > $plan->storageLimitBytes()) {
+                    throw new ApiException(
+                        'storage_limit_exceeded',
+                        'The request owner has reached the storage limit.',
+                        409,
+                    );
                 }
 
                 $document = new Document([
@@ -196,6 +178,17 @@ final readonly class UploadDocument
                 previous: $exception,
             );
         }
+    }
+
+    private function fileTooLarge(Plan $plan): ApiException
+    {
+        $megabytes = intdiv($plan->maxFileSizeBytes(), 1024 * 1024);
+
+        return new ApiException(
+            'file_too_large',
+            "The file is larger than {$megabytes} MB.",
+            413,
+        );
     }
 
     private function sanitizeOriginalName(string $name): string
