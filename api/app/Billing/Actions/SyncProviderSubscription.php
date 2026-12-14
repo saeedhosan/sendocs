@@ -9,6 +9,7 @@ use App\Billing\Plan;
 use App\Billing\SubscriptionStatus;
 use App\Models\Subscription;
 use App\Models\User;
+use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
 
@@ -86,11 +87,31 @@ final readonly class SyncProviderSubscription
             'current_period_start'     => $remote->currentPeriodStart,
             'current_period_end'       => $remote->currentPeriodEnd,
             'cancel_at_period_end'     => $remote->cancelAtPeriodEnd,
+            ...$this->paymentState($local, $remote),
             // Paid quota resets each period; an upgrade keeps its period and usage.
             'requests_used' => $startsNewPeriod ? 0 : $local->requests_used,
         ])->save();
 
         $owner->forceFill(['plan' => $remote->plan->value])->save();
+    }
+
+    /**
+     * The grace period starts at the first failed renewal and is kept through
+     * later retries; a paid invoice clears it.
+     *
+     * @return array{retry_count: int, grace_period_ends_at: CarbonInterface|null}
+     */
+    private function paymentState(Subscription $local, ProviderSubscription $remote): array
+    {
+        if ($remote->status !== ProviderSubscription::STATUS_PAST_DUE) {
+            return ['retry_count' => 0, 'grace_period_ends_at' => null];
+        }
+
+        return [
+            // The first attempt is the renewal itself; later ones are retries.
+            'retry_count'          => max(0, $remote->failedPaymentAttempts - 1),
+            'grace_period_ends_at' => $local->grace_period_ends_at ?? now()->addDays(Subscription::GRACE_PERIOD_DAYS),
+        ];
     }
 
     private function moveToFree(User $owner, Subscription $local): void

@@ -275,6 +275,8 @@ Starts Stripe-hosted Checkout for a Free owner. The response grants nothing; the
 - **Ended subscriptions:** Only the owner's current subscription ending moves them to Free; the customer ID is kept for the next checkout.
 - **Unknown price:** A price that matches no plan fails the event so it is retried after the price is configured.
 - **Disputes:** Subscription updates never clear `disputed`; only dispute events do.
+- **Payment failures:** A past-due subscription starts `grace_period_ends_at` at the first failure and keeps it through retries; `retry_count` is the latest invoice's failed attempts minus the first. Paid entitlements stop once the grace period ends or `retry_count` reaches three, while `users.plan` is kept. A paid invoice clears both fields and restores access.
+- **Stripe settings:** Configure Smart Retries for three retries within three days, then cancel the subscription, so Stripe's own state ends where Sendocs's grace period does.
 
 ## Security
 
