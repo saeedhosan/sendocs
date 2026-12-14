@@ -45,6 +45,7 @@ tags:
   - name: Health
   - name: Owner Authentication
   - name: Owner Account
+  - name: Billing
   - name: Document Requests
   - name: Client Portal
 
@@ -490,6 +491,59 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "429":
           $ref: "#/components/responses/RateLimited"
+
+  /api/v1/billing/checkout:
+    post:
+      tags: [Billing]
+      operationId: startCheckout
+      summary: Start Stripe-hosted Checkout for a paid plan.
+      description: |
+        Returns the hosted Checkout URL. The response grants nothing: the plan
+        changes only after a verified webhook. The first checkout creates the
+        Stripe customer; later ones reuse it.
+      security: [{ sessionCookie: [] }, { csrfToken: [] }]
+      x-rate-limit: { limit: 10, window: 60, key: user }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StartCheckoutInput"
+      responses:
+        "200":
+          description: The hosted Checkout page to redirect to.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CheckoutRedirect"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/CsrfFailed"
+        "409":
+          description: The owner already has a paid subscription.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error:
+                  code: subscription_exists
+                  message: You already have a paid subscription. Manage it from Billing & usage.
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "503":
+          description: Stripe credentials or the plan's price are not configured.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error:
+                  code: billing_unavailable
+                  message: Paid plans are not available right now. Try again later.
 
   /api/v1/requests:
     get:
@@ -1224,6 +1278,23 @@ components:
         maxFileSizeBytes:
           type: integer
           minimum: 1
+
+    StartCheckoutInput:
+      type: object
+      required: [plan]
+      properties:
+        plan:
+          type: string
+          enum: [pro, max]
+
+    CheckoutRedirect:
+      type: object
+      required: [url]
+      properties:
+        url:
+          type: string
+          format: uri
+          description: Stripe-hosted Checkout page.
 
     RequestSummary:
       type: object
