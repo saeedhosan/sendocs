@@ -193,7 +193,8 @@ Returns the authenticated owner's current plan, usage, and limits. The backend i
 - **Success:** `200`.
 - **Failure:** `401`: no valid owner session.
 - **Failure:** `429`: rate limit exceeded.
-- **Response:** `{ plan, requests: { used, limit, remaining, resetsAt }, storage: { usedBytes, limitBytes }, itemsPerRequestLimit, maxFileSizeBytes }`; `resetsAt` is null for Free.
+- **Response:** `{ plan, requests: { used, limit, remaining, resetsAt }, storage: { usedBytes, limitBytes }, itemsPerRequestLimit, maxFileSizeBytes, subscription: { plan, status, cancelAtPeriodEnd, currentPeriodEnd, gracePeriodEndsAt } }`; `resetsAt` is null for Free.
+- `plan` is the plan that applies now; `subscription.plan` is the plan paid for, which differs while a dispute or an expired grace period suspends paid access.
 
 ### Checkout
 

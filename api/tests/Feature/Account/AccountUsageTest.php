@@ -64,6 +64,13 @@ test('returns Free usage and limits for the signed-in owner only', function (): 
             'storage'              => ['usedBytes' => 1_000, 'limitBytes' => 250 * 1024 * 1024],
             'itemsPerRequestLimit' => 5,
             'maxFileSizeBytes'     => 10 * 1024 * 1024,
+            'subscription'         => [
+                'plan'              => 'free',
+                'status'            => 'free',
+                'cancelAtPeriodEnd' => false,
+                'currentPeriodEnd'  => null,
+                'gracePeriodEndsAt' => null,
+            ],
         ]);
 });
 
@@ -85,7 +92,31 @@ test('returns paid usage with the renewal date', function (): void {
         ->assertJsonPath('requests.resetsAt', '2027-01-10T00:00:00+00:00')
         ->assertJsonPath('storage.limitBytes', 10 * 1024 * 1024 * 1024)
         ->assertJsonPath('itemsPerRequestLimit', 10)
-        ->assertJsonPath('maxFileSizeBytes', 25 * 1024 * 1024);
+        ->assertJsonPath('maxFileSizeBytes', 25 * 1024 * 1024)
+        ->assertJsonPath('subscription', [
+            'plan'              => 'pro',
+            'status'            => 'active',
+            'cancelAtPeriodEnd' => false,
+            'currentPeriodEnd'  => '2027-01-10T00:00:00+00:00',
+            'gracePeriodEndsAt' => null,
+        ]);
+});
+
+test('reports a scheduled cancellation and a payment grace period', function (): void {
+    $owner = User::factory()->create();
+    $owner->forceFill(['plan' => User::PLAN_PRO])->save();
+    $owner->subscription->forceFill([
+        'status'               => SubscriptionStatus::PastDue,
+        'cancel_at_period_end' => true,
+        'current_period_end'   => Carbon::parse('2027-01-10T00:00:00Z'),
+        'grace_period_ends_at' => now()->addDays(2)->startOfSecond(),
+    ])->save();
+
+    getUsageAs($owner)
+        ->assertOk()
+        ->assertJsonPath('subscription.status', 'past_due')
+        ->assertJsonPath('subscription.cancelAtPeriodEnd', true)
+        ->assertJsonPath('subscription.gracePeriodEndsAt', now()->addDays(2)->startOfSecond()->toIso8601String());
 });
 
 test('reports Free entitlements while a paid subscription is disputed', function (): void {
@@ -97,5 +128,7 @@ test('reports Free entitlements while a paid subscription is disputed', function
         ->assertOk()
         ->assertJsonPath('plan', 'free')
         ->assertJsonPath('requests.limit', 5)
-        ->assertJsonPath('itemsPerRequestLimit', 5);
+        ->assertJsonPath('itemsPerRequestLimit', 5)
+        ->assertJsonPath('subscription.plan', 'max')
+        ->assertJsonPath('subscription.status', 'disputed');
 });

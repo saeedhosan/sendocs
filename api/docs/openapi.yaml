@@ -1413,7 +1413,7 @@ components:
 
     AccountUsage:
       type: object
-      required: [plan, requests, storage, itemsPerRequestLimit, maxFileSizeBytes]
+      required: [plan, requests, storage, itemsPerRequestLimit, maxFileSizeBytes, subscription]
       properties:
         plan:
           type: string
@@ -1454,6 +1454,29 @@ components:
           type: integer
           minimum: 1
 
+        subscription:
+          type: object
+          required: [plan, status, cancelAtPeriodEnd, currentPeriodEnd, gracePeriodEndsAt]
+          properties:
+            plan:
+              type: string
+              enum: [free, pro, max]
+              description: The plan paid for. It differs from the top-level `plan` while a dispute or an expired payment grace period suspends paid access.
+            status:
+              type: string
+              enum: [free, active, past_due, canceling, disputed]
+            cancelAtPeriodEnd:
+              type: boolean
+            currentPeriodEnd:
+              type: string
+              format: date-time
+              nullable: true
+              description: Renewal date, or the date access ends when canceling. Null on Free.
+            gracePeriodEndsAt:
+              type: string
+              format: date-time
+              nullable: true
+              description: Set while a renewal payment is failing.
     StartCheckoutInput:
       type: object
       required: [plan]
