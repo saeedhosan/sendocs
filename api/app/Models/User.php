@@ -62,11 +62,6 @@ class User extends Authenticatable
         return $plan;
     }
 
-    public function isFreePlan(): bool
-    {
-        return $this->effectivePlan() === Plan::Free;
-    }
-
     protected static function booted(): void
     {
         // Every user keeps exactly one current subscription-state record.

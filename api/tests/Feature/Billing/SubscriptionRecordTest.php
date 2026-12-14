@@ -32,6 +32,5 @@ test('a disputed paid subscription receives Free entitlements but keeps its plan
     $owner = $owner->fresh();
 
     expect($owner->effectivePlan())->toBe(Plan::Free)
-        ->and($owner->plan)->toBe(User::PLAN_MAX)
-        ->and($owner->isFreePlan())->toBeTrue();
+        ->and($owner->plan)->toBe(User::PLAN_MAX);
 });

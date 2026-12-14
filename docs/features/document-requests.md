@@ -504,7 +504,7 @@ Owner Reads, Downloads, Revokes, or Deletes
 | `403`  | `csrf_failed`       | Valid session, missing or mismatched token.                    |
 | `404`  | `not_found`         | Request, item, or document missing, or owned by another owner. |
 | `409`  | `request_creation_quota_exhausted` | Current plan request quota exhausted. |
-| `409`  | `storage_limit_exceeded` | Free storage quota exhausted. |
+| `409`  | `storage_limit_exceeded` | Current plan storage quota exhausted. |
 | `409`  | `duplicate_upload`  | The item already has a file.                                   |
 | `413`  | `file_too_large`    | Over the current plan's file-size limit, rejected before buffering. |
 | `415`  | `unsupported_type`  | Sniffed type not allowed, or extension mismatch.               |
@@ -561,7 +561,7 @@ belong to the portal surface, defined in secure-magic-link.md.
 - Concurrent creates cannot exceed the applicable plan quota.
 - Completing, deleting, revoking, or expiring a request does not restore consumed request quota.
 - Concurrent creates cannot exceed the applicable request quota.
-- Free uploads cannot exceed 250 MB, including pending deletions; failed uploads release reserved bytes.
+- Uploads cannot exceed the current plan's storage limit, including pending deletions; failed uploads release reserved bytes.
 - Create with a duplicate label succeeds.
 - List returns only the caller's requests, newest first.
 - limit defaults to 20, caps at 100, and rejects 101.
