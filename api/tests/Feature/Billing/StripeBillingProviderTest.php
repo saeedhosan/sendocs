@@ -75,11 +75,14 @@ test('creates a customer tagged with the owner id', function (): void {
 
 test('starts a subscription checkout for the plan price', function (): void {
     $owner = User::factory()->create();
-    $http  = new RecordingStripeHttpClient([[
-        'id'     => 'cs_test_1',
-        'object' => 'checkout.session',
-        'url'    => 'https://checkout.stripe.com/c/pay/cs_test_1',
-    ]]);
+    $http  = new RecordingStripeHttpClient([
+        ['object' => 'list', 'data' => [], 'has_more' => false],
+        [
+            'id'     => 'cs_test_1',
+            'object' => 'checkout.session',
+            'url'    => 'https://checkout.stripe.com/c/pay/cs_test_1',
+        ],
+    ]);
 
     $session = stripeProvider($http)->createCheckoutSession(
         $owner,
@@ -93,8 +96,8 @@ test('starts a subscription checkout for the plan price', function (): void {
 
     expect($session->id)->toBe('cs_test_1')
         ->and($session->url)->toBe('https://checkout.stripe.com/c/pay/cs_test_1')
-        ->and($http->requests[0]['url'])->toEndWith('/v1/checkout/sessions')
-        ->and($http->requests[0]['params'])->toMatchArray([
+        ->and($http->requests[1]['url'])->toEndWith('/v1/checkout/sessions')
+        ->and($http->requests[1]['params'])->toMatchArray([
             'mode'                => 'subscription',
             'customer'            => 'cus_123',
             'client_reference_id' => $owner->getKey(),
@@ -356,12 +359,37 @@ test('accepts only an https link to Stripe-hosted Checkout', function (string $u
 
 test('refuses a checkout session whose URL is not Stripe-hosted Checkout', function (): void {
     $owner = User::factory()->create();
-    $http  = new RecordingStripeHttpClient([[
-        'id'     => 'cs_test_1',
-        'object' => 'checkout.session',
-        'url'    => 'https://evil.example/c/pay/cs_test_1',
-    ]]);
+    $http  = new RecordingStripeHttpClient([
+        ['object' => 'list', 'data' => [], 'has_more' => false],
+        [
+            'id'     => 'cs_test_1',
+            'object' => 'checkout.session',
+            'url'    => 'https://evil.example/c/pay/cs_test_1',
+        ],
+    ]);
 
     expect(fn (): CheckoutSession => stripeProvider($http)->createCheckoutSession($owner, 'cus_123', Plan::Pro, 'https://a.test', 'https://b.test'))
         ->toThrow(UnexpectedValueException::class);
+});
+
+test("expires the owner's other open checkout sessions first", function (): void {
+    $owner = User::factory()->create();
+    $http  = new RecordingStripeHttpClient([
+        ['object' => 'list', 'has_more' => false, 'data' => [
+            ['id' => 'cs_old_1', 'object' => 'checkout.session', 'status' => 'open'],
+            ['id' => 'cs_old_2', 'object' => 'checkout.session', 'status' => 'open'],
+        ]],
+        ['id' => 'cs_old_1', 'object' => 'checkout.session', 'status' => 'expired'],
+        ['id' => 'cs_old_2', 'object' => 'checkout.session', 'status' => 'expired'],
+        ['id' => 'cs_new', 'object' => 'checkout.session', 'url' => 'https://checkout.stripe.com/c/pay/cs_new'],
+    ]);
+
+    $session = stripeProvider($http)->createCheckoutSession($owner, 'cus_123', Plan::Pro, 'https://a.test', 'https://b.test');
+
+    expect($session->id)->toBe('cs_new')
+        ->and($http->requests[0]['method'])->toBe('get')
+        ->and($http->requests[0]['params'])->toBe(['customer' => 'cus_123', 'status' => 'open', 'limit' => 100])
+        ->and($http->requests[1]['url'])->toEndWith('/v1/checkout/sessions/cs_old_1/expire')
+        ->and($http->requests[2]['url'])->toEndWith('/v1/checkout/sessions/cs_old_2/expire')
+        ->and($http->requests[3]['url'])->toEndWith('/v1/checkout/sessions');
 });

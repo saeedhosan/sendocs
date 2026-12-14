@@ -7,6 +7,7 @@ namespace App\Billing\Actions;
 use App\Billing\Contracts\BillingProvider;
 use App\Billing\Plan;
 use App\Billing\SubscriptionStatus;
+use App\Billing\Support\OwnerBillingLock;
 use App\Exceptions\ApiException;
 use App\Models\Subscription;
 use App\Models\User;
@@ -20,9 +21,18 @@ final readonly class ChangePlan
     public function __construct(
         private BillingProvider $provider,
         private SyncProviderSubscription $sync,
+        private OwnerBillingLock $lock,
     ) {}
 
     public function handle(User $owner, Plan $plan): void
+    {
+        // One billing change per owner at a time.
+        $this->lock->run($owner, function () use ($owner, $plan): void {
+            $this->perform($owner, $plan);
+        });
+    }
+
+    private function perform(User $owner, Plan $plan): void
     {
         $subscription = Subscription::query()->where('user_id', $owner->getKey())->first();
 

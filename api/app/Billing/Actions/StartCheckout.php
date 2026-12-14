@@ -8,6 +8,7 @@ use App\Billing\Contracts\BillingProvider;
 use App\Billing\Data\CheckoutSession;
 use App\Billing\Plan;
 use App\Billing\SubscriptionStatus;
+use App\Billing\Support\OwnerBillingLock;
 use App\Exceptions\ApiException;
 use App\Models\Subscription;
 use App\Models\User;
@@ -17,6 +18,7 @@ final readonly class StartCheckout
 {
     public function __construct(
         private BillingProvider $provider,
+        private OwnerBillingLock $lock,
     ) {}
 
     /**
@@ -24,6 +26,12 @@ final readonly class StartCheckout
      * only from a verified provider event.
      */
     public function handle(User $owner, Plan $plan): CheckoutSession
+    {
+        // One billing change per owner at a time.
+        return $this->lock->run($owner, fn (): CheckoutSession => $this->perform($owner, $plan));
+    }
+
+    private function perform(User $owner, Plan $plan): CheckoutSession
     {
         if (! $this->provider->supports($plan)) {
             throw new ApiException(

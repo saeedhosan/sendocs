@@ -139,6 +139,17 @@ describe('BillingPage', () => {
     expect(await screen.findByText('Checkout cancelled')).toBeInTheDocument()
   })
 
+  it('does not show a paid plan from the return URL alone', async () => {
+    usageMock.mockResolvedValue(makeUsage())
+    renderPage('/account/billing?checkout=success&plan=max')
+
+    expect(await screen.findByText('Payment received')).toBeInTheDocument()
+    const plans = screen.getByRole('list', { name: 'Plans' })
+    const current = within(plans).getByText('Current plan').closest('li') as HTMLElement
+    expect(within(current).getByText('Free')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Cancel plan' })).not.toBeInTheDocument()
+  })
+
   it('rechecks usage while a successful checkout is being confirmed', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     usageMock.mockResolvedValueOnce(makeUsage()).mockResolvedValue(paidUsage())
