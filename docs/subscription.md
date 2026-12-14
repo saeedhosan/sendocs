@@ -244,6 +244,7 @@ Starts Stripe-hosted Checkout for a Free owner. The response grants nothing; the
 
 **Rules**
 
+- Any Stripe API failure on these endpoints returns `502` `billing_provider_error` with a generic message. Stripe's error text, request ID, and parameter names are only reported to the logs.
 - Plan assignment changes only from verified provider events.
 - Subscription and usage values are never accepted from the browser as authoritative input.
 

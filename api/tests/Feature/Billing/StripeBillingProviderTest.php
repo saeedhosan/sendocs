@@ -8,6 +8,7 @@ use App\Billing\Data\PaymentIssue;
 use App\Billing\Data\ProviderSubscription;
 use App\Billing\Plan;
 use App\Billing\Stripe\StripeBillingProvider;
+use App\Billing\Stripe\StripeErrorBoundary;
 use App\Models\User;
 use Stripe\ApiRequestor;
 use Stripe\HttpClient\ClientInterface;
@@ -44,7 +45,7 @@ afterEach(function (): void {
 });
 
 test('is the bound billing provider', function (): void {
-    expect(app(BillingProvider::class))->toBeInstanceOf(StripeBillingProvider::class)
+    expect(app(BillingProvider::class))->toBeInstanceOf(StripeErrorBoundary::class)
         ->and(app(BillingProvider::class)->name())->toBe('stripe');
 });
 

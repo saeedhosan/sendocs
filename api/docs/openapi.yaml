@@ -534,6 +534,8 @@ paths:
           $ref: "#/components/responses/ValidationFailed"
         "429":
           $ref: "#/components/responses/RateLimited"
+        "502":
+          $ref: "#/components/responses/BillingProviderError"
         "503":
           description: Stripe credentials or the plan's price are not configured.
           content:
@@ -593,6 +595,8 @@ paths:
           $ref: "#/components/responses/ValidationFailed"
         "429":
           $ref: "#/components/responses/RateLimited"
+        "502":
+          $ref: "#/components/responses/BillingProviderError"
         "503":
           $ref: "#/components/responses/BillingUnavailable"
 
@@ -617,6 +621,8 @@ paths:
           $ref: "#/components/responses/NoSubscription"
         "429":
           $ref: "#/components/responses/RateLimited"
+        "502":
+          $ref: "#/components/responses/BillingProviderError"
         "503":
           $ref: "#/components/responses/BillingUnavailable"
 
@@ -639,6 +645,8 @@ paths:
           $ref: "#/components/responses/NoSubscription"
         "429":
           $ref: "#/components/responses/RateLimited"
+        "502":
+          $ref: "#/components/responses/BillingProviderError"
         "503":
           $ref: "#/components/responses/BillingUnavailable"
 
@@ -1204,6 +1212,16 @@ components:
             error:
               code: no_subscription
               message: You do not have a paid subscription.
+    BillingProviderError:
+      description: Stripe returned an error or could not be reached. Details are logged, never returned.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            error:
+              code: billing_provider_error
+              message: We could not reach our payment provider. Nothing has changed; try again in a moment.
     BillingUnavailable:
       description: Stripe is not configured.
       content:
