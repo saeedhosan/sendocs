@@ -255,17 +255,17 @@ Starts Stripe-hosted Checkout for a Free owner. The response grants nothing; the
 
 **Pricing**
 
-- **Actions:** Show Free, Pro, and Max prices and plan limits; no upgrade action in the initial UI.
-- **States:** Current plan and plan comparison.
+- **Actions:** Show Free, Pro, and Max prices and plan limits. A Free owner gets "Upgrade to Pro/Max", which opens Checkout. An active subscriber gets "Upgrade to Max" or "Switch to Pro at renewal".
+- **States:** Current plan and plan comparison; no plan action while past due, canceling, or disputed.
 
 **Checkout**
 
-- **Actions:** Stripe-hosted Checkout is used when checkout is introduced; Sendocs does not collect card details.
-- **States:** Checkout success or cancellation returns to the application; verified webhooks determine plan access.
+- **Actions:** Stripe-hosted Checkout; Sendocs does not collect card details.
+- **States:** `?checkout=success` shows a confirmation and re-reads usage once after three seconds while the plan is still Free; `?checkout=cancelled` confirms nothing was charged. Verified webhooks determine plan access.
 
 **Billing Settings**
 
-- **Actions:** Display current plan, request quota, storage usage, and plan limits; defer upgrade and cancellation controls until payment processing is implemented.
+- **Actions:** Display current plan, request quota, storage usage, and plan limits, with the renewal or end date. "Cancel plan" while active and "Resume plan" while canceling.
 - **States:** Free, active, past due, cancellation scheduled, and payment dispute.
 
 ## Webhooks

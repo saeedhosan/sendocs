@@ -100,6 +100,13 @@ test.describe('account profile', () => {
           storage: { usedBytes: 52428800, limitBytes: 262144000 },
           itemsPerRequestLimit: 5,
           maxFileSizeBytes: 10485760,
+          subscription: {
+            plan: 'free',
+            status: 'free',
+            cancelAtPeriodEnd: false,
+            currentPeriodEnd: null,
+            gracePeriodEndsAt: null,
+          },
         }),
       ),
     )
@@ -111,5 +118,6 @@ test.describe('account profile', () => {
     await expect(page.getByRole('heading', { name: 'Billing & usage' })).toBeVisible()
     await expect(page.getByText('2 of 5 used')).toBeVisible()
     await expect(page.getByText('50 MB of 250 MB')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Upgrade to Pro' })).toBeVisible()
   })
 })
