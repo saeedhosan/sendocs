@@ -101,6 +101,9 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('account.update', fn (Request $request) => Limit::perMinute(30)
             ->by($request->user()?->getKey() ?? $request->ip()));
 
+        RateLimiter::for('billing.webhooks', fn (Request $request) => Limit::perMinute(600)
+            ->by($request->ip()));
+
         RateLimiter::for('billing.checkout', fn (Request $request) => Limit::perMinute(10)
             ->by($request->user()?->getKey() ?? $request->ip()));
 
