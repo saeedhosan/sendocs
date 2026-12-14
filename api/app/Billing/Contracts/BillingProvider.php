@@ -70,4 +70,12 @@ interface BillingProvider
      * return the subscription's resulting state.
      */
     public function setCancelAtPeriodEnd(string $subscriptionId, bool $cancel): ProviderSubscription;
+
+    /**
+     * Move a subscription to another paid plan: an upgrade is charged the
+     * prorated difference and applies once paid; a downgrade is scheduled for
+     * the next renewal. Choosing the current plan withdraws a scheduled
+     * downgrade. Returns the subscription's resulting state.
+     */
+    public function changePlan(string $subscriptionId, Plan $plan): ProviderSubscription;
 }

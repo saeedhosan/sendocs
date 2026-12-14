@@ -259,3 +259,80 @@ test('schedules cancellation and returns the updated subscription', function ():
         ->and($http->requests[0]['url'])->toEndWith('/v1/subscriptions/sub_1')
         ->and($http->requests[0]['params'])->toBe(['cancel_at_period_end' => 'true', 'expand' => ['latest_invoice']]);
 });
+
+/**
+ * A Stripe subscription on the given price, optionally under a schedule.
+ *
+ * @return array<string, mixed>
+ */
+function stripeSubscriptionOn(string $price, ?string $schedule = null): array
+{
+    return [
+        'id'       => 'sub_1',
+        'object'   => 'subscription',
+        'customer' => 'cus_1',
+        'status'   => 'active',
+        'metadata' => [],
+        'schedule' => $schedule,
+        'items'    => ['object' => 'list', 'data' => [[
+            'id'                   => 'si_1',
+            'object'               => 'subscription_item',
+            'price'                => ['id' => $price, 'object' => 'price', 'recurring' => ['interval' => 'month', 'interval_count' => 1]],
+            'current_period_start' => 1798761600,
+            'current_period_end'   => 1801440000,
+        ]]],
+    ];
+}
+
+test('upgrades at once with an immediate prorated invoice', function (): void {
+    $http = new RecordingStripeHttpClient([stripeSubscriptionOn('price_pro'), stripeSubscriptionOn('price_max')]);
+
+    $subscription = stripeProvider($http)->changePlan('sub_1', Plan::Max);
+
+    expect($subscription->plan)->toBe(Plan::Max)
+        ->and($http->requests)->toHaveCount(2)
+        ->and($http->requests[1]['method'])->toBe('post')
+        ->and($http->requests[1]['url'])->toEndWith('/v1/subscriptions/sub_1')
+        ->and($http->requests[1]['params'])->toBe([
+            'items'              => [['id' => 'si_1', 'price' => 'price_max']],
+            'proration_behavior' => 'always_invoice',
+            'payment_behavior'   => 'pending_if_incomplete',
+            'expand'             => ['latest_invoice'],
+        ]);
+});
+
+test('schedules a downgrade for the next renewal', function (): void {
+    $http = new RecordingStripeHttpClient([
+        stripeSubscriptionOn('price_max'),
+        ['id' => 'sub_sched_1', 'object' => 'subscription_schedule', 'phases' => [['start_date' => 1798761600, 'end_date' => 1801440000]]],
+        ['id' => 'sub_sched_1', 'object' => 'subscription_schedule'],
+        stripeSubscriptionOn('price_max', 'sub_sched_1'),
+    ]);
+
+    $subscription = stripeProvider($http)->changePlan('sub_1', Plan::Pro);
+
+    expect($subscription->plan)->toBe(Plan::Max)
+        ->and($http->requests[1]['url'])->toEndWith('/v1/subscription_schedules')
+        ->and($http->requests[1]['params'])->toBe(['from_subscription' => 'sub_1'])
+        ->and($http->requests[2]['url'])->toEndWith('/v1/subscription_schedules/sub_sched_1')
+        ->and($http->requests[2]['params'])->toBe([
+            'end_behavior'       => 'release',
+            'proration_behavior' => 'none',
+            'phases'             => [
+                ['items' => [['price' => 'price_max', 'quantity' => 1]], 'start_date' => 1798761600, 'end_date' => 1801440000],
+                ['items' => [['price' => 'price_pro', 'quantity' => 1]], 'duration' => ['interval' => 'month', 'interval_count' => 1]],
+            ],
+        ]);
+});
+
+test('choosing the current plan withdraws a scheduled downgrade', function (): void {
+    $http = new RecordingStripeHttpClient([
+        stripeSubscriptionOn('price_max', 'sub_sched_1'),
+        ['id' => 'sub_sched_1', 'object' => 'subscription_schedule', 'status' => 'released'],
+        stripeSubscriptionOn('price_max'),
+    ]);
+
+    expect(stripeProvider($http)->changePlan('sub_1', Plan::Max)->plan)->toBe(Plan::Max)
+        ->and($http->requests)->toHaveCount(3)
+        ->and($http->requests[1]['url'])->toEndWith('/v1/subscription_schedules/sub_sched_1/release');
+});

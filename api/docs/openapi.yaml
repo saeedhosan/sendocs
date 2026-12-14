@@ -545,6 +545,57 @@ paths:
                   code: billing_unavailable
                   message: Paid plans are not available right now. Try again later.
 
+  /api/v1/billing/subscription/plan:
+    post:
+      tags: [Billing]
+      operationId: changePlan
+      summary: Move an active subscription between Pro and Max.
+      description: |
+        An upgrade is invoiced for the prorated difference at once and applies
+        only when that payment succeeds. A downgrade is scheduled for the next
+        renewal. Choosing the current plan withdraws a scheduled downgrade.
+      security: [{ sessionCookie: [] }, { csrfToken: [] }]
+      x-rate-limit: { limit: 10, window: 60, key: user }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StartCheckoutInput"
+      responses:
+        "204":
+          description: The plan changed, or the downgrade is scheduled.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "402":
+          description: The upgrade payment did not succeed; the plan is unchanged.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error:
+                  code: payment_failed
+                  message: The payment for the upgrade did not go through, so your plan has not changed.
+        "403":
+          $ref: "#/components/responses/CsrfFailed"
+        "409":
+          description: No paid subscription, or it is past due, canceling, or disputed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error:
+                  code: subscription_not_active
+                  message: Resume your subscription or settle its billing before changing plans.
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "503":
+          $ref: "#/components/responses/BillingUnavailable"
+
   /api/v1/billing/subscription/cancel:
     post:
       tags: [Billing]
