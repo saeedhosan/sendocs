@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Account\Controllers\AccountController;
+use App\Account\Controllers\AccountUsageController;
 use App\Auth\Middleware\VerifyCsrfToken;
 use App\DocumentRequests\Controllers\DocumentRequestController;
 use Illuminate\Support\Facades\Route;
@@ -10,6 +11,10 @@ use Illuminate\Support\Facades\Route;
 Route::patch('account', [AccountController::class, 'update'])
     ->middleware([VerifyCsrfToken::class, 'throttle:account.update'])
     ->name('account.update');
+
+Route::get('account/usage', AccountUsageController::class)
+    ->middleware('throttle:account.usage')
+    ->name('account.usage');
 
 Route::get('requests', [DocumentRequestController::class, 'index'])
     ->middleware('throttle:document-requests.read')
