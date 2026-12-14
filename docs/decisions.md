@@ -13,6 +13,7 @@ Feature-specific implementation details belong in their respective feature docum
 - [TD-005 - Frontend Framework](#td-005---frontend-framework)
 - [TD-006 - Production Deployment](#td-006---production-deployment)
 - [TD-007 - Cookie-baed API access](#td-007---cookie-based-api-access)
+- [TD-010 - Stripe Billing Integration](#td-010---stripe-billing-integration)
 
 ## TD-001 - Database
 
@@ -448,3 +449,42 @@ Run the Laravel HTTP API through **Laravel Octane on FrankenPHP** in both develo
 - Long-lived workers require attention to request-scoped state and worker recycling.
 - Worker count must be tuned against CPU and memory measurements rather than increased blindly.
 - FrankenPHP and Octane become required parts of the API image.
+
+## TD-010 - Stripe Billing Integration
+
+**Status:** Accepted  
+**Date:** 2026-12-14
+
+### Context
+
+Pro and Max are paid monthly plans billed through Stripe-hosted Checkout (see [subscription.md](subscription.md)). The design keeps one subscription-state record per user, in a schema owned by Sendocs, and leaves room for another payment provider later.
+
+### Decision
+
+Call Stripe through the official **`stripe/stripe-php`** SDK behind an `App\Billing\Contracts\BillingProvider` interface.
+
+- `StripeBillingProvider` is the only class that talks to Stripe.
+- Credentials and price IDs come from `STRIPE_SECRET`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_PRO`, and `STRIPE_PRICE_MAX`; paid plans stay unavailable while they are empty.
+- Plan access changes only from verified webhook events, never from the checkout redirect.
+
+### Alternatives Considered
+
+- **Laravel Cashier:** Brings its own `subscriptions` and `subscription_items` tables and billable columns on `users`, which conflict with the data model in subscription.md and tie the code to Stripe.
+- **Raw HTTP calls:** No SDK dependency, but signature verification, retries, and API versioning would be reimplemented by hand.
+
+### Rationale
+
+- The SDK pins a Stripe API version and verifies webhook signatures.
+- The interface keeps controllers and lifecycle logic independent of Stripe, so a second provider can be added later.
+
+### Consequences
+
+**Positive**
+
+- One place to mock in tests and one place to change for a new provider.
+- The schema stays as designed in subscription.md.
+
+**Negative**
+
+- Webhook handling, retries, and idempotency are implemented in Sendocs rather than inherited from Cashier.
+- SDK upgrades can change the pinned Stripe API version and need review.
