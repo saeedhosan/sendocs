@@ -33,9 +33,11 @@ const ITEM_PLACEHOLDERS = [
 export type NewRequestFormProps = {
     onSubmit: (input: CreateRequestInput) => Promise<void>;
     onCancel?: () => void;
+    /** The owner's plan item limit; defaults to the Free limit. */
+    itemLimit?: number;
 };
 
-export function NewRequestForm({ onSubmit, onCancel }: NewRequestFormProps) {
+export function NewRequestForm({ onSubmit, onCancel, itemLimit = ITEM_LIMIT }: NewRequestFormProps) {
     const [title, setTitle] = useState("");
     const [labels, setLabels] = useState<string[]>([""]);
     const [errors, setErrors] = useState<Record<string, string>>({});
@@ -69,7 +71,7 @@ export function NewRequestForm({ onSubmit, onCancel }: NewRequestFormProps) {
     }
 
     function addRow() {
-        setLabels((current) => (current.length >= ITEM_LIMIT ? current : [...current, ""]));
+        setLabels((current) => (current.length >= itemLimit ? current : [...current, ""]));
     }
 
     function removeRow(index: number) {
@@ -96,7 +98,7 @@ export function NewRequestForm({ onSubmit, onCancel }: NewRequestFormProps) {
         event.preventDefault();
         setFormError(null);
 
-        const parsed = createRequestSchema.safeParse({
+        const parsed = createRequestSchema(itemLimit).safeParse({
             title,
             items: labels.map((label) => ({ label })),
         });
@@ -162,7 +164,7 @@ export function NewRequestForm({ onSubmit, onCancel }: NewRequestFormProps) {
                         Required documents
                     </span>
                     <span className="font-mono text-xs text-ink-secondary">
-                        {labels.length}/{ITEM_LIMIT}
+                        {labels.length}/{itemLimit}
                     </span>
                 </div>
 
@@ -239,7 +241,7 @@ export function NewRequestForm({ onSubmit, onCancel }: NewRequestFormProps) {
 
                 {errors.items ? <p className="text-xs text-danger-text">{errors.items}</p> : null}
 
-                {labels.length < ITEM_LIMIT ? (
+                {labels.length < itemLimit ? (
                     <button
                         type="button"
                         className="inline-flex items-center gap-1.5 self-start min-h-8 mt-3 px-1 border-0 bg-transparent text-[0.8125rem] font-medium text-ink-secondary cursor-pointer hover:text-ink"
