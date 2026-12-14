@@ -7,7 +7,7 @@ namespace App\Providers;
 use App\Auth\Services\SessionService;
 use App\Billing\Contracts\BillingProvider;
 use App\Billing\Stripe\StripeBillingProvider;
-use App\Billing\Webhooks\IgnoreWebhookEvents;
+use App\Billing\Webhooks\SubscriptionEventHandler;
 use App\Billing\Webhooks\WebhookEventHandler;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Cookie\Middleware\EncryptCookies;
@@ -30,7 +30,7 @@ class AppServiceProvider extends ServiceProvider
     {
         $this->app->scoped(SessionService::class);
 
-        $this->app->bind(WebhookEventHandler::class, IgnoreWebhookEvents::class);
+        $this->app->bind(WebhookEventHandler::class, SubscriptionEventHandler::class);
 
         $this->app->bind(BillingProvider::class, static function (): StripeBillingProvider {
             $secret = config('services.stripe.secret');

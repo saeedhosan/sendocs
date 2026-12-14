@@ -269,6 +269,12 @@ Starts Stripe-hosted Checkout for a Free owner. The response grants nothing; the
 - **Alerting:** From the fifth failed attempt, each failure is logged as critical with the event identifiers.
 - **Stale claims:** A `processing` claim older than 10 minutes is reclaimed as `failed` and retried.
 - **Out-of-order:** Retrieve the current subscription from Stripe and apply the latest provider state instead of trusting event arrival order.
+- **Sync:** Checkout, `customer.subscription.*` and `invoice.*` events resolve to a subscription ID, read the subscription back from Stripe, and match the owner by subscription ID, then customer ID, then `metadata.user_id`. Other events and unknown owners are processed with no change.
+- **Status mapping:** Stripe `active` or `trialing` is `active` (`canceling` when `cancel_at_period_end`), `past_due` is `past_due`, `canceled`, `unpaid` and `incomplete_expired` move the owner to Free; `incomplete` grants nothing.
+- **Period:** A new subscription ID or period start resets `requests_used`; a plan change inside the period keeps it.
+- **Ended subscriptions:** Only the owner's current subscription ending moves them to Free; the customer ID is kept for the next checkout.
+- **Unknown price:** A price that matches no plan fails the event so it is retried after the price is configured.
+- **Disputes:** Subscription updates never clear `disputed`; only dispute events do.
 
 ## Security
 

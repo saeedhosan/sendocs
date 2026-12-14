@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Billing\Contracts\BillingProvider;
 use App\Billing\Data\CheckoutSession;
+use App\Billing\Data\ProviderSubscription;
 use App\Billing\Plan;
 use App\Billing\Stripe\StripeBillingProvider;
 use App\Models\User;
@@ -111,3 +112,53 @@ test('refuses to start checkout without a configured price', function (): void {
 
     expect($http->requests)->toBe([]);
 });
+
+test('finds the subscription an event is about', function (array $object, ?string $expected): void {
+    $http = new RecordingStripeHttpClient([['id' => 'evt_1', 'object' => 'event', 'type' => $object['__type'], 'data' => ['object' => array_diff_key($object, ['__type' => true])]]]);
+
+    expect(stripeProvider($http)->subscriptionIdForEvent('evt_1'))->toBe($expected)
+        ->and($http->requests[0]['method'])->toBe('get')
+        ->and($http->requests[0]['url'])->toEndWith('/v1/events/evt_1');
+})->with([
+    'checkout'     => [['__type' => 'checkout.session.completed', 'object' => 'checkout.session', 'id' => 'cs_1', 'subscription' => 'sub_1'], 'sub_1'],
+    'subscription' => [['__type' => 'customer.subscription.updated', 'object' => 'subscription', 'id' => 'sub_2'], 'sub_2'],
+    'invoice'      => [['__type' => 'invoice.paid', 'object' => 'invoice', 'id' => 'in_1', 'parent' => ['subscription_details' => ['subscription' => 'sub_3']]], 'sub_3'],
+    'one-off'      => [['__type' => 'invoice.paid', 'object' => 'invoice', 'id' => 'in_2', 'parent' => null], null],
+    'unrelated'    => [['__type' => 'customer.created', 'object' => 'customer', 'id' => 'cus_1'], null],
+]);
+
+test('reads a subscription back with its plan and period', function (string $remoteStatus, string $status): void {
+    $http = new RecordingStripeHttpClient([[
+        'id'                   => 'sub_1',
+        'object'               => 'subscription',
+        'customer'             => 'cus_1',
+        'status'               => $remoteStatus,
+        'cancel_at_period_end' => true,
+        'metadata'             => ['user_id' => 'user-1'],
+        'items'                => ['object' => 'list', 'data' => [[
+            'id'                   => 'si_1',
+            'object'               => 'subscription_item',
+            'price'                => ['id' => 'price_max', 'object' => 'price'],
+            'current_period_start' => 1798761600,
+            'current_period_end'   => 1801440000,
+        ]]],
+    ]]);
+
+    $subscription = stripeProvider($http)->retrieveSubscription('sub_1');
+
+    expect($subscription->id)->toBe('sub_1')
+        ->and($subscription->customerId)->toBe('cus_1')
+        ->and($subscription->status)->toBe($status)
+        ->and($subscription->plan)->toBe(Plan::Max)
+        ->and($subscription->currentPeriodStart?->getTimestamp())->toBe(1798761600)
+        ->and($subscription->currentPeriodEnd?->getTimestamp())->toBe(1801440000)
+        ->and($subscription->cancelAtPeriodEnd)->toBeTrue()
+        ->and($subscription->userId)->toBe('user-1');
+})->with([
+    ['active', ProviderSubscription::STATUS_ACTIVE],
+    ['trialing', ProviderSubscription::STATUS_ACTIVE],
+    ['past_due', ProviderSubscription::STATUS_PAST_DUE],
+    ['canceled', ProviderSubscription::STATUS_ENDED],
+    ['unpaid', ProviderSubscription::STATUS_ENDED],
+    ['incomplete', ProviderSubscription::STATUS_PENDING],
+]);

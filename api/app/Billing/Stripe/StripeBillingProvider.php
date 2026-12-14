@@ -6,11 +6,15 @@ namespace App\Billing\Stripe;
 
 use App\Billing\Contracts\BillingProvider;
 use App\Billing\Data\CheckoutSession;
+use App\Billing\Data\ProviderSubscription;
 use App\Billing\Plan;
 use App\Models\User;
+use Carbon\CarbonImmutable;
 use InvalidArgumentException;
 use RuntimeException;
 use Stripe\StripeClient;
+use Stripe\StripeObject;
+use Stripe\Subscription;
 
 final readonly class StripeBillingProvider implements BillingProvider
 {
@@ -80,6 +84,71 @@ final readonly class StripeBillingProvider implements BillingProvider
         }
 
         return new CheckoutSession($session->id, $session->url);
+    }
+
+    public function subscriptionIdForEvent(string $eventId): ?string
+    {
+        $event  = $this->stripe->events->retrieve($eventId);
+        $object = $event->data->object ?? null;
+
+        if (! $object instanceof StripeObject) {
+            return null;
+        }
+
+        $subscription = match (true) {
+            $event->type === 'checkout.session.completed'           => $object['subscription']                                   ?? null,
+            str_starts_with($event->type, 'customer.subscription.') => $object['id']                                             ?? null,
+            str_starts_with($event->type, 'invoice.')               => $object['parent']['subscription_details']['subscription'] ?? null,
+            default                                                 => null,
+        };
+
+        if ($subscription instanceof StripeObject) {
+            $subscription = $subscription['id'] ?? null;
+        }
+
+        return is_string($subscription) && $subscription !== '' ? $subscription : null;
+    }
+
+    public function retrieveSubscription(string $subscriptionId): ProviderSubscription
+    {
+        $subscription = $this->stripe->subscriptions->retrieve($subscriptionId);
+        $item         = $subscription->items->data[0] ?? null;
+        $customer     = $subscription->customer;
+        $userId       = $subscription->metadata['user_id'] ?? null;
+
+        return new ProviderSubscription(
+            id: $subscription->id,
+            customerId: is_string($customer) ? $customer : (string) $customer->id,
+            status: $this->status($subscription->status),
+            plan: $item               === null ? null : $this->planForPrice((string) $item->price->id),
+            currentPeriodStart: $item === null ? null : CarbonImmutable::createFromTimestamp($item->current_period_start),
+            currentPeriodEnd: $item   === null ? null : CarbonImmutable::createFromTimestamp($item->current_period_end),
+            cancelAtPeriodEnd: (bool) $subscription->cancel_at_period_end,
+            userId: is_string($userId) && $userId !== '' ? $userId : null,
+        );
+    }
+
+    private function status(string $stripeStatus): string
+    {
+        return match ($stripeStatus) {
+            Subscription::STATUS_ACTIVE, Subscription::STATUS_TRIALING => ProviderSubscription::STATUS_ACTIVE,
+            Subscription::STATUS_PAST_DUE                              => ProviderSubscription::STATUS_PAST_DUE,
+            Subscription::STATUS_CANCELED,
+            Subscription::STATUS_UNPAID,
+            Subscription::STATUS_INCOMPLETE_EXPIRED => ProviderSubscription::STATUS_ENDED,
+            default                                 => ProviderSubscription::STATUS_PENDING,
+        };
+    }
+
+    private function planForPrice(string $priceId): ?Plan
+    {
+        foreach ([Plan::Pro, Plan::Max] as $plan) {
+            if ($this->priceFor($plan) === $priceId) {
+                return $plan;
+            }
+        }
+
+        return null;
     }
 
     private function priceFor(Plan $plan): ?string
