@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
 
 Schedule::command('storage:cleanup')->everyMinute()->withoutOverlapping();
+Schedule::command('billing:webhooks')->everyMinute()->withoutOverlapping();
 
 Artisan::command('inspire', function (): void {
     $this->comment(Inspiring::quote());

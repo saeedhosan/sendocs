@@ -2,13 +2,16 @@
 
 declare(strict_types=1);
 
+use App\Billing\Jobs\ProcessBillingWebhookEvent;
 use App\Models\BillingWebhookEvent;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Testing\TestResponse;
 
 const STRIPE_TEST_WEBHOOK_SECRET = 'whsec_test_secret';
 
 beforeEach(function (): void {
     config(['services.stripe.webhook_secret' => STRIPE_TEST_WEBHOOK_SECRET]);
+    Queue::fake();
 });
 
 function stripeEventPayload(string $id = 'evt_1', string $type = 'checkout.session.completed'): string
@@ -39,7 +42,7 @@ function postStripeWebhook(string $payload, ?string $signature): TestResponse
     return test()->call('POST', '/api/v1/billing/webhooks/stripe', [], [], [], $headers, $payload);
 }
 
-test('records a verified event as pending', function (): void {
+test('records a verified event as pending and queues it', function (): void {
     $payload = stripeEventPayload();
 
     postStripeWebhook($payload, stripeSignature($payload))
@@ -54,6 +57,8 @@ test('records a verified event as pending', function (): void {
         ->and($event->status)->toBe(BillingWebhookEvent::STATUS_PENDING)
         ->and($event->attempt_count)->toBe(0)
         ->and($event->next_retry_at)->not->toBeNull();
+
+    Queue::assertPushed(ProcessBillingWebhookEvent::class, fn (ProcessBillingWebhookEvent $job): bool => $job->eventId === $event->getKey());
 });
 
 test('acknowledges a duplicate delivery and records it once', function (): void {
@@ -63,6 +68,7 @@ test('acknowledges a duplicate delivery and records it once', function (): void 
     postStripeWebhook($payload, stripeSignature($payload))->assertOk();
 
     expect(BillingWebhookEvent::query()->count())->toBe(1);
+    Queue::assertPushed(ProcessBillingWebhookEvent::class, 1);
 });
 
 test('rejects a missing, forged, or stale signature', function (): void {

@@ -264,6 +264,10 @@ Starts Stripe-hosted Checkout for a Free owner. The response grants nothing; the
 - **State:** Create the event record as `pending`, mark it `processing` during work, then `processed` or `failed` when the attempt ends.
 - **Retries:** Increment `attempt_count`, record `last_attempt_at`, and set `next_retry_at` for transient failures. Retry failed events with backoff; alert after repeated failures and retain the event for recovery.
 - **Recovery:** Reclaim stale `processing` events after a worker interruption; never mark an event processed before its subscription update commits.
+- **Schedule:** A queued job processes each new event at once; `billing:webhooks` runs every minute to retry due `pending` or `failed` events.
+- **Backoff:** Retries wait 1 minute, doubling per attempt up to 1 hour; events are kept and retried indefinitely.
+- **Alerting:** From the fifth failed attempt, each failure is logged as critical with the event identifiers.
+- **Stale claims:** A `processing` claim older than 10 minutes is reclaimed as `failed` and retried.
 - **Out-of-order:** Retrieve the current subscription from Stripe and apply the latest provider state instead of trusting event arrival order.
 
 ## Security
