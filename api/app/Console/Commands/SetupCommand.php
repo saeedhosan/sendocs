@@ -2,12 +2,12 @@
 
 declare(strict_types=1);
 
-namespace App\\Console\\Commands;
+namespace App\Console\Commands;
 
-use App\\Billing\\Stripe\\StripePlanSynchronizer;
-use Illuminate\\Console\\Command;
-use Stripe\\Exception\\ExceptionInterface;
-use Stripe\\StripeClient;
+use App\Billing\Stripe\StripePlanSynchronizer;
+use Illuminate\Console\Command;
+use Stripe\Exception\ExceptionInterface;
+use Stripe\StripeClient;
 use Throwable;
 
 final class SetupCommand extends Command
@@ -54,7 +54,7 @@ final class SetupCommand extends Command
 
         try {
             $results = $synchronizer->synchronize(new StripeClient($secret), $checkOnly === false);
-        } catch (\\RuntimeException $exception) {
+        } catch (\RuntimeException $exception) {
             $this->error($exception->getMessage());
 
             return self::FAILURE;
