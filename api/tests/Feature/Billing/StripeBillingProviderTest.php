@@ -162,3 +162,23 @@ test('reads a subscription back with its plan and period', function (string $rem
     ['unpaid', ProviderSubscription::STATUS_ENDED],
     ['incomplete', ProviderSubscription::STATUS_PENDING],
 ]);
+
+test('counts failed payment attempts only while the subscription is past due', function (string $status, ?array $invoice, int $expected): void {
+    $http = new RecordingStripeHttpClient([[
+        'id'             => 'sub_1',
+        'object'         => 'subscription',
+        'customer'       => 'cus_1',
+        'status'         => $status,
+        'metadata'       => [],
+        'latest_invoice' => $invoice === null ? null : ['id' => 'in_1', 'object' => 'invoice', ...$invoice],
+        'items'          => ['object' => 'list', 'data' => []],
+    ]]);
+
+    expect(stripeProvider($http)->retrieveSubscription('sub_1')->failedPaymentAttempts)->toBe($expected)
+        ->and($http->requests[0]['params'])->toBe(['expand' => ['latest_invoice']]);
+})->with([
+    'past due, open invoice' => ['past_due', ['status' => 'open', 'attempt_count' => 3], 3],
+    'past due, paid invoice' => ['past_due', ['status' => 'paid', 'attempt_count' => 2], 0],
+    'active'                 => ['active', ['status' => 'open', 'attempt_count' => 1], 0],
+    'no invoice'             => ['past_due', null, 0],
+]);

@@ -12,6 +12,7 @@ use App\Models\User;
 use Carbon\CarbonImmutable;
 use InvalidArgumentException;
 use RuntimeException;
+use Stripe\Invoice;
 use Stripe\StripeClient;
 use Stripe\StripeObject;
 use Stripe\Subscription;
@@ -111,7 +112,7 @@ final readonly class StripeBillingProvider implements BillingProvider
 
     public function retrieveSubscription(string $subscriptionId): ProviderSubscription
     {
-        $subscription = $this->stripe->subscriptions->retrieve($subscriptionId);
+        $subscription = $this->stripe->subscriptions->retrieve($subscriptionId, ['expand' => ['latest_invoice']]);
         $item         = $subscription->items->data[0] ?? null;
         $customer     = $subscription->customer;
         $userId       = $subscription->metadata['user_id'] ?? null;
@@ -125,7 +126,19 @@ final readonly class StripeBillingProvider implements BillingProvider
             currentPeriodEnd: $item   === null ? null : CarbonImmutable::createFromTimestamp($item->current_period_end),
             cancelAtPeriodEnd: (bool) $subscription->cancel_at_period_end,
             userId: is_string($userId) && $userId !== '' ? $userId : null,
+            failedPaymentAttempts: $this->failedPaymentAttempts($subscription),
         );
+    }
+
+    private function failedPaymentAttempts(Subscription $subscription): int
+    {
+        $invoice = $subscription->latest_invoice;
+
+        if ($subscription->status !== Subscription::STATUS_PAST_DUE || ! $invoice instanceof Invoice) {
+            return 0;
+        }
+
+        return $invoice->status === Invoice::STATUS_OPEN ? (int) $invoice->attempt_count : 0;
     }
 
     private function status(string $stripeStatus): string

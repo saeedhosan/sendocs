@@ -55,7 +55,11 @@ class User extends Authenticatable
     {
         $plan = Plan::from($this->plan);
 
-        if ($plan->isPaid() && $this->subscription?->status === SubscriptionStatus::Disputed) {
+        $subscription = $this->subscription;
+
+        // A dispute, or a failed renewal past its grace period, suspends paid access.
+        if ($plan->isPaid() && $subscription instanceof Subscription
+                            && ($subscription->status === SubscriptionStatus::Disputed || $subscription->paymentGraceExpired())) {
             return Plan::Free;
         }
 

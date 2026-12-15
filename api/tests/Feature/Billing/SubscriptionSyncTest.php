@@ -194,3 +194,42 @@ test('an event about no subscription, or for no known owner, changes nothing', f
     expect($orphan->status)->toBe(BillingWebhookEvent::STATUS_PROCESSED)
         ->and($this->owner->fresh()->plan)->toBe(User::PLAN_FREE);
 });
+
+test('a failed renewal starts one grace period and tracks retries', function (): void {
+    deliverSubscriptionEvent(remoteSubscription());
+
+    $this->travelTo(CarbonImmutable::parse('2027-02-01T10:00:00Z'));
+    deliverSubscriptionEvent(remoteSubscription(['status' => ProviderSubscription::STATUS_PAST_DUE, 'failedPaymentAttempts' => 1]), 'invoice.payment_failed');
+
+    $subscription = $this->owner->subscription()->sole();
+
+    expect($subscription->status)->toBe(SubscriptionStatus::PastDue)
+        ->and($subscription->retry_count)->toBe(0)
+        ->and($subscription->grace_period_ends_at->toIso8601ZuluString())->toBe('2027-02-04T10:00:00Z')
+        ->and($this->owner->fresh()->effectivePlan())->toBe(Plan::Pro);
+
+    // A later retry keeps the original grace period.
+    $this->travelTo(CarbonImmutable::parse('2027-02-02T10:00:00Z'));
+    deliverSubscriptionEvent(remoteSubscription(['status' => ProviderSubscription::STATUS_PAST_DUE, 'failedPaymentAttempts' => 2]), 'invoice.payment_failed');
+
+    $subscription = $this->owner->subscription()->sole();
+
+    expect($subscription->retry_count)->toBe(1)
+        ->and($subscription->grace_period_ends_at->toIso8601ZuluString())->toBe('2027-02-04T10:00:00Z');
+
+    // The grace period runs out: paid entitlements stop, the plan ID is kept.
+    $this->travelTo(CarbonImmutable::parse('2027-02-04T10:00:01Z'));
+
+    expect($this->owner->fresh()->effectivePlan())->toBe(Plan::Free)
+        ->and($this->owner->fresh()->plan)->toBe(User::PLAN_PRO);
+
+    // A late successful payment restores access and clears the failure state.
+    deliverSubscriptionEvent(remoteSubscription(), 'invoice.paid');
+
+    $subscription = $this->owner->subscription()->sole();
+
+    expect($subscription->status)->toBe(SubscriptionStatus::Active)
+        ->and($subscription->retry_count)->toBe(0)
+        ->and($subscription->grace_period_ends_at)->toBeNull()
+        ->and($this->owner->fresh()->effectivePlan())->toBe(Plan::Pro);
+});
