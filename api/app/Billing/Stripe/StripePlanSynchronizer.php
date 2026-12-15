@@ -24,7 +24,7 @@ final class StripePlanSynchronizer
         foreach ([Plan::Pro, Plan::Max] as $plan) {
             $product = $this->product($stripe, $plan);
 
-            if (!$product instanceof StripeObject && $write) {
+            if ($product instanceof StripeObject === false && $write) {
                 $product = $stripe->products->create([
                     'name'        => $this->productName($plan),
                     'description' => $this->productDescription($plan),
@@ -70,7 +70,7 @@ final class StripePlanSynchronizer
                 is_string($configuredPrice) ? $configuredPrice : null,
             );
 
-            if (!$price instanceof StripeObject && $write) {
+            if ($price instanceof StripeObject === false && $write) {
                 $price = $stripe->prices->create([
                     'product'     => $product->id,
                     'currency'    => 'usd',
