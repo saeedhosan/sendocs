@@ -7,6 +7,8 @@ use Illuminate\Console\Command;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
+use RuntimeException;
+use Throwable;
 use Stripe\Exception\ExceptionInterface;
 use Stripe\StripeClient;
 
@@ -19,7 +21,7 @@ Artisan::command('inspire', function (): void {
 Artisan::command('app:setup {--check : Check billing setup without making changes} {--force : Skip the confirmation for live-mode changes}', function (StripePlanSynchronizer $synchronizer): int {
     $secret = config('cashier.secret');
 
-    if (! is_string($secret) || $secret === '') {
+    if (is_string($secret) === false || $secret === '') {
         $this->error('STRIPE_SECRET is required before billing can be set up.');
 
         return Command::FAILURE;
@@ -41,8 +43,8 @@ Artisan::command('app:setup {--check : Check billing setup without making change
 
     $this->components->info('Stripe mode: '.strtoupper($mode));
 
-    if (! $checkOnly && $mode === 'live' && ! $this->option('force')) {
-        if (! $this->confirm('This will create or update products and prices in your LIVE Stripe account. Continue?')) {
+    if ($checkOnly === false && $mode === 'live' && $this->option('force') === false) {
+        if ($this->confirm('This will create or update products and prices in your LIVE Stripe account. Continue?') === false) {
             $this->comment('No changes made.');
 
             return Command::SUCCESS;
@@ -50,7 +52,7 @@ Artisan::command('app:setup {--check : Check billing setup without making change
     }
 
     try {
-        $results = $synchronizer->synchronize(new StripeClient($secret), ! $checkOnly);
+        $results = $synchronizer->synchronize(new StripeClient($secret), $checkOnly === false);
     } catch (RuntimeException $exception) {
         $this->error($exception->getMessage());
 
