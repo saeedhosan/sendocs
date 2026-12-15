@@ -14,17 +14,17 @@ test('returns a Stripe-hosted Checkout url and stores the Stripe customer', func
         ->assertOk()
         ->assertExactJson(['url' => 'https://checkout.stripe.com/c/pay/cs_test_1']);
 
-    $billingUrl = rtrim((string) config('app.url'), '/').'/account/billing';
-    $customer   = fakeStripe()->sent('POST /v1/customers')[0];
-    $session    = fakeStripe()->sent('POST /v1/checkout/sessions')[0];
+    $checkoutUrl = rtrim((string) config('app.url'), '/').'/checkout';
+    $customer    = fakeStripe()->sent('POST /v1/customers')[0];
+    $session     = fakeStripe()->sent('POST /v1/checkout/sessions')[0];
 
     expect($customer)->toMatchArray(['email' => 'ada@example.com', 'name' => 'Ada', 'metadata' => ['user_id' => $owner->getKey()]])
         ->and($session['mode'])->toBe('subscription')
         ->and($session['customer'])->toBe('cus_new')
         ->and($session['client_reference_id'])->toBe($owner->getKey())
         ->and($session['line_items'])->toBe([['price' => 'price_max', 'quantity' => 1]])
-        ->and($session['success_url'])->toBe($billingUrl.'?checkout=success')
-        ->and($session['cancel_url'])->toBe($billingUrl.'?checkout=cancelled')
+        ->and($session['success_url'])->toBe($checkoutUrl.'/success')
+        ->and($session['cancel_url'])->toBe($checkoutUrl.'/failure')
         ->and($session['subscription_data']['metadata'])->toMatchArray(['type' => 'default', 'user_id' => $owner->getKey(), 'plan' => 'max'])
         ->and($owner->fresh()->stripe_id)->toBe('cus_new')
         ->and($owner->fresh()->subscriptions()->count())->toBe(0);
@@ -135,10 +135,7 @@ test('returns 503 while paid plans are not configured', function (array $config)
         ->assertJsonPath('error.code', 'billing_unavailable');
 
     expect(fakeStripe()->wasCalled())->toBeFalse();
-})->with([
-    'no price'  => [['services.stripe.prices.pro' => null]],
-    'no secret' => [['cashier.secret' => null]],
-]);
+})->with(['no secret' => [['cashier.secret' => null]]]);
 
 test('accepts only paid plans', function (mixed $plan): void {
     postBillingAs(User::factory()->create(), '/api/v1/billing/checkout', ['plan' => $plan])

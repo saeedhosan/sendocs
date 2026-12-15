@@ -63,12 +63,11 @@ final class StripePlanSynchronizer
                 $changed = true;
             }
 
-            $configuredPrice = config('services.stripe.prices.'.$plan->value);
-            $price           = $this->matchingPrice(
+            $price = $this->matchingPrice(
                 $stripe,
                 $product->id,
                 $plan,
-                is_string($configuredPrice) ? $configuredPrice : null,
+                null,
             );
 
             if (! $price instanceof Price && $write) {

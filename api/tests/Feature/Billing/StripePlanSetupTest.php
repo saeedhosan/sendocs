@@ -37,9 +37,7 @@ function stripeListFixture(array $data): array
 
 beforeEach(function (): void {
     config([
-        'cashier.secret'             => 'sk_test_sendocs',
-        'services.stripe.prices.pro' => null,
-        'services.stripe.prices.max' => null,
+        'cashier.secret' => 'sk_test_sendocs',
     ]);
 });
 
@@ -53,20 +51,13 @@ test('creates the Sendocs paid products and monthly prices in Stripe', function 
         ->on('POST /v1/prices', stripePriceFixture('price_max', 'prod_max', 2000, 'max'));
 
     test()->artisan('app:setup')
-        ->assertExitCode(Command::SUCCESS)
-        ->expectsOutputToContain('STRIPE_PRICE_PRO=price_pro')
-        ->expectsOutputToContain('STRIPE_PRICE_MAX=price_max');
+        ->assertExitCode(Command::SUCCESS);
 
     expect(fakeStripe()->sent('POST /v1/products'))->toHaveCount(2)
         ->and(fakeStripe()->sent('POST /v1/prices'))->toHaveCount(2);
 });
 
-test('check mode is read only and validates the configured Stripe prices', function (): void {
-    config([
-        'services.stripe.prices.pro' => 'price_pro',
-        'services.stripe.prices.max' => 'price_max',
-    ]);
-
+test('check mode is read only and validates the Stripe catalog', function (): void {
     fakeStripe()
         ->on('GET /v1/products', stripeListFixture([
             stripeProductFixture('prod_pro', 'pro'),
@@ -93,12 +84,7 @@ test('refuses to run when the Stripe key mode cannot be identified', function ()
     expect(fakeStripe()->wasCalled())->toBeFalse();
 });
 
-test('check mode fails when configured price IDs do not match the Stripe catalog', function (): void {
-    config([
-        'services.stripe.prices.pro' => 'price_wrong',
-        'services.stripe.prices.max' => 'price_wrong',
-    ]);
-
+test('check mode accepts the Stripe catalog without local price configuration', function (): void {
     fakeStripe()
         ->on('GET /v1/products', stripeListFixture([
             stripeProductFixture('prod_pro', 'pro'),
@@ -111,7 +97,7 @@ test('check mode fails when configured price IDs do not match the Stripe catalog
             stripePriceFixture('price_max', 'prod_max', 2000, 'max'),
         ]));
 
-    test()->artisan('app:setup --check')->assertExitCode(Command::FAILURE);
+    test()->artisan('app:setup --check')->assertExitCode(Command::SUCCESS);
 
     expect(fakeStripe()->sent('POST /v1/products'))->toBe([])
         ->and(fakeStripe()->sent('POST /v1/prices'))->toBe([]);

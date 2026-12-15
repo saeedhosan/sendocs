@@ -39,7 +39,7 @@ Set the production API environment with a Stripe Live secret key and webhook sig
 
 1. Set `STRIPE_SECRET` and `STRIPE_WEBHOOK_SECRET` in the production API environment.
 2. Run `php artisan app:setup` from the API application directory. The command detects Live mode and asks for confirmation before creating or updating Stripe products and prices.
-3. Copy the printed `STRIPE_PRICE_PRO` and `STRIPE_PRICE_MAX` values into the production API environment, then restart the application or reload its cached configuration.
+3. Run `php artisan app:setup --check` in the production API environment and ensure the active monthly Stripe prices are present.
 4. Run `php artisan app:setup --check` to verify the configured price IDs match the Live Stripe catalog.
 5. Configure the Customer Portal and the `POST /api/v1/billing/webhooks/stripe` endpoint in the Stripe Dashboard as documented in [subscription.md](subscription.md).
 

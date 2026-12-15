@@ -74,25 +74,21 @@ final class SetupCommand extends Command
         $allReady = true;
 
         foreach ($results as $result) {
-            $configuredPrice = config('services.stripe.prices.'.$result['plan']);
-            $priceConfigured = is_string($configuredPrice)
-                                         && $configuredPrice !== ''
-                                         && $configuredPrice === $result['price_id'];
-            $ready    = $result['ready'] && $priceConfigured;
-            $allReady = $allReady        && $ready;
+            $ready    = $result['ready'];
+            $allReady = $allReady && $ready;
 
             $this->line(sprintf(
                 '%s: product %s; price %s; %s',
                 ucfirst($result['plan']),
                 $result['product_id'] ?? 'missing',
                 $result['price_id']   ?? 'missing',
-                $ready ? 'ready' : 'price ID needs configuration',
+                $ready ? 'ready' : 'price needs configuration',
             ));
         }
 
         if ($checkOnly) {
             if ($allReady === false) {
-                $this->warn('Billing is not ready. Run php artisan app:setup, then configure the reported STRIPE_PRICE_* values.');
+                $this->warn('Billing is not ready. Run php artisan app:setup and ensure active monthly prices exist in Stripe.');
 
                 return self::FAILURE;
             }
@@ -104,16 +100,16 @@ final class SetupCommand extends Command
 
         $this->newLine();
         $this->info('Stripe catalog synchronization completed.');
-        $this->line('Configure these values in the API environment:');
+        $this->line('Stripe prices are discovered automatically from sendocs_plan metadata.');
 
         foreach ($results as $result) {
             if ($result['price_id'] !== null) {
-                $this->line('STRIPE_PRICE_'.strtoupper($result['plan']).'='.$result['price_id']);
+                $this->line(ucfirst($result['plan']).': '.$result['price_id']);
             }
         }
 
         if ($allReady === false) {
-            $this->warn('Billing will remain unavailable until the matching price IDs are configured in the API environment.');
+            $this->warn('Billing will remain unavailable until active monthly prices exist in Stripe.');
         }
 
         return self::SUCCESS;

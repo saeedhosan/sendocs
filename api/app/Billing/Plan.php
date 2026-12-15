@@ -79,9 +79,7 @@ enum Plan: string
             return null;
         }
 
-        $price = config('services.stripe.prices.'.$this->value);
-
-        return is_string($price) && $price !== '' ? $price : null;
+        return app(Stripe\StripePriceCatalog::class)->priceFor($this);
     }
 
     /**

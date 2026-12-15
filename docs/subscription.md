@@ -28,28 +28,28 @@ The subscription system defines Free, Pro, and Max plans for Sendocs owners and 
 
 **Pricing Table**
 
-| Plan | Price | Interval | Trial |
-| --- | ---: | --- | --- |
-| Free | $0 | None | None |
-| Pro | $10 USD | Monthly | None |
-| Max | $20 USD | Monthly | None |
+| Plan |   Price | Interval | Trial |
+| ---- | ------: | -------- | ----- |
+| Free |      $0 | None     | None  |
+| Pro  | $10 USD | Monthly  | None  |
+| Max  | $20 USD | Monthly  | None  |
 
 **Usage Limits and Enforcement**
 
-| Resource | Plan | Limit | Reset | At Limit |
-| --- | --- | ---: | --- | --- |
-| Request creations | Free | 5 total | Never | Block new requests |
-| Request creations | Pro | 25 | Subscription renewal | Block new requests |
-| Request creations | Max | 100 | Subscription renewal | Block new requests |
-| Items per request | Free | 5 | Per request | Block additional items |
-| Items per request | Pro | 10 | Per request | Block additional items |
-| Items per request | Max | 20 | Per request | Block additional items |
-| Maximum file size | Free | 10 MB | Per upload | Reject upload |
-| Maximum file size | Pro | 25 MB | Per upload | Reject upload |
-| Maximum file size | Max | 50 MB | Per upload | Reject upload |
-| Total storage | Free | 250 MB | Until files are deleted | Block uploads |
-| Total storage | Pro | 10 GB | Until files are deleted | Block uploads |
-| Total storage | Max | 50 GB | Until files are deleted | Block uploads |
+| Resource          | Plan |   Limit | Reset                   | At Limit               |
+| ----------------- | ---- | ------: | ----------------------- | ---------------------- |
+| Request creations | Free | 5 total | Never                   | Block new requests     |
+| Request creations | Pro  |      25 | Subscription renewal    | Block new requests     |
+| Request creations | Max  |     100 | Subscription renewal    | Block new requests     |
+| Items per request | Free |       5 | Per request             | Block additional items |
+| Items per request | Pro  |      10 | Per request             | Block additional items |
+| Items per request | Max  |      20 | Per request             | Block additional items |
+| Maximum file size | Free |   10 MB | Per upload              | Reject upload          |
+| Maximum file size | Pro  |   25 MB | Per upload              | Reject upload          |
+| Maximum file size | Max  |   50 MB | Per upload              | Reject upload          |
+| Total storage     | Free |  250 MB | Until files are deleted | Block uploads          |
+| Total storage     | Pro  |   10 GB | Until files are deleted | Block uploads          |
+| Total storage     | Max  |   50 GB | Until files are deleted | Block uploads          |
 
 - Request quota is consumed only after a request is successfully created.
 - Completing, deleting, revoking, or expiring a request does not restore request quota.
@@ -84,24 +84,24 @@ The paid Stripe catalog is synchronized from the plan definitions in this docume
 - **Idempotency:** Products are identified by the `sendocs_plan` metadata key. Existing active monthly prices with the documented amount are reused; a missing or changed amount creates a new price.
 - **Price history:** Never change or deactivate an existing price as part of setup. Existing subscriptions keep their original price; new checkouts use the configured current price ID.
 - **Mode:** The command detects Test or Live mode from `STRIPE_SECRET`. Live-mode writes require interactive confirmation; `--force` skips that confirmation for an intentional automated run.
-- **Read-only check:** `php artisan app:setup --check` checks the Stripe catalog and confirms that `STRIPE_PRICE_PRO` and `STRIPE_PRICE_MAX` match the current products and prices. It does not create or update Stripe resources.
-- **Environment:** After synchronization, copy the printed price IDs into the API environment as `STRIPE_PRICE_PRO` and `STRIPE_PRICE_MAX`, then reload the application's configuration. The command does not edit environment files or deployment secrets.
+- **Read-only check:** `php artisan app:setup --check` checks the Stripe catalog and confirms active monthly prices exist for each paid plan. It does not create or update Stripe resources.
+- **Environment:** The API discovers active monthly prices from Stripe using the `sendocs_plan` metadata on each price. No plan price IDs are stored in application environment variables.
 - **Database:** No plan table or plan seeder is needed. `App\\Billing\\Plan` remains the source of truth for entitlements; Cashier creates customer subscription records through checkout and webhooks.
 - **Operations:** The command does not configure the Stripe Customer Portal or webhook endpoint, and it never runs database migrations. Configure the portal and `POST /api/v1/billing/webhooks/stripe` separately in the Stripe Dashboard.
 
 ## Subscription Lifecycle
 
-| From | Event | To | Access |
-| --- | --- | --- | --- |
-| free | Successful checkout | active | Paid plan limits apply immediately |
-| active | Renewal payment fails | past_due | Paid access while Stripe retries the payment |
-| past_due | Payment succeeds | active | Paid access continues; renewal state is updated |
-| past_due | Stripe's retries run out and it cancels the subscription | free | Free plan limits apply |
-| active | Cancellation requested in the Customer Portal | canceling | Paid access until current period ends |
-| canceling | Resumed in the Customer Portal before period end | active | Paid access continues |
-| canceling | Current period ends | free | Free plan limits apply |
-| active | Upgrade payment succeeds | active | New plan applies immediately; current-period request usage carries over |
-| active | Downgrade requested in the Customer Portal | active | Current plan remains until next renewal |
+| From      | Event                                                    | To        | Access                                                                  |
+| --------- | -------------------------------------------------------- | --------- | ----------------------------------------------------------------------- |
+| free      | Successful checkout                                      | active    | Paid plan limits apply immediately                                      |
+| active    | Renewal payment fails                                    | past_due  | Paid access while Stripe retries the payment                            |
+| past_due  | Payment succeeds                                         | active    | Paid access continues; renewal state is updated                         |
+| past_due  | Stripe's retries run out and it cancels the subscription | free      | Free plan limits apply                                                  |
+| active    | Cancellation requested in the Customer Portal            | canceling | Paid access until current period ends                                   |
+| canceling | Resumed in the Customer Portal before period end         | active    | Paid access continues                                                   |
+| canceling | Current period ends                                      | free      | Free plan limits apply                                                  |
+| active    | Upgrade payment succeeds                                 | active    | New plan applies immediately; current-period request usage carries over |
+| active    | Downgrade requested in the Customer Portal               | active    | Current plan remains until next renewal                                 |
 
 - `free` is the user's plan when no paid subscription is active; it is not a Stripe subscription status.
 - Subscription state is derived from verified server-side billing events, not browser redirects.
@@ -137,29 +137,29 @@ Billing uses Laravel Cashier's tables. Sendocs adds its own columns to Cashier's
 
 **users**
 
-| Column | Type | Key / Constraint | Purpose |
-| --- | --- | --- | --- |
-| `id` | UUID | PK | Owner identifier |
-| `free_requests_used` | INTEGER | NOT NULL, default 0, CHECK >= 0 | Lifetime Free request creations used |
-| `stripe_id` | VARCHAR(255) | NULL, indexed | Stripe customer (Cashier) |
-| `pm_type`, `pm_last_four`, `trial_ends_at` | | NULL | Cashier columns; unused by Sendocs |
+| Column                                     | Type         | Key / Constraint                | Purpose                              |
+| ------------------------------------------ | ------------ | ------------------------------- | ------------------------------------ |
+| `id`                                       | UUID         | PK                              | Owner identifier                     |
+| `free_requests_used`                       | INTEGER      | NOT NULL, default 0, CHECK >= 0 | Lifetime Free request creations used |
+| `stripe_id`                                | VARCHAR(255) | NULL, indexed                   | Stripe customer (Cashier)            |
+| `pm_type`, `pm_last_four`, `trial_ends_at` |              | NULL                            | Cashier columns; unused by Sendocs   |
 
 **subscriptions** (Cashier)
 
-| Column | Type | Key / Constraint | Purpose |
-| --- | --- | --- | --- |
-| `id` | BIGINT | PK | Subscription identifier |
-| `user_id` | UUID | FK users.id, cascade | Owner |
-| `type` | VARCHAR(255) | NOT NULL | Always `default`, the owner's plan subscription |
-| `stripe_id` | VARCHAR(255) | UNIQUE | Stripe subscription |
-| `stripe_status` | VARCHAR(255) | NOT NULL | Stripe status as last received |
-| `stripe_price` | VARCHAR(255) | NULL | Stripe price; maps to the plan through `STRIPE_PRICE_PRO` and `STRIPE_PRICE_MAX` |
-| `quantity`, `trial_ends_at` | | NULL | Cashier columns |
-| `ends_at` | TIMESTAMPTZ | NULL | Set when cancellation is scheduled or the subscription has ended |
-| `requests_used` | INTEGER | NOT NULL, default 0, CHECK >= 0 | Sendocs: request creations used in the current billing period |
-| `current_period_start` | TIMESTAMPTZ | NULL | Sendocs: current billing period start |
-| `current_period_end` | TIMESTAMPTZ | NULL | Sendocs: renewal date and billing period end |
-| `created_at`, `updated_at` | TIMESTAMPTZ | NOT NULL | Record times |
+| Column                      | Type         | Key / Constraint                | Purpose                                                                          |
+| --------------------------- | ------------ | ------------------------------- | -------------------------------------------------------------------------------- |
+| `id`                        | BIGINT       | PK                              | Subscription identifier                                                          |
+| `user_id`                   | UUID         | FK users.id, cascade            | Owner                                                                            |
+| `type`                      | VARCHAR(255) | NOT NULL                        | Always `default`, the owner's plan subscription                                  |
+| `stripe_id`                 | VARCHAR(255) | UNIQUE                          | Stripe subscription                                                              |
+| `stripe_status`             | VARCHAR(255) | NOT NULL                        | Stripe status as last received                                                   |
+| `stripe_price`              | VARCHAR(255) | NULL                            | Stripe price; maps to the plan through Stripe price metadata |
+| `quantity`, `trial_ends_at` |              | NULL                            | Cashier columns                                                                  |
+| `ends_at`                   | TIMESTAMPTZ  | NULL                            | Set when cancellation is scheduled or the subscription has ended                 |
+| `requests_used`             | INTEGER      | NOT NULL, default 0, CHECK >= 0 | Sendocs: request creations used in the current billing period                    |
+| `current_period_start`      | TIMESTAMPTZ  | NULL                            | Sendocs: current billing period start                                            |
+| `current_period_end`        | TIMESTAMPTZ  | NULL                            | Sendocs: renewal date and billing period end                                     |
+| `created_at`, `updated_at`  | TIMESTAMPTZ  | NOT NULL                        | Record times                                                                     |
 
 **subscription_items** (Cashier): one row per Stripe subscription item, used by Cashier to swap prices.
 
@@ -209,7 +209,7 @@ Starts Stripe-hosted Checkout for a Free owner. The response grants nothing; the
 - **Failure:** `429`: more than 10 attempts per minute per owner.
 - **Failure:** `503` `billing_unavailable`: Stripe credentials or the plan's price ID are not configured.
 - The first checkout creates the Stripe customer and stores it as `users.stripe_id`; later checkouts reuse it.
-- Checkout returns to `/account/billing?checkout=success` or `?checkout=cancelled`.
+- Checkout returns to `/checkout/success` or `/checkout/failure`.
 - The returned `url` must be `https://checkout.stripe.com/...` with no port or credentials; the API answers `502` `billing_provider_error` otherwise, and the web app checks it again before redirecting.
 
 ### Customer Portal
@@ -266,12 +266,12 @@ Plan changes, cancellation, resuming, payment methods, and invoices are handled 
 
 **Events**
 
-| Event | Action |
-| --- | --- |
-| `customer.subscription.created` | Read back from Stripe; Cashier records the subscription; Sendocs records its billing period |
-| `customer.subscription.updated` | Read back from Stripe; Cashier updates status, price, and cancellation date; a new billing period resets `requests_used` |
-| `customer.subscription.deleted` | Read back from Stripe; Cashier marks the subscription ended; the owner moves to Free and keeps their data |
-| `customer.updated`, `customer.deleted`, `invoice.payment_succeeded` | Handled by Cashier |
+| Event                                                               | Action                                                                                                                   |
+| ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `customer.subscription.created`                                     | Read back from Stripe; Cashier records the subscription; Sendocs records its billing period                              |
+| `customer.subscription.updated`                                     | Read back from Stripe; Cashier updates status, price, and cancellation date; a new billing period resets `requests_used` |
+| `customer.subscription.deleted`                                     | Read back from Stripe; Cashier marks the subscription ended; the owner moves to Free and keeps their data                |
+| `customer.updated`, `customer.deleted`, `invoice.payment_succeeded` | Handled by Cashier                                                                                                       |
 
 **Endpoint**
 

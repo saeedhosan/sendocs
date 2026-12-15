@@ -83,15 +83,15 @@ final readonly class StartCheckout
             $owner->stripe()->checkout->sessions->expire($stale->id);
         }
 
-        $billingUrl = rtrim((string) config('app.url'), '/').'/account/billing';
+        $checkoutUrl = rtrim((string) config('app.url'), '/').'/checkout';
 
         /** @var Checkout $checkout */
         $checkout = $owner->newSubscription(Subscription::DEFAULT, $price)
             ->withMetadata(['user_id' => (string) $owner->getKey(), 'plan' => $plan->value])
             ->checkout([
                 'client_reference_id' => (string) $owner->getKey(),
-                'success_url'         => $billingUrl.'?checkout=success',
-                'cancel_url'          => $billingUrl.'?checkout=cancelled',
+                'success_url'         => $checkoutUrl.'/success',
+                'cancel_url'          => $checkoutUrl.'/failure',
             ]);
 
         $url = $checkout->asStripeCheckoutSession()->url;
