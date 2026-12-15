@@ -7,7 +7,7 @@ import { Label } from "@/components/ui/label";
 import { Spinner } from "@/components/ui/spinner";
 import type { ChangeEvent, FormEvent } from "react";
 import { useState } from "react";
-import { Link, useLocation, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "../../../app/providers/useAuth";
 import { FormField } from "../../../components/forms/FormField";
 import { ArrowForwardIcon } from "../../../components/icons";
@@ -24,13 +24,14 @@ type LoginValues = {
 };
 
 type LocationState = {
-    from?: { pathname?: string };
+    from?: { pathname?: string; search?: string; hash?: string };
 };
 
 export function LoginPage() {
     const { login } = useAuth();
     const navigate = useNavigate();
     const location = useLocation();
+    const [searchParams] = useSearchParams();
 
     const [values, setValues] = useState<LoginValues>({ email: "", password: "", remember: false });
     const [errors, setErrors] = useState<Record<string, string>>({});
@@ -38,7 +39,12 @@ export function LoginPage() {
     const [submitting, setSubmitting] = useState(false);
 
     const state = location.state as LocationState | null;
-    const redirectTo = state?.from?.pathname ?? "/dashboard";
+    const requestedRedirect = searchParams.get("redirect");
+    const redirectTo = requestedRedirect?.startsWith("/") && !requestedRedirect.startsWith("//")
+        ? requestedRedirect
+    : state?.from
+      ? `${state.from.pathname}${state.from.search}${state.from.hash}`
+      : "/dashboard";
 
     function update(field: keyof LoginValues) {
         return (event: ChangeEvent<HTMLInputElement>) => {
@@ -93,7 +99,7 @@ export function LoginPage() {
             </div>
 
             <div className="mb-6">
-                <GoogleButton label="Continue with Google" />
+                <GoogleButton label="Continue with Google" redirectTo={redirectTo} />
             </div>
 
             <AuthDivider label="or continue with email" uppercase />
@@ -160,7 +166,7 @@ export function LoginPage() {
             <p className="mt-6 text-center text-sm text-muted-foreground">
                 Don&apos;t have an account?{" "}
                 <Link
-                    to="/register"
+                    to={redirectTo === "/dashboard" ? "/register" : `/register?redirect=${encodeURIComponent(redirectTo)}`}
                     className="text-primary hover:text-primary/80 transition-colors"
                 >
                     Create account

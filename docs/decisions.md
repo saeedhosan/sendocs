@@ -466,7 +466,7 @@ Use **Laravel Cashier (Stripe)** for subscriptions, customers, Checkout, and web
 - Cashier's tables hold billing state; Sendocs adds `requests_used`, `current_period_start`, and `current_period_end` to `subscriptions`. The plan is derived from the subscription's Stripe price.
 - Cashier's routes are not loaded. `App\Billing\Controllers\StripeWebhookController` extends Cashier's webhook controller at `/api/v1/billing/webhooks/stripe`, verifies the signature itself (answering `503` with no secret and `400` on a bad signature), reads each subscription back from Stripe before Cashier applies it, and adds billing-period resets.
 - Past-due subscriptions stay active (`Cashier::keepPastDueSubscriptionsActive()`); Stripe Smart Retries and Stripe's cancellation replace the local grace period.
-- Credentials and price IDs come from `STRIPE_SECRET`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_PRO`, and `STRIPE_PRICE_MAX`; paid plans stay unavailable while the secret or price is empty.
+- Credentials come from `STRIPE_SECRET` and `STRIPE_WEBHOOK_SECRET`; paid plans use active Stripe prices tagged with `sendocs_plan` metadata.
 - A per-owner lock, Stripe-hosted URL validation (Checkout and portal), a live-subscription check at Stripe before Checkout, and a generic `502` for Stripe and Cashier errors stay in Sendocs code.
 - Refunds and disputes are handled in the Stripe Dashboard; Sendocs has no dispute-specific logic.
 
