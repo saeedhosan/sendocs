@@ -108,7 +108,7 @@ Artisan::command('app:setup {--check : Check billing setup without making change
         }
     }
 
-    if (! $allReady) {
+    if ($allReady === false) {
         $this->warn('Billing will remain unavailable until the matching price IDs are configured in the API environment.');
     }
 
