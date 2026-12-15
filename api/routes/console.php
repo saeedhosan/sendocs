@@ -7,10 +7,8 @@ use Illuminate\Console\Command;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
-use RuntimeException;
 use Stripe\Exception\ExceptionInterface;
 use Stripe\StripeClient;
-use Throwable;
 
 Schedule::command('storage:cleanup')->everyMinute()->withoutOverlapping();
 
@@ -53,7 +51,7 @@ Artisan::command('app:setup {--check : Check billing setup without making change
 
     try {
         $results = $synchronizer->synchronize(new StripeClient($secret), $checkOnly === false);
-    } catch (RuntimeException $exception) {
+    } catch (\RuntimeException $exception) {
         $this->error($exception->getMessage());
 
         return Command::FAILURE;
@@ -62,7 +60,7 @@ Artisan::command('app:setup {--check : Check billing setup without making change
         $this->error('Stripe setup failed. Check the API key permissions and application logs.');
 
         return Command::FAILURE;
-    } catch (Throwable $exception) {
+    } catch (\Throwable $exception) {
         report($exception);
         $this->error('Stripe setup failed. Check the application logs.');
 
