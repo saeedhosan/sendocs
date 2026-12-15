@@ -33,6 +33,18 @@ Compose reads these from the root `.env`; the application does not.
 | `POSTGRES_BIND`       | `127.0.0.1`             | Address the published PostgreSQL port binds to                                             |
 | `S3_BROWSER_ENDPOINT` | `http://localhost:9000` | Browser-reachable S3 endpoint used when signing downloads; HTTPS is required in production |
 
+## Stripe Billing
+
+Set the production API environment with a Stripe Live secret key and webhook signing secret before enabling paid plans.
+
+1. Set `STRIPE_SECRET` and `STRIPE_WEBHOOK_SECRET` in the production API environment.
+2. Run `php artisan app:setup` from the API application directory. The command detects Live mode and asks for confirmation before creating or updating Stripe products and prices.
+3. Copy the printed `STRIPE_PRICE_PRO` and `STRIPE_PRICE_MAX` values into the production API environment, then restart the application or reload its cached configuration.
+4. Run `php artisan app:setup --check` to verify the configured price IDs match the Live Stripe catalog.
+5. Configure the Customer Portal and the `POST /api/v1/billing/webhooks/stripe` endpoint in the Stripe Dashboard as documented in [subscription.md](subscription.md).
+
+The setup command does not edit deployment secrets, configure the Customer Portal or webhook endpoint, or run migrations. Use a Test-mode key in staging and a Live-mode key only in production. Never use a Live key in staging.
+
 ## Deployment
 
 Two environments deploy over GitHub Actions using a cPanel SSH/SCP model.
