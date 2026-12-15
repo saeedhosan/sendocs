@@ -166,6 +166,61 @@ final readonly class StripeBillingProvider implements BillingProvider
         ]));
     }
 
+    public function changePlan(string $subscriptionId, Plan $plan): ProviderSubscription
+    {
+        $price = $this->priceFor($plan) ?? throw new InvalidArgumentException("No price is configured for the {$plan->value} plan.");
+
+        $subscription = $this->stripe->subscriptions->retrieve($subscriptionId);
+        $item         = $subscription->items->data[0] ?? throw new RuntimeException("Subscription {$subscriptionId} has no items.");
+        $current      = $this->planForPrice((string) $item->price->id);
+        $schedule     = $subscription->schedule;
+        $scheduleId   = $schedule instanceof StripeObject ? $schedule['id'] : $schedule;
+
+        // Any change replaces a previously scheduled downgrade.
+        if (is_string($scheduleId) && $scheduleId !== '') {
+            $this->stripe->subscriptionSchedules->release($scheduleId);
+        }
+
+        if ($current === $plan) {
+            return $this->retrieveSubscription($subscriptionId);
+        }
+
+        if (! $current instanceof Plan || $plan->requestQuota() > $current->requestQuota()) {
+            // Upgrade now; the price only changes once the prorated invoice is paid.
+            return $this->toProviderSubscription($this->stripe->subscriptions->update($subscriptionId, [
+                'items'              => [['id' => $item->id, 'price' => $price]],
+                'proration_behavior' => 'always_invoice',
+                'payment_behavior'   => 'pending_if_incomplete',
+                'expand'             => ['latest_invoice'],
+            ]));
+        }
+
+        // Downgrade at renewal: keep the current phase, then bill the new price.
+        $scheduled = $this->stripe->subscriptionSchedules->create(['from_subscription' => $subscriptionId]);
+        $phase     = $scheduled->phases[0];
+
+        $this->stripe->subscriptionSchedules->update($scheduled->id, [
+            'end_behavior'       => 'release',
+            'proration_behavior' => 'none',
+            'phases'             => [
+                [
+                    'items'      => [['price' => (string) $item->price->id, 'quantity' => 1]],
+                    'start_date' => $phase->start_date,
+                    'end_date'   => $phase->end_date,
+                ],
+                [
+                    'items'    => [['price' => $price, 'quantity' => 1]],
+                    'duration' => [
+                        'interval'       => (string) $item->price->recurring->interval,
+                        'interval_count' => (int) $item->price->recurring->interval_count,
+                    ],
+                ],
+            ],
+        ]);
+
+        return $this->retrieveSubscription($subscriptionId);
+    }
+
     private function toProviderSubscription(Subscription $subscription): ProviderSubscription
     {
         $item     = $subscription->items->data[0] ?? null;

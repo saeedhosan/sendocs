@@ -37,6 +37,12 @@ final class FakeBillingProvider implements BillingProvider
     /** @var list<array{0: string, 1: bool}> */
     public array $cancelAtPeriodEndCalls = [];
 
+    /** @var list<array{0: string, 1: Plan}> */
+    public array $planChanges = [];
+
+    /** Whether the provider declines the prorated upgrade payment. */
+    public bool $declineUpgrades = false;
+
     public function __construct(public bool $available = true) {}
 
     public function name(): string
@@ -123,6 +129,30 @@ final class FakeBillingProvider implements BillingProvider
             currentPeriodStart: $current->currentPeriodStart,
             currentPeriodEnd: $current->currentPeriodEnd,
             cancelAtPeriodEnd: $cancel,
+            userId: $current->userId,
+            failedPaymentAttempts: $current->failedPaymentAttempts,
+        );
+    }
+
+    public function changePlan(string $subscriptionId, Plan $plan): ProviderSubscription
+    {
+        $this->planChanges[] = [$subscriptionId, $plan];
+
+        $current = $this->subscriptions[$subscriptionId];
+        $applies = $current->plan instanceof Plan && $plan->requestQuota() > $current->plan->requestQuota() && ! $this->declineUpgrades;
+
+        if (! $applies) {
+            return $current;
+        }
+
+        return $this->subscriptions[$subscriptionId] = new ProviderSubscription(
+            id: $current->id,
+            customerId: $current->customerId,
+            status: $current->status,
+            plan: $plan,
+            currentPeriodStart: $current->currentPeriodStart,
+            currentPeriodEnd: $current->currentPeriodEnd,
+            cancelAtPeriodEnd: $current->cancelAtPeriodEnd,
             userId: $current->userId,
             failedPaymentAttempts: $current->failedPaymentAttempts,
         );
