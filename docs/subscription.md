@@ -194,8 +194,25 @@ Returns the authenticated owner's current plan, usage, and limits. The backend i
 - **Failure:** `429`: rate limit exceeded.
 - **Response:** `{ plan, requests: { used, limit, remaining, resetsAt }, storage: { usedBytes, limitBytes }, itemsPerRequestLimit, maxFileSizeBytes }`; `resetsAt` is null for Free.
 
-- No public plan-change endpoint is provided initially.
-- Plan assignment remains backend-managed until payment integration automates verified changes.
+### Checkout
+
+Starts Stripe-hosted Checkout for a Free owner. The response grants nothing; the plan changes only from a verified webhook.
+
+**POST /api/v1/billing/checkout**: Start checkout for a paid plan.
+
+- **Payload:** `{ plan }`, `pro` or `max`; requires owner session cookie and CSRF token.
+- **Success:** `200` with `{ url }`, the hosted Checkout page to redirect to.
+- **Failure:** `401`: no valid owner session. `403`: CSRF token missing or invalid.
+- **Failure:** `409` `subscription_exists`: the owner already has a paid subscription.
+- **Failure:** `422`: plan is missing or not a paid plan.
+- **Failure:** `429`: more than 10 attempts per minute per owner.
+- **Failure:** `503` `billing_unavailable`: Stripe credentials or the plan's price ID are not configured.
+- The first checkout creates the Stripe customer and stores it on the subscription record; later checkouts reuse it.
+- Checkout returns to `/account/billing?checkout=success` or `?checkout=cancelled`.
+
+**Rules**
+
+- Plan assignment changes only from verified provider events.
 - Subscription and usage values are never accepted from the browser as authoritative input.
 
 ## UI and UX
