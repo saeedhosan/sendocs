@@ -545,6 +545,64 @@ paths:
                   code: billing_unavailable
                   message: Paid plans are not available right now. Try again later.
 
+  /api/v1/billing/webhooks/stripe:
+    post:
+      tags: [Billing]
+      operationId: receiveStripeWebhook
+      summary: Receive a Stripe webhook event.
+      description: |
+        Called by Stripe, not the browser. The `Stripe-Signature` header is
+        verified before the payload is trusted. Only the event ID and type are
+        recorded; a repeated event ID is acknowledged without a second record.
+      security: []
+      x-rate-limit: { limit: 600, window: 60, key: ip }
+      parameters:
+        - name: Stripe-Signature
+          in: header
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: A Stripe event object.
+      responses:
+        "200":
+          description: The event was verified and recorded, or was already recorded.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [received]
+                properties:
+                  received:
+                    type: boolean
+        "400":
+          description: The signature is missing, forged, or outside the tolerance.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error:
+                  code: invalid_signature
+                  message: The webhook signature is not valid.
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "503":
+          description: The webhook secret is not configured.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error:
+                  code: billing_unavailable
+                  message: Billing webhooks are not configured.
+
   /api/v1/requests:
     get:
       tags: [Document Requests]
