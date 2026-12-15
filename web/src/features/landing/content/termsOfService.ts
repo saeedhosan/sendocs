@@ -3,106 +3,102 @@ import type { LegalDocumentContent } from "./legal";
 
 export const termsOfService: LegalDocumentContent = {
     title: "Terms of Service",
-    updated: "January 15, 2026",
-    intro: `This Master Regulatory Framework outlines the mandatory obligations, mutual covenants, cryptographic protocols, and ingestion rules governing the usage of ${app.name} confidential document transmission infrastructure.`,
+    updated: "December 15, 2026",
+    intro: `These Terms of Service govern your use of ${app.name}, a document-request service operated from ${app.address}. By creating an owner account or using a client upload link, you agree to these terms.`,
     sections: [
         {
-            heading: "1. Scope of Service & Magic Links",
+            heading: "1. The Service",
             blocks: [
                 {
                     type: "paragraph",
-                    text: `${app.name} Technologies Inc. ("${app.name}", "we", or "the Platform") provides an asynchronous, zero-knowledge verifiable transmission system engineered for institutional professionals including registered public accountants, legal counsel, trust executives, and corporate treasuries.`,
+                    text: `${app.name} lets an account owner create a document request, share a private link with a client, receive one file per requested item, and track progress. Clients can upload files without creating an account.`,
                 },
                 {
                     type: "paragraph",
-                    text: `Access to transactional ingestion containers is provisioned primarily through time-gated, cryptographic Magic Links. A Magic Link acts as a single-use bearer token incorporating short-lived cryptographic assertions signed by our global authorization authority. By deploying, delivering, or accessing a ${app.name} Magic Link, you confirm acceptance of this automated agreement.`,
+                    text: "We may improve, change, suspend, or discontinue features when reasonably necessary to operate or protect the service. We do not guarantee that the service will always be available or error-free.",
                 },
             ],
         },
         {
-            heading: "2. User Accounts & Authorized Representatives",
+            heading: "2. Accounts and Access",
             blocks: [
                 {
                     type: "paragraph",
-                    text: 'Administrative organizations ("Tenants") represent that any person designated as an Account Administrator possesses actual legal authority to bind the institutional entity. Sub-tenant access rights must follow least-privilege role boundaries.',
+                    text: "Owners must provide accurate account information, keep their password and session private, and notify us if they believe their account has been accessed without permission. Owners are responsible for activity performed through their account.",
                 },
                 {
                     type: "paragraph",
-                    text: "Tenants assume full liability for all payloads received via authorized channels, including compliance with international transfer treaties such as GDPR Chapter V, HIPAA Business Associate protocols, and SOC2 Trust Services Criteria.",
+                    text: "A client link is a bearer credential. Anyone who has the link may be able to view the request and upload files until the link expires or is revoked. Share links only with the intended recipient.",
                 },
             ],
         },
         {
-            heading: "3. Document Ingestion Limits & Specifications",
+            heading: "3. Files and Acceptable Use",
             blocks: [
                 {
                     type: "paragraph",
-                    text: `To guarantee instant micro-sandboxing, zero-latency parsing, and deterministic heuristic malware analysis at the WAN edge, ${app.name} executes immutable computational boundaries on every incoming payload. Raw file binaries exceeding exactly 25.0 megabytes (26,214,400 bytes) are rejected at the edge gateway via HTTP 413 (Payload Too Large). Multipart chunking cannot bypass individual file evaluation boundaries.`,
+                    text: "You must have the right to upload and share every file submitted through the service. Do not upload unlawful, harmful, infringing, or malicious content, or use the service to harass, impersonate, defraud, or access another person's data without permission.",
                 },
                 {
                     type: "paragraph",
-                    text: "Ingested file representations must strictly conform to allowed MIME signatures (PDF/A, PDF 1.4-2.0, TIFF, CSV, XML, DOCX, XLSX). Executable binaries (.exe, .bat, .dll), macro-enabled formats with embedded scripts, and obfuscated archives (.iso, .7z) are rejected by automated gateway filtering.",
+                    text: "Uploads are limited by the active plan. Free, Pro, and Max plans allow different request, item, file-size, and storage limits. The current limits are shown on the pricing and account pages and may be enforced automatically.",
                 },
             ],
         },
         {
-            heading: "4. Client Portal Terms & End-User Undertakings",
+            heading: "4. Plans, Payments, and Cancellation",
             blocks: [
                 {
                     type: "paragraph",
-                    text: 'Third-party document submitters ("End-Users") using a client portal are provided with an encrypted ingestion viewport. End-Users warrant that uploaded documentation contains no malicious software, payload steganography, or unlawful material.',
+                    text: "The Free plan is available at no charge. Paid plans are billed monthly through Stripe Checkout. We do not collect or store your full payment-card number. Paid plan access and changes are confirmed through the payment provider and our billing system.",
                 },
                 {
                     type: "paragraph",
-                    text: "Portals generate automated delivery confirmations. A delivery receipt provides mathematical proof that an encrypted blob matching a distinct cryptographic hash was committed into storage at a verified timestamp. It does not certify substantive accuracy, legal enforceability, or business validity of enclosed records.",
+                    text: "You can manage paid-plan changes and cancellation through the available billing portal. Cancellation normally takes effect at the end of the current billing period. We do not promise refunds unless required by applicable law or expressly agreed with you.",
                 },
             ],
         },
         {
-            heading: "5. Confidentiality & Cryptographic Standards",
+            heading: "5. Ownership and Confidentiality",
             blocks: [
                 {
                     type: "paragraph",
-                    text: `${app.name} acts strictly as a zero-knowledge confidential pipe. Payload encryption relies upon client-side derived envelope keys combined with asymmetric elliptic-curve key pairs (Ed25519 for signing, X25519 for key exchange, and AES-GCM-256 for symmetric chunk encryption).`,
+                    text: "You retain your rights in the files and information you submit. You give us permission to store, process, and transmit that content only as needed to provide, secure, maintain, and improve the service.",
                 },
                 {
                     type: "paragraph",
-                    text: `Because ${app.name} does not hold escrow over Tenant private keys, ${app.name} employees cannot decrypt, inspect, reconstitute, or provide cleartext records pursuant to subpoena or judicial discovery requests where keys remain exclusively in Tenant control.`,
+                    text: `You must keep copies of important files. ${app.name} is not a records custodian and does not guarantee permanent storage or recovery of uploaded content after deletion, expiry, account closure, or a service failure.`,
                 },
             ],
         },
         {
-            heading: "6. Revocation & Cryptographic File Shredding",
+            heading: "6. Suspension and Termination",
             blocks: [
                 {
                     type: "paragraph",
-                    text: `${app.name} provides instantaneous, owner-controlled revocation authority. A tenant administrator may issue an unrecoverable revocation request at any microsecond. Upon triggering, the specific AES master decryption key is purged from volatile HSM memory and overwritten using cryptographic pseudorandom noise. All associated URLs and pending magic links across global edge locations drop transmission routes within 600 milliseconds.`,
+                    text: "We may suspend or terminate access if you materially breach these terms, create a security or legal risk, fail to pay for a paid plan, or misuse the service. You may stop using the service at any time. After termination, access to account data and links may no longer be available.",
                 },
             ],
         },
         {
-            heading: "7. Institutional Disclaimers & Limitation of Liability",
+            heading: "7. Disclaimers and Liability",
             blocks: [
                 {
                     type: "paragraph",
-                    text: `To the fullest extent permitted by applicable jurisprudential statutes, ${app.name} Technologies Inc. expressly disclaims all warranties of any kind, whether express or implied, including but not limited to the implied warranties of merchantability, fitness for a particular transactional purpose, and non-infringement.`,
+                    text: "The service is provided on an as-available basis. To the extent permitted by applicable law, we disclaim warranties that the service will be uninterrupted, secure, or suitable for a particular purpose.",
                 },
                 {
                     type: "paragraph",
-                    text: `Under no legal theory shall ${app.name} aggregate liability exceed the total fees paid by the tenant in the twelve (12) calendar months preceding the occurrence of the event giving rise to liability. ${app.name} disclaims direct liability for loss of tenant-managed private recovery passkeys.`,
+                    text: `To the extent permitted by applicable law, ${app.name} will not be liable for indirect, incidental, special, or consequential loss, or for loss caused by content you submit, your misuse of the service, or your failure to keep copies of important files. Nothing in these terms limits liability that cannot legally be limited.`,
                 },
             ],
         },
         {
-            heading: "8. Contact, Legal Notices & Dispute Resolution",
+            heading: "8. Contact",
             blocks: [
                 {
                     type: "paragraph",
-                    text: `All official notices under this agreement must be transmitted in digital, cryptographically signed format to ${app.emails.privacy} or via certified mail addressed to ${app.name} Technologies Inc., Attention: General Counsel & Data Protection Officer, 548 Market Street, Suite 89201, San Francisco, CA 94104-5401.`,
-                },
-                {
-                    type: "paragraph",
-                    text: "Disputes not resolved through informal good-faith executive negotiation within thirty (30) business days shall be settled exclusively via confidential binding arbitration administered by JAMS in San Francisco, California under its Comprehensive Arbitration Rules.",
+                    text: `Questions about these terms can be sent to ${app.emails.contact}. Our contact address is ${app.address}.`,
                 },
             ],
         },
