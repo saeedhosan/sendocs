@@ -48,6 +48,12 @@ jobs:
               working-directory: api
               run: php artisan key:generate
 
+            - name: Show formatter output for the PR changes
+              working-directory: api
+              run: |
+                  vendor/bin/pint app/Billing/Stripe/StripePlanSynchronizer.php routes/console.php
+                  git diff -- app/Billing/Stripe/StripePlanSynchronizer.php routes/console.php
+
             - name: Test
               working-directory: api
               run: composer test
