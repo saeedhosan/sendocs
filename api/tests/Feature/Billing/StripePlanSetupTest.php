@@ -7,12 +7,12 @@ use Illuminate\Console\Command;
 function stripeProductFixture(string $id, string $plan): array
 {
     return [
-        'id'          => $id,
-        'object'      => 'product',
-        'active'      => true,
-        'name'        => 'Sendocs '.ucfirst($plan),
+        'id' => $id,
+        'object' => 'product',
+        'active' => true,
+        'name' => 'Sendocs '.ucfirst($plan),
         'description' => 'Sendocs '.ucfirst($plan).' monthly subscription.',
-        'metadata'    => ['sendocs_plan' => $plan],
+        'metadata' => ['sendocs_plan' => $plan],
     ];
 }
 
@@ -22,10 +22,10 @@ function stripePriceFixture(string $id, string $product, int $amount, string $pl
         'id'          => $id,
         'object'      => 'price',
         'active'      => true,
-        'product'     => $product,
-        'currency'    => 'usd',
+        'product' => $product,
+        'currency' => 'usd',
         'unit_amount' => $amount,
-        'recurring'   => ['interval' => 'month', 'interval_count' => 1],
+        'recurring' => ['interval' => 'month', 'interval_count' => 1],
         'metadata'    => ['sendocs_plan' => $plan],
     ];
 }
