@@ -7,8 +7,9 @@ namespace App\Billing\Stripe;
 use App\Billing\Plan;
 use InvalidArgumentException;
 use RuntimeException;
+use Stripe\Price;
+use Stripe\Product;
 use Stripe\StripeClient;
-use Stripe\StripeObject;
 
 final class StripePlanSynchronizer
 {
@@ -24,7 +25,7 @@ final class StripePlanSynchronizer
         foreach ([Plan::Pro, Plan::Max] as $plan) {
             $product = $this->product($stripe, $plan);
 
-            if ($product instanceof StripeObject === false && $write) {
+            if (! $product instanceof Product && $write) {
                 $product = $stripe->products->create([
                     'name'        => $this->productName($plan),
                     'description' => $this->productDescription($plan),
@@ -70,7 +71,7 @@ final class StripePlanSynchronizer
                 is_string($configuredPrice) ? $configuredPrice : null,
             );
 
-            if ($price instanceof StripeObject === false && $write) {
+            if (! $price instanceof Price && $write) {
                 $price = $stripe->prices->create([
                     'product'     => $product->id,
                     'currency'    => 'usd',
@@ -93,7 +94,7 @@ final class StripePlanSynchronizer
         return $results;
     }
 
-    private function product(StripeClient $stripe, Plan $plan): ?StripeObject
+    private function product(StripeClient $stripe, Plan $plan): ?Product
     {
         $matches = [];
 
@@ -110,7 +111,7 @@ final class StripePlanSynchronizer
         return $matches[0] ?? null;
     }
 
-    private function matchingPrice(StripeClient $stripe, string $productId, Plan $plan, ?string $configuredPriceId): ?StripeObject
+    private function matchingPrice(StripeClient $stripe, string $productId, Plan $plan, ?string $configuredPriceId): ?Price
     {
         $matching = null;
 
