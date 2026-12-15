@@ -27,7 +27,7 @@ final class StripePlanSynchronizer
                     'name'        => $this->productName($plan),
                     'description' => $this->productDescription($plan),
                     'metadata'    => ['sendocs_plan' => $plan->value],
-                ]);
+                ], ['idempotency_key' => 'sendocs-product-'.$plan->value.'-v1']);
                 $changed = true;
             } else {
                 $changed = false;
@@ -56,7 +56,7 @@ final class StripePlanSynchronizer
                     'name'        => $this->productName($plan),
                     'description' => $this->productDescription($plan),
                     'metadata'    => ['sendocs_plan' => $plan->value],
-                ]);
+                ], ['idempotency_key' => 'sendocs-price-'.$plan->value.'-usd-'.$this->amount($plan).'-monthly-v1']);
                 $changed = true;
             }
 
