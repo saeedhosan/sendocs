@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Billing\Contracts;
 
 use App\Billing\Data\CheckoutSession;
+use App\Billing\Data\ProviderSubscription;
 use App\Billing\Plan;
 use App\Models\User;
 
@@ -40,4 +41,15 @@ interface BillingProvider
         string $successUrl,
         string $cancelUrl,
     ): CheckoutSession;
+
+    /**
+     * Read a verified event back from the provider and return the ID of the
+     * subscription it concerns, or null when it concerns none.
+     */
+    public function subscriptionIdForEvent(string $eventId): ?string;
+
+    /**
+     * Read the subscription's current state from the provider.
+     */
+    public function retrieveSubscription(string $subscriptionId): ProviderSubscription;
 }
