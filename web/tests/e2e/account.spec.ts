@@ -117,6 +117,6 @@ test.describe('account profile', () => {
     await expect(page.getByRole('heading', { name: 'Billing & usage' })).toBeVisible()
     await expect(page.getByText('2 of 5 used')).toBeVisible()
     await expect(page.getByText('50 MB of 250 MB')).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Upgrade to Pro' })).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Upgrade to Pro' })).toBeVisible()
   })
 })

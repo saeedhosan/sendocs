@@ -1,16 +1,16 @@
 import { useCallback, useEffect, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { Check } from 'lucide-react'
 import { ErrorState, LoadingState } from '@/components/feedback'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
+import { Button, buttonVariants } from '@/components/ui/button'
 import { Progress } from '@/components/ui/progress'
 import { ApiError } from '@/lib/api/client'
 import { accountApi, billingApi } from '../api'
 import { AccountNavigation } from '../components/AccountNavigation'
-import { formatBytes, isStripeCheckoutUrl, isStripePortalUrl, planName, PLANS } from '../lib/plans'
-import type { AccountUsage, PaidPlanId, PlanId } from '../types'
+import { formatBytes, isStripePortalUrl, planName, PLANS } from '../lib/plans'
+import type { AccountUsage, PlanId } from '../types'
 
 type Status = 'loading' | 'error' | 'ready'
 
@@ -151,7 +151,8 @@ export function BillingPage() {
   }, [awaitingCheckout, load])
 
   /** Send the browser to a Stripe-hosted page the API opened, after checking its host. */
-  function redirectTo(key: string, open: () => Promise<{ url: string }>, isAllowed: (url: string) => boolean) {
+  const redirectTo = useCallback(
+    (key: string, open: () => Promise<{ url: string }>, isAllowed: (url: string) => boolean) => {
     setPending(key)
     setActionError(null)
 
@@ -169,11 +170,9 @@ export function BillingPage() {
           error instanceof ApiError ? error.message : 'Something went wrong. Try again in a moment.',
         )
       })
-  }
-
-  function startCheckout(plan: PaidPlanId) {
-    redirectTo(`plan:${plan}`, () => billingApi.startCheckout(plan), isStripeCheckoutUrl)
-  }
+    },
+    [],
+  )
 
   function openPortal() {
     redirectTo('portal', () => billingApi.openPortal(), isStripePortalUrl)
@@ -185,13 +184,15 @@ export function BillingPage() {
     }
 
     const busy = pending !== null
-    const loading = pending === `plan:${planId}`
 
     if (current.status === 'free') {
       return (
-        <Button className="mt-4 w-full" disabled={busy} onClick={() => startCheckout(planId)}>
-          {loading ? 'Opening checkout…' : `Upgrade to ${planName(planId)}`}
-        </Button>
+        <Link
+          className={`${buttonVariants({ size: 'default' })} mt-4 w-full`}
+          to={`/upgrade/${planId}?from=${encodeURIComponent('/account/billing')}`}
+        >
+          Upgrade to {planName(planId)}
+        </Link>
       )
     }
 

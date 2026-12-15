@@ -39,7 +39,12 @@ export function GoogleCallbackPage() {
       .googleCallback(code, oauthState)
       .then((payload) => {
         setSession(payload)
-        navigate('/dashboard', { replace: true })
+        const redirectTo = window.sessionStorage.getItem('sendocs.auth.redirect')
+        window.sessionStorage.removeItem('sendocs.auth.redirect')
+        const destination =
+          redirectTo?.startsWith('/') && !redirectTo.startsWith('//') ? redirectTo : '/dashboard'
+
+        navigate(destination, { replace: true })
       })
       .catch((error: unknown) => {
         setRequestError(errorMessage(error))

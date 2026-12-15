@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { ChangeEvent, FormEvent } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../../../app/providers/useAuth'
 import { FormField } from '../../../components/forms/FormField'
 import { PasswordInput } from "@/components/PasswordInput"
@@ -34,6 +34,16 @@ const emptyValues: RegisterValues = {
 export function RegisterPage() {
   const { register } = useAuth()
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
+  const requestedPlan = searchParams.get('plan')
+  const paidPlan = requestedPlan === 'pro' || requestedPlan === 'max' ? requestedPlan : null
+  const requestedRedirect = searchParams.get('redirect')
+  const redirectTo =
+    requestedRedirect?.startsWith('/') && !requestedRedirect.startsWith('//')
+      ? requestedRedirect
+      : paidPlan === null
+        ? '/dashboard'
+        : `/upgrade/${paidPlan}`
 
   const [values, setValues] = useState<RegisterValues>(emptyValues)
   const [errors, setErrors] = useState<Record<string, string>>({})
@@ -78,7 +88,7 @@ export function RegisterPage() {
     try {
       const { name, email, password } = parsed.data
       await register({ name, email, password })
-      navigate('/dashboard', { replace: true })
+      navigate(redirectTo, { replace: true })
     } catch (error) {
       const fields = validationErrors(error)
 
@@ -102,7 +112,7 @@ export function RegisterPage() {
       </div>
 
       <div className="mb-6">
-        <GoogleButton label="Sign up with Google" />
+        <GoogleButton label="Sign up with Google" redirectTo={redirectTo} />
       </div>
 
       <AuthDivider label="or register with email" compact />
@@ -179,7 +189,10 @@ export function RegisterPage() {
 
       <div className="mt-6 pt-5 border-t border-border text-center text-sm text-muted-foreground">
         Already have an account?{' '}
-        <Link to="/login" className="text-primary hover:text-primary/80 transition-colors">
+        <Link
+          to={redirectTo === '/dashboard' ? '/login' : `/login?redirect=${encodeURIComponent(redirectTo)}`}
+          className="text-primary hover:text-primary/80 transition-colors"
+        >
           Sign in
         </Link>
       </div>

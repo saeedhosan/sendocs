@@ -7,6 +7,7 @@ use App\Auth\Services\CsrfTokenService;
 use App\Auth\Services\SecureToken;
 use App\Auth\Services\SessionService;
 use App\Billing\Plan;
+use App\Billing\Stripe\StripePriceCatalog;
 use App\Models\Session;
 use App\Models\Subscription;
 use App\Models\User;
@@ -217,6 +218,11 @@ function subscribe(User $owner, Plan $plan = Plan::Pro, array $attributes = []):
 {
     $subscription = Subscription::factory()->plan($plan)->create(['user_id' => $owner->getKey(), ...$attributes]);
 
+    // An explicit price override is deliberately not a known plan price.
+    if (! array_key_exists('stripe_price', $attributes)) {
+        app(StripePriceCatalog::class)->rememberPrice((string) $subscription->stripe_price, $plan);
+    }
+
     $owner->unsetRelation('subscriptions');
 
     return $subscription;
@@ -323,6 +329,10 @@ function postBillingAs(User $owner, string $url, array $payload = []): TestRespo
 function stubStripeCheckout(string $url = 'https://checkout.stripe.com/c/pay/cs_test_1', string $customer = 'cus_new'): FakeStripe
 {
     return fakeStripe()
+        ->on('GET /v1/prices', ['object' => 'list', 'data' => [
+            ['id' => 'price_pro', 'object' => 'price', 'active' => true, 'currency' => 'usd', 'unit_amount' => 1000, 'metadata' => ['sendocs_plan' => 'pro'], 'recurring' => ['interval' => 'month', 'interval_count' => 1]],
+            ['id' => 'price_max', 'object' => 'price', 'active' => true, 'currency' => 'usd', 'unit_amount' => 2000, 'metadata' => ['sendocs_plan' => 'max'], 'recurring' => ['interval' => 'month', 'interval_count' => 1]],
+        ], 'has_more' => false])
         ->on('POST /v1/customers', ['id' => $customer, 'object' => 'customer'])
         ->on('GET /v1/customers/*', ['id' => $customer, 'object' => 'customer'])
         ->on('GET /v1/subscriptions', ['object' => 'list', 'data' => [], 'has_more' => false])
@@ -341,7 +351,20 @@ function postSubscriptionEvent(string $type, array $object, ?array $current = nu
 {
     $route = 'GET /v1/subscriptions/'.$object['id'];
 
-    fakeStripe()->forget($route)->on($route, $current ?? $object);
+    $current ??= $object;
+    $priceId = (string) ($current['items']['data'][0]['price']['id'] ?? 'price_pro');
+
+    $plan = match ($priceId) {
+        'price_pro' => Plan::Pro,
+        'price_max' => Plan::Max,
+        default     => null,
+    };
+
+    if ($plan instanceof Plan) {
+        app(StripePriceCatalog::class)->rememberPrice($priceId, $plan);
+    }
+
+    fakeStripe()->forget($route)->on($route, $current);
 
     return postStripeEvent($type, $object);
 }

@@ -57,18 +57,25 @@ export const router = createBrowserRouter([
               'ContactPage',
             ),
           },
+          {
+            path: 'upgrade',
+            lazy: lazyPage(
+              () => import('../features/landing/pages/PlansPage'),
+              'PlansPage',
+            ),
+          },
         ],
+      },
+      {
+        path: 'auth/google/callback',
+        lazy: lazyPage(
+          () => import('../features/auth/pages/GoogleCallbackPage'),
+          'GoogleCallbackPage',
+        ),
       },
       {
         element: <GuestOnly />,
         children: [
-          {
-            path: 'auth/google/callback',
-            lazy: lazyPage(
-              () => import('../features/auth/pages/GoogleCallbackPage'),
-              'GoogleCallbackPage',
-            ),
-          },
           {
             path: 'login',
             lazy: lazyPage(
@@ -133,6 +140,27 @@ export const router = createBrowserRouter([
           {
             element: <UserLayout />,
             children: [
+              {
+                path: 'upgrade/:plan',
+                lazy: lazyPage(
+                  () => import('../features/account/pages/CheckoutPage'),
+                  'CheckoutPage',
+                ),
+              },
+              {
+                path: 'checkout/success',
+                lazy: lazyPage(
+                  () => import('../features/account/pages/CheckoutPage'),
+                  'CheckoutPage',
+                ),
+              },
+              {
+                path: 'checkout/failure',
+                lazy: lazyPage(
+                  () => import('../features/account/pages/CheckoutPage'),
+                  'CheckoutPage',
+                ),
+              },
               {
                 path: 'account',
                 lazy: lazyPage(
