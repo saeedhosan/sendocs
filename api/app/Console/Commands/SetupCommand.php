@@ -62,7 +62,7 @@ final class SetupCommand extends Command
             $this->error('Stripe setup failed. Check the API key permissions and application logs.');
 
             return self::FAILURE;
-        } catch (\\Throwable $exception) {
+        } catch (\Throwable $exception) {
             report($exception);
             $this->error('Stripe setup failed. Check the application logs.');
 
