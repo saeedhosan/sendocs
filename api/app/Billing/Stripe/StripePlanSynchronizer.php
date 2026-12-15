@@ -91,7 +91,7 @@ final class StripePlanSynchronizer
         return $results;
     }
 
-    private function product(\Stripe\StripeClient $stripe, Plan $plan): ?\Stripe\StripeObject
+    private function product(\Stripe\StripeClient $stripe, \App\Billing\Plan $plan): ?\Stripe\StripeObject
     {
         $matches = [];
 
@@ -108,7 +108,7 @@ final class StripePlanSynchronizer
         return $matches[0] ?? null;
     }
 
-    private function matchingPrice(\Stripe\StripeClient $stripe, string $productId, Plan $plan, ?string $configuredPriceId): ?\Stripe\StripeObject
+    private function matchingPrice(\Stripe\StripeClient $stripe, string $productId, \App\Billing\Plan $plan, ?string $configuredPriceId): ?\Stripe\StripeObject
     {
         $matching = null;
 
@@ -130,7 +130,7 @@ final class StripePlanSynchronizer
         return $matching;
     }
 
-    private function amount(Plan $plan): int
+    private function amount(\App\Billing\Plan $plan): int
     {
         return match ($plan) {
             Plan::Pro => 1000,
@@ -139,12 +139,12 @@ final class StripePlanSynchronizer
         };
     }
 
-    private function productName(Plan $plan): string
+    private function productName(\App\Billing\Plan $plan): string
     {
         return 'Sendocs '.ucfirst($plan->value);
     }
 
-    private function productDescription(Plan $plan): string
+    private function productDescription(\App\Billing\Plan $plan): string
     {
         return match ($plan) {
             Plan::Pro => 'Sendocs Pro monthly subscription.',
