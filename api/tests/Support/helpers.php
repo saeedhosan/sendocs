@@ -217,7 +217,11 @@ function postStripeEvent(string $type, array $object): TestResponse
 function subscribe(User $owner, Plan $plan = Plan::Pro, array $attributes = []): Subscription
 {
     $subscription = Subscription::factory()->plan($plan)->create(['user_id' => $owner->getKey(), ...$attributes]);
-    app(StripePriceCatalog::class)->rememberPrice((string) $subscription->stripe_price, $plan);
+
+    // An explicit price override is deliberately not a known plan price.
+    if (! array_key_exists('stripe_price', $attributes)) {
+        app(StripePriceCatalog::class)->rememberPrice((string) $subscription->stripe_price, $plan);
+    }
 
     $owner->unsetRelation('subscriptions');
 
@@ -353,7 +357,7 @@ function postSubscriptionEvent(string $type, array $object, ?array $current = nu
     $plan = match ($priceId) {
         'price_pro' => Plan::Pro,
         'price_max' => Plan::Max,
-        default => null,
+        default     => null,
     };
 
     if ($plan instanceof Plan) {

@@ -210,7 +210,7 @@ Starts Stripe-hosted Checkout for a Free owner. The response grants nothing; the
 - **Failure:** `409` `subscription_exists`: the owner has a subscription that has not ended, here or at Stripe. Stripe is asked for the customer's subscriptions before a new session, so a paid Checkout whose webhook has not arrived yet still blocks a second one.
 - **Failure:** `422`: plan is missing or not a paid plan.
 - **Failure:** `429`: more than 10 attempts per minute per owner.
-- **Failure:** `503` `billing_unavailable`: Stripe credentials or the plan's price ID are not configured.
+- **Failure:** `503` `billing_unavailable`: Stripe credentials or the plan's price ID are not configured. An existing subscription is still `409`, even while plans are unavailable, and is checked first without calling Stripe.
 - The first checkout creates the Stripe customer and stores it as `users.stripe_id`; later checkouts reuse it.
 - Checkout returns to `/checkout/success` or `/checkout/failure`.
 - The returned `url` must be `https://checkout.stripe.com/...` with no port or credentials; the API answers `502` `billing_provider_error` otherwise, and the web app checks it again before redirecting.

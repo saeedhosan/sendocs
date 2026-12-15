@@ -3,7 +3,6 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { accountApi, billingApi } from '../../../src/features/account/api'
-import { ApiError } from '../../../src/lib/api/client'
 import { BillingPage } from '../../../src/features/account/pages/BillingPage'
 import type { AccountUsage } from '../../../src/features/account/types'
 
@@ -101,31 +100,15 @@ describe('BillingPage', () => {
     expect(await screen.findByText('2 of 5 used')).toBeInTheDocument()
   })
 
-  it('sends a Free owner to Stripe Checkout for the chosen plan', async () => {
-    const assign = vi.fn()
-    vi.stubGlobal('location', { ...window.location, assign })
+  it('links a Free owner to the checkout page for the chosen plan', async () => {
     usageMock.mockResolvedValue(makeUsage())
-    billing.startCheckout.mockResolvedValue({ url: 'https://checkout.stripe.com/c/pay/cs_1' })
     renderPage()
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Upgrade to Max' }))
-
-    expect(billing.startCheckout).toHaveBeenCalledWith('max')
-    await waitFor(() => expect(assign).toHaveBeenCalledWith('https://checkout.stripe.com/c/pay/cs_1'))
-    vi.unstubAllGlobals()
-  })
-
-  it('shows why checkout could not start', async () => {
-    usageMock.mockResolvedValue(makeUsage())
-    billing.startCheckout.mockRejectedValue(
-      new ApiError('billing_unavailable', 'Paid plans are not available right now. Try again later.', 503),
+    expect(await screen.findByRole('link', { name: 'Upgrade to Max' })).toHaveAttribute(
+      'href',
+      '/upgrade/max?from=%2Faccount%2Fbilling',
     )
-    renderPage()
-
-    await userEvent.click(await screen.findByRole('button', { name: 'Upgrade to Pro' }))
-
-    expect(await screen.findByText('Paid plans are not available right now. Try again later.')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Upgrade to Pro' })).toBeEnabled()
+    expect(billing.startCheckout).not.toHaveBeenCalled()
   })
 
   it('confirms the checkout result from the return URL', async () => {
@@ -221,19 +204,5 @@ describe('BillingPage', () => {
     expect(screen.getByText(/to keep Pro\. Stripe retries the payment/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Manage billing' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Switch to Max' })).not.toBeInTheDocument()
-  })
-
-  it('refuses to leave for anything but Stripe-hosted Checkout', async () => {
-    const assign = vi.fn()
-    vi.stubGlobal('location', { ...window.location, assign })
-    usageMock.mockResolvedValue(makeUsage())
-    billing.startCheckout.mockResolvedValue({ url: 'https://checkout.stripe.com.evil.example/pay' })
-    renderPage()
-
-    await userEvent.click(await screen.findByRole('button', { name: 'Upgrade to Pro' }))
-
-    expect(await screen.findByText('Something went wrong. Try again in a moment.')).toBeInTheDocument()
-    expect(assign).not.toHaveBeenCalled()
-    vi.unstubAllGlobals()
   })
 })

@@ -37,6 +37,12 @@ final readonly class StartCheckout
 
     private function perform(User $owner, Plan $plan): string
     {
+        $owner->refresh();
+
+        if ($owner->planSubscription()?->ended() === false) {
+            throw $this->subscriptionExists();
+        }
+
         $price = $plan->stripePrice();
 
         if ($price === null || ! $plan->isPurchasable()) {
@@ -45,12 +51,6 @@ final readonly class StartCheckout
                 'Paid plans are not available right now. Try again later.',
                 503,
             );
-        }
-
-        $owner->refresh();
-
-        if ($owner->planSubscription()?->ended() === false) {
-            throw $this->subscriptionExists();
         }
 
         $customer = $owner->createOrGetStripeCustomer([

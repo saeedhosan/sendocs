@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Billing;
 
+use App\Billing\Stripe\StripePriceCatalog;
+
 /**
  * Plan entitlements. The values are owned by docs/subscription.md.
  */
@@ -22,13 +24,7 @@ enum Plan: string
      */
     public static function forStripePrice(string $price): ?self
     {
-        foreach ([self::Pro, self::Max] as $plan) {
-            if ($plan->stripePrice() === $price) {
-                return $plan;
-            }
-        }
-
-        return null;
+        return app(StripePriceCatalog::class)->planForPrice($price);
     }
 
     /**
@@ -79,7 +75,7 @@ enum Plan: string
             return null;
         }
 
-        return app(Stripe\StripePriceCatalog::class)->priceFor($this);
+        return app(StripePriceCatalog::class)->priceFor($this);
     }
 
     /**

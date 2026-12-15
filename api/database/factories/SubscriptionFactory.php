@@ -30,7 +30,7 @@ class SubscriptionFactory extends Factory
             'type'                 => Subscription::DEFAULT,
             'stripe_id'            => 'sub_'.Str::random(14),
             'stripe_status'        => StripeSubscription::STATUS_ACTIVE,
-            'stripe_price'         => Plan::Pro->stripePrice(),
+            'stripe_price'         => self::priceIdFor(Plan::Pro),
             'quantity'             => 1,
             'requests_used'        => 0,
             'current_period_start' => $start,
@@ -56,7 +56,7 @@ class SubscriptionFactory extends Factory
 
     public function plan(Plan $plan): static
     {
-        return $this->state(['stripe_price' => $plan->stripePrice()]);
+        return $this->state(['stripe_price' => self::priceIdFor($plan)]);
     }
 
     public function pastDue(): static
@@ -76,5 +76,17 @@ class SubscriptionFactory extends Factory
             'stripe_status' => StripeSubscription::STATUS_CANCELED,
             'ends_at'       => now()->subDay(),
         ]);
+    }
+
+    /**
+     * The Stripe price ids the test fake returns from its catalog.
+     */
+    private static function priceIdFor(Plan $plan): string
+    {
+        return match ($plan) {
+            Plan::Pro  => 'price_pro',
+            Plan::Max  => 'price_max',
+            Plan::Free => 'price_free',
+        };
     }
 }
