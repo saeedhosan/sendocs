@@ -6,6 +6,7 @@ namespace Tests\Support;
 
 use App\Billing\Contracts\BillingProvider;
 use App\Billing\Data\CheckoutSession;
+use App\Billing\Data\PaymentIssue;
 use App\Billing\Data\ProviderSubscription;
 use App\Billing\Plan;
 use App\Models\User;
@@ -26,6 +27,12 @@ final class FakeBillingProvider implements BillingProvider
 
     /** @var array<string, ProviderSubscription> */
     public array $subscriptions = [];
+
+    /** @var array<string, PaymentIssue> Provider event ID to payment issue. */
+    public array $eventPaymentIssues = [];
+
+    /** @var list<string> */
+    public array $cancelled = [];
 
     public function __construct(public bool $available = true) {}
 
@@ -74,5 +81,28 @@ final class FakeBillingProvider implements BillingProvider
     public function retrieveSubscription(string $subscriptionId): ProviderSubscription
     {
         return $this->subscriptions[$subscriptionId];
+    }
+
+    public function paymentIssueForEvent(string $eventId): ?PaymentIssue
+    {
+        return $this->eventPaymentIssues[$eventId] ?? null;
+    }
+
+    public function cancelSubscriptionNow(string $subscriptionId): void
+    {
+        $this->cancelled[] = $subscriptionId;
+
+        $current = $this->subscriptions[$subscriptionId];
+
+        $this->subscriptions[$subscriptionId] = new ProviderSubscription(
+            id: $current->id,
+            customerId: $current->customerId,
+            status: ProviderSubscription::STATUS_ENDED,
+            plan: $current->plan,
+            currentPeriodStart: $current->currentPeriodStart,
+            currentPeriodEnd: $current->currentPeriodEnd,
+            cancelAtPeriodEnd: false,
+            userId: $current->userId,
+        );
     }
 }
