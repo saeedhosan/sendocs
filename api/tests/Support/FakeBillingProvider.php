@@ -10,6 +10,7 @@ use App\Billing\Data\PaymentIssue;
 use App\Billing\Data\ProviderSubscription;
 use App\Billing\Plan;
 use App\Models\User;
+use Throwable;
 
 /**
  * An in-memory billing provider that records what the application asked for.
@@ -43,6 +44,9 @@ final class FakeBillingProvider implements BillingProvider
     /** Whether the provider declines the prorated upgrade payment. */
     public bool $declineUpgrades = false;
 
+    /** Thrown by the next provider call that talks to the provider, if set. */
+    public ?Throwable $failWith = null;
+
     public function __construct(public bool $available = true) {}
 
     public function name(): string
@@ -57,6 +61,8 @@ final class FakeBillingProvider implements BillingProvider
 
     public function createCustomer(User $user): string
     {
+        $this->failIfAsked();
+
         $customerId               = 'cus_fake_'.(count($this->customersCreated) + 1);
         $this->customersCreated[] = $customerId;
 
@@ -117,6 +123,8 @@ final class FakeBillingProvider implements BillingProvider
 
     public function setCancelAtPeriodEnd(string $subscriptionId, bool $cancel): ProviderSubscription
     {
+        $this->failIfAsked();
+
         $this->cancelAtPeriodEndCalls[] = [$subscriptionId, $cancel];
 
         $current = $this->subscriptions[$subscriptionId];
@@ -136,6 +144,8 @@ final class FakeBillingProvider implements BillingProvider
 
     public function changePlan(string $subscriptionId, Plan $plan): ProviderSubscription
     {
+        $this->failIfAsked();
+
         $this->planChanges[] = [$subscriptionId, $plan];
 
         $current = $this->subscriptions[$subscriptionId];
@@ -156,5 +166,12 @@ final class FakeBillingProvider implements BillingProvider
             userId: $current->userId,
             failedPaymentAttempts: $current->failedPaymentAttempts,
         );
+    }
+
+    private function failIfAsked(): void
+    {
+        if ($this->failWith instanceof Throwable) {
+            throw $this->failWith;
+        }
     }
 }

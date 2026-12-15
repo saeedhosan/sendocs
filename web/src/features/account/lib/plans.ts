@@ -70,3 +70,25 @@ const PLAN_RANK: Record<PlanId, number> = { free: 0, pro: 1, max: 2 }
 export function isUpgrade(from: PlanId, to: PlanId): boolean {
   return PLAN_RANK[to] > PLAN_RANK[from]
 }
+
+/**
+ * Only Stripe-hosted Checkout may receive the browser. The API checks the URL
+ * too; this guards against a compromised or misconfigured response.
+ */
+export function isStripeCheckoutUrl(value: string): boolean {
+  let url: URL
+
+  try {
+    url = new URL(value)
+  } catch {
+    return false
+  }
+
+  return (
+    url.protocol === 'https:' &&
+    url.hostname === 'checkout.stripe.com' &&
+    url.port === '' &&
+    url.username === '' &&
+    url.password === ''
+  )
+}

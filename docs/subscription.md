@@ -211,6 +211,7 @@ Starts Stripe-hosted Checkout for a Free owner. The response grants nothing; the
 - **Failure:** `503` `billing_unavailable`: Stripe credentials or the plan's price ID are not configured.
 - The first checkout creates the Stripe customer and stores it on the subscription record; later checkouts reuse it.
 - Checkout returns to `/account/billing?checkout=success` or `?checkout=cancelled`.
+- The returned `url` must be `https://checkout.stripe.com/...` with no port or credentials; the API answers `502` `billing_provider_error` otherwise, and the web app checks it again before redirecting.
 
 ### Change Plan
 
@@ -244,6 +245,9 @@ Starts Stripe-hosted Checkout for a Free owner. The response grants nothing; the
 
 **Rules**
 
+- Checkout, plan change, cancel, and resume share a per-owner lock (30 seconds, released when the action ends). A second request while one runs returns `409` `billing_in_progress` without calling Stripe.
+- Starting Checkout expires the owner's other open Checkout sessions, so two tabs cannot complete two subscriptions.
+- Any Stripe API failure on these endpoints returns `502` `billing_provider_error` with a generic message. Stripe's error text, request ID, and parameter names are only reported to the logs.
 - Plan assignment changes only from verified provider events.
 - Subscription and usage values are never accepted from the browser as authoritative input.
 
