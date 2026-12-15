@@ -6,6 +6,7 @@ namespace Tests\Support;
 
 use App\Billing\Contracts\BillingProvider;
 use App\Billing\Data\CheckoutSession;
+use App\Billing\Data\ProviderSubscription;
 use App\Billing\Plan;
 use App\Models\User;
 
@@ -19,6 +20,12 @@ final class FakeBillingProvider implements BillingProvider
 
     /** @var list<array{customerId: string, plan: Plan, successUrl: string, cancelUrl: string}> */
     public array $checkouts = [];
+
+    /** @var array<string, string> Provider event ID to subscription ID. */
+    public array $eventSubscriptions = [];
+
+    /** @var array<string, ProviderSubscription> */
+    public array $subscriptions = [];
 
     public function __construct(public bool $available = true) {}
 
@@ -57,5 +64,15 @@ final class FakeBillingProvider implements BillingProvider
         $id = 'cs_fake_'.count($this->checkouts);
 
         return new CheckoutSession($id, 'https://checkout.stripe.test/'.$id);
+    }
+
+    public function subscriptionIdForEvent(string $eventId): ?string
+    {
+        return $this->eventSubscriptions[$eventId] ?? null;
+    }
+
+    public function retrieveSubscription(string $subscriptionId): ProviderSubscription
+    {
+        return $this->subscriptions[$subscriptionId];
     }
 }
