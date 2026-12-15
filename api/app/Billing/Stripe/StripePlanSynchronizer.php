@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Billing\Stripe;
 
 use App\Billing\Plan;
+use InvalidArgumentException;
+use RuntimeException;
 use Stripe\StripeClient;
 use Stripe\StripeObject;
 
@@ -102,7 +104,7 @@ final class StripePlanSynchronizer
         }
 
         if (count($matches) > 1) {
-            throw new \RuntimeException("More than one Stripe product is marked for the {$plan->value} plan.");
+            throw new RuntimeException("More than one Stripe product is marked for the {$plan->value} plan.");
         }
 
         return $matches[0] ?? null;
@@ -135,7 +137,7 @@ final class StripePlanSynchronizer
         return match ($plan) {
             Plan::Pro => 1000,
             Plan::Max => 2000,
-            Plan::Free => throw new \InvalidArgumentException('The Free plan has no Stripe price.'),
+            Plan::Free => throw new InvalidArgumentException('The Free plan has no Stripe price.'),
         };
     }
 
