@@ -5,12 +5,15 @@ declare(strict_types=1);
 namespace App\Providers;
 
 use App\Auth\Services\SessionService;
+use App\Billing\Contracts\BillingProvider;
+use App\Billing\Stripe\StripeBillingProvider;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
+use Stripe\StripeClient;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -18,11 +21,22 @@ class AppServiceProvider extends ServiceProvider
      * Register any application services.
      *
      * The session service is scoped so the guard and the controller share one
-     * instance, and therefore one lookup of the session cookie.
+     * instance, and therefore one lookup of the session cookie. The billing
+     * provider is built per resolve so configuration is read at call time.
      */
     public function register(): void
     {
         $this->app->scoped(SessionService::class);
+
+        $this->app->bind(BillingProvider::class, static function (): StripeBillingProvider {
+            $secret = config('services.stripe.secret');
+            $secret = is_string($secret) && $secret !== '' ? $secret : null;
+
+            /** @var array<string, string|null> $prices */
+            $prices = (array) config('services.stripe.prices', []);
+
+            return new StripeBillingProvider(new StripeClient(['api_key' => $secret]), $secret, $prices);
+        });
     }
 
     /**
