@@ -151,7 +151,7 @@ final class StripePlanSynchronizer
         return match ($plan) {
             Plan::Pro => 'Sendocs Pro monthly subscription.',
             Plan::Max => 'Sendocs Max monthly subscription.',
-            Plan::Free => throw new \InvalidArgumentException('The Free plan has no Stripe product.'),
+            Plan::Free => throw new InvalidArgumentException('The Free plan has no Stripe product.'),
         };
     }
 }
