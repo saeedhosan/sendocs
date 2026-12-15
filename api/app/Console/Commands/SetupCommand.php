@@ -55,7 +55,7 @@ final class SetupCommand extends Command
 
         try {
             $results = $synchronizer->synchronize(new StripeClient($secret), $checkOnly === false);
-        } catch (\RuntimeException $exception) {
+        } catch (RuntimeException $exception) {
             $this->error($exception->getMessage());
 
             return self::FAILURE;
