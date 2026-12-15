@@ -2,7 +2,6 @@
 
 declare(strict_types=1);
 
-use App\Billing\Stripe\StripePlanSynchronizer;
 use Illuminate\Console\Command;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
@@ -16,7 +15,7 @@ Artisan::command('inspire', function (): void {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
 
-Artisan::command('app:setup {--check : Check billing setup without making changes} {--force : Skip the confirmation for live-mode changes}', function (StripePlanSynchronizer $synchronizer): int {
+Artisan::command('app:setup {--check : Check billing setup without making changes} {--force : Skip the confirmation for live-mode changes}', function (\App\Billing\Stripe\StripePlanSynchronizer $synchronizer): int {
     $secret = config('cashier.secret');
 
     if (is_string($secret) === false || $secret === '') {
