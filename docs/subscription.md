@@ -76,6 +76,19 @@ The subscription system defines Free, Pro, and Max plans for Sendocs owners and 
 - **Refunds:** Manual review in the Stripe Dashboard. To end the plan with a full refund, also cancel the subscription there; Sendocs applies it from the webhook.
 - **Disputes:** Handled in the Stripe Dashboard. Sendocs does not suspend access during a dispute; cancel the subscription in Stripe if the dispute is lost.
 
+## Stripe Catalog Setup
+
+The paid Stripe catalog is synchronized from the plan definitions in this document.
+
+- **Command:** Run `php artisan app:setup` from the API application directory to create or reuse the Sendocs Pro and Max products and their monthly USD prices.
+- **Idempotency:** Products are identified by the `sendocs_plan` metadata key. Existing active monthly prices with the documented amount are reused; a missing or changed amount creates a new price.
+- **Price history:** Never change or deactivate an existing price as part of setup. Existing subscriptions keep their original price; new checkouts use the configured current price ID.
+- **Mode:** The command detects Test or Live mode from `STRIPE_SECRET`. Live-mode writes require interactive confirmation; `--force` skips that confirmation for an intentional automated run.
+- **Read-only check:** `php artisan app:setup --check` checks the Stripe catalog and confirms that `STRIPE_PRICE_PRO` and `STRIPE_PRICE_MAX` match the current products and prices. It does not create or update Stripe resources.
+- **Environment:** After synchronization, copy the printed price IDs into the API environment as `STRIPE_PRICE_PRO` and `STRIPE_PRICE_MAX`, then reload the application's configuration. The command does not edit environment files or deployment secrets.
+- **Database:** No plan table or plan seeder is needed. `App\\Billing\\Plan` remains the source of truth for entitlements; Cashier creates customer subscription records through checkout and webhooks.
+- **Operations:** The command does not configure the Stripe Customer Portal or webhook endpoint, and it never runs database migrations. Configure the portal and `POST /api/v1/billing/webhooks/stripe` separately in the Stripe Dashboard.
+
 ## Subscription Lifecycle
 
 | From | Event | To | Access |
