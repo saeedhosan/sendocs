@@ -3,142 +3,130 @@ import type { LegalDocumentContent } from "./legal";
 
 export const privacyPolicy: LegalDocumentContent = {
     title: "Privacy Policy",
-    updated: "January 15, 2026",
+    updated: "December 15, 2026",
+    intro: `${app.name} is operated from ${app.address}. This Privacy Policy explains what information we collect, why we use it, and the choices available to you when you use our document-request service.`,
     sections: [
         {
-            heading: "1. Zero-Knowledge Invariant",
+            heading: "1. Information We Collect",
             blocks: [
-                {
-                    type: "paragraph",
-                    text: `${app.name} operates under an architectural zero-knowledge invariant. Document payloads collected through our request pipelines are processed as opaque cryptographic envelopes. Our administrative tooling, internal support engineers, and automated worker engines have zero plaintext visibility into customer files.`,
-                },
-                {
-                    type: "paragraph",
-                    text: "Every document collection capsule generates an isolated AES-256-GCM envelope key at request generation. Keys are decrypted solely within the client browser runtime or within hardware-isolated enclave instances for validation parsing when configured explicitly by institutional auditors.",
-                },
-            ],
-        },
-        {
-            heading: "2. Information We Collect (Minimal Scope)",
-            blocks: [
-                {
-                    type: "paragraph",
-                    text: "We adhere to an austere data collection model. We solicit only what is mathematically strictly necessary to authenticate requestors, route transactional magic links, and maintain legal tamper-evident logs for regulated professionals.",
-                },
                 {
                     type: "list",
                     items: [
                         {
-                            lead: "Account Identity Data:",
-                            text: `Institutional subscriber work email, professional firm legal name, and Stripe transaction references. We do not store raw payment card data on ${app.name} infrastructure.`,
+                            lead: "Account information:",
+                            text: "your name, email address, password credentials, email-verification status, and account activity needed to provide owner access.",
                         },
                         {
-                            lead: "Audit Envelope Metadata:",
-                            text: "SHA-256 payload digests, upload timestamps (UTC), file size byte totals, and recipient acknowledgment states required for compliance audit logs.",
+                            lead: "Request information:",
+                            text: "request titles, requested-item labels, request status, expiry and revocation information, and upload progress.",
                         },
                         {
-                            lead: "Document Content:",
-                            text: "Federal tax filings, bank ledgers, identification scans, and proprietary agreements remain end-to-end encrypted; our platform engine cannot parse this data.",
+                            lead: "Uploaded files:",
+                            text: "files submitted by clients and the related filename, type, size, checksum, and upload time. Files are stored privately and are available to the relevant owner through the service.",
                         },
                         {
-                            lead: "Behavioral & Ad Tracking:",
-                            text: "Strictly null. Cross-site trackers, advertising identifiers, canvas fingerprints, and browsing behavioral analytics are categorically absent across all surfaces.",
+                            lead: "Billing information:",
+                            text: "subscription and payment-status information provided by Stripe. We do not store full payment-card details.",
+                        },
+                        {
+                            lead: "Technical information:",
+                            text: "request metadata, security events, and limited diagnostic information needed to secure and operate the service.",
                         },
                     ],
                 },
             ],
         },
         {
-            heading: "3. Storage Architecture Topology",
+            heading: "2. How We Use Information",
             blocks: [
                 {
                     type: "paragraph",
-                    text: "Our storage topology enforces strict temporal and physical isolation. Payload bytes never persist in intermediary reverse proxies or application node file systems. Chunks are held exclusively in volatile RAM and immediately dispatched to enterprise Amazon S3 private storage using client-designated geo-fencing (US-East or EU-Central). Once committed, RAM blocks are zeroized.",
+                    text: "We use information to create and manage accounts, provide document requests and client uploads, authenticate owners, process billing, protect the service, respond to support requests, prevent abuse, and meet legal obligations.",
+                },
+                {
+                    type: "paragraph",
+                    text: "We do not sell your personal information. We do not use document contents for advertising or behavioral profiling.",
                 },
             ],
         },
         {
-            heading: "4. Magic Link Security",
+            heading: "3. Client Links and Uploaded Documents",
             blocks: [
                 {
                     type: "paragraph",
-                    text: "Authentication uses cryptographically signed Magic Links designed to prevent unauthorized relay or credential harvesting:",
+                    text: "A client portal link is a private URL and acts as the credential for that request. Links are reusable until they expire or the owner revokes them. Anyone who receives a link may be able to access that request, so owners should share links carefully and clients should keep them private.",
                 },
                 {
-                    type: "list",
-                    items: [
-                        {
-                            lead: "Strict 15-Minute Expiry:",
-                            text: "Magic link tokens expire automatically 15 minutes post-generation or immediately after first redemption.",
-                        },
-                        {
-                            lead: "Single-Use Nonce Hash:",
-                            text: "Every link carries a high-entropy SHA-512 cryptographic nonce invalidated in distributed Redis cache upon initial request consumption.",
-                        },
-                        {
-                            lead: "IP Binding & Rate Throttling:",
-                            text: "Token requests are dynamically throttled per tenant to safeguard against automated enumeration attempts.",
-                        },
-                    ],
+                    type: "paragraph",
+                    text: "Uploaded documents are kept in private storage. We use the file metadata required to validate uploads, show progress, provide downloads to the owner, and remove files when the owner deletes them or the related request is deleted.",
                 },
             ],
         },
         {
-            heading: "5. Retention & Deletion Schedules",
+            heading: "4. Cookies and Analytics",
             blocks: [
                 {
                     type: "paragraph",
-                    text: "We enforce deterministic data lifecycles. Institutional account holders retain granular control over default expiration policies for collected documents. Standard request capsules purge after 30 days by default, while compliance archive configurations allow customer-specified retentions from 1 to 7 years. Ephemeral ingestion caches in RAM persist for less than 60 seconds.",
+                    text: "Owner authentication uses a secure session cookie. The client portal does not require an account or a client cookie. We do not intentionally use third-party advertising trackers or session-recording tools.",
                 },
             ],
         },
         {
-            heading: "6. Zero Third-Party Telemetry Policy",
+            heading: "5. Service Providers",
             blocks: [
                 {
                     type: "paragraph",
-                    text: `${app.name} explicitly guarantees that no third-party user behavioral trackers, advertising beacons, or session recording suites (e.g., Hotjar, FullStory, Google Analytics, Segment, Meta Pixel) are loaded within our application. Our Content Security Policy strictly blocks execution of any external script host not explicitly listed in our subprocessor schedule.`,
+                    text: "We may use service providers for hosting, private object storage, email delivery, payment processing, and application operations. They may process information only as needed to provide those services and under their own applicable terms and privacy notices.",
+                },
+                {
+                    type: "paragraph",
+                    text: "We may disclose information when required by law, to protect the service and its users, or in connection with a business transfer. We do not disclose uploaded files publicly.",
                 },
             ],
         },
         {
-            heading: "7. Subprocessors",
+            heading: "6. Retention and Deletion",
             blocks: [
                 {
                     type: "paragraph",
-                    text: `${app.name} works exclusively with verified Tier-1 infrastructure vendors who adhere to SOC 2 Type II, ISO 27001, and HIPAA compliance protocols:`,
+                    text: "We retain account information while the account is active and retain request and file information until the owner deletes it, the account is deleted, or it is otherwise no longer needed for the service or legal obligations. Backups and operational logs may take additional time to be removed.",
                 },
                 {
-                    type: "list",
-                    items: [
-                        {
-                            lead: "Amazon Web Services (AWS):",
-                            text: "Encrypted storage & core compute pods (US-East / EU-Central).",
-                        },
-                        {
-                            lead: "Cloudflare, Inc.:",
-                            text: "DDoS mitigation & edge network.",
-                        },
-                        {
-                            lead: "Postmark (ActiveCampaign):",
-                            text: "Transactional email delivery only with zero content logging.",
-                        },
-                    ],
+                    type: "paragraph",
+                    text: "Owners can delete requests and uploaded documents through the service where those controls are available. Account deletion requests can be sent to us using the contact details below.",
                 },
             ],
         },
         {
-            heading: "8. Permanent Self-Service Erasure",
+            heading: "7. Security",
             blocks: [
                 {
                     type: "paragraph",
-                    text: "In accordance with GDPR Article 17 and CCPA statutory requirements, institutional organization administrators retain the unconditional legal right to initiate immediate self-service account termination and cryptographic erasure. Execution permanently destroys AWS KMS customer master keys, purging all historical data partitions irrevocably.",
+                    text: "We use access controls, private storage, hashed magic-link tokens, session protection, and other reasonable technical and organizational measures to protect information. No internet service can guarantee absolute security, so do not share credentials or client links publicly.",
+                },
+            ],
+        },
+        {
+            heading: "8. Your Choices and Contact",
+            blocks: [
+                {
+                    type: "paragraph",
+                    text: `You may contact us about access, correction, deletion, or privacy questions at ${app.emails.privacy}. Our contact address is ${app.address}. We may need to verify your identity before completing a request.`,
+                },
+            ],
+        },
+        {
+            heading: "9. Changes to This Policy",
+            blocks: [
+                {
+                    type: "paragraph",
+                    text: "We may update this policy as the service changes. We will publish the updated version on this page and change the date above.",
                 },
             ],
         },
     ],
     note: {
-        text: `Have legal or compliance questions? Contact our dedicated compliance team at ${app.emails.privacy}.`,
+        text: `Privacy questions? Contact us at ${app.emails.privacy}.`,
         email: app.emails.privacy,
     },
 };
