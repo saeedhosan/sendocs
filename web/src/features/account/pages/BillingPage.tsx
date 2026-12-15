@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Check } from 'lucide-react'
 import { ErrorState, LoadingState } from '@/components/feedback'
@@ -108,9 +108,13 @@ export function BillingPage() {
   const [usage, setUsage] = useState<AccountUsage | null>(null)
   const [searchParams] = useSearchParams()
   const checkoutResult = searchParams.get('checkout')
+  const requestedPlan = searchParams.get('plan')
+  const planToPurchase: PaidPlanId | null =
+    requestedPlan === 'pro' || requestedPlan === 'max' ? requestedPlan : null
   const [notice] = useState<Notice | null>(() => checkoutNotice(checkoutResult))
   const [pending, setPending] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
+  const checkoutStarted = useRef(false)
 
   const load = useCallback((signal?: AbortSignal) => {
     return accountApi
@@ -151,7 +155,8 @@ export function BillingPage() {
   }, [awaitingCheckout, load])
 
   /** Send the browser to a Stripe-hosted page the API opened, after checking its host. */
-  function redirectTo(key: string, open: () => Promise<{ url: string }>, isAllowed: (url: string) => boolean) {
+  const redirectTo = useCallback(
+    (key: string, open: () => Promise<{ url: string }>, isAllowed: (url: string) => boolean) => {
     setPending(key)
     setActionError(null)
 
@@ -169,15 +174,31 @@ export function BillingPage() {
           error instanceof ApiError ? error.message : 'Something went wrong. Try again in a moment.',
         )
       })
-  }
+    },
+    [],
+  )
 
-  function startCheckout(plan: PaidPlanId) {
+  const startCheckout = useCallback((plan: PaidPlanId) => {
     redirectTo(`plan:${plan}`, () => billingApi.startCheckout(plan), isStripeCheckoutUrl)
-  }
+  }, [redirectTo])
 
   function openPortal() {
     redirectTo('portal', () => billingApi.openPortal(), isStripePortalUrl)
   }
+
+  useEffect(() => {
+    if (
+      checkoutStarted.current ||
+      planToPurchase === null ||
+      status !== 'ready' ||
+      usage?.subscription.status !== 'free'
+    ) {
+      return
+    }
+
+    checkoutStarted.current = true
+    startCheckout(planToPurchase)
+  }, [planToPurchase, startCheckout, status, usage])
 
   function planAction(planId: PlanId, current: AccountUsage['subscription']) {
     if (planId === 'free') {

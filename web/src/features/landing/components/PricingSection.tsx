@@ -58,7 +58,7 @@ export function PricingSection() {
             </ul>
 
             <Link
-              to="/register"
+              to={plan.id === 'free' ? '/register' : `/register?plan=${plan.id}`}
               className={buttonVariants({
                 size: 'lg',
                 variant: plan.id === 'pro' ? 'default' : 'outline',

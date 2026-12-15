@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { ChangeEvent, FormEvent } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../../../app/providers/useAuth'
 import { FormField } from '../../../components/forms/FormField'
 import { PasswordInput } from "@/components/PasswordInput"
@@ -34,6 +34,9 @@ const emptyValues: RegisterValues = {
 export function RegisterPage() {
   const { register } = useAuth()
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
+  const requestedPlan = searchParams.get('plan')
+  const paidPlan = requestedPlan === 'pro' || requestedPlan === 'max' ? requestedPlan : null
 
   const [values, setValues] = useState<RegisterValues>(emptyValues)
   const [errors, setErrors] = useState<Record<string, string>>({})
@@ -78,7 +81,9 @@ export function RegisterPage() {
     try {
       const { name, email, password } = parsed.data
       await register({ name, email, password })
-      navigate('/dashboard', { replace: true })
+      navigate(paidPlan === null ? '/dashboard' : `/account/billing?plan=${paidPlan}`, {
+        replace: true,
+      })
     } catch (error) {
       const fields = validationErrors(error)
 
