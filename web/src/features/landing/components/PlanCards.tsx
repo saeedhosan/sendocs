@@ -69,11 +69,9 @@ export function PlanCards({ from: fromOverride }: { from?: string }) {
             {plan.id === 'free' ? 'Get started' : `Choose ${plan.name}`}
           </Link>
 
-          {plan.id !== 'free' ? (
-            <p className="mt-3 text-center text-xs text-muted-foreground">
-              No commitment · Cancel anytime
-            </p>
-          ) : null}
+          <p className="mt-3 text-center text-xs text-muted-foreground">
+            {plan.id === 'free' ? 'No credit card required' : 'No commitment · Cancel anytime'}
+          </p>
         </article>
       ))}
     </div>
