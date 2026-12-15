@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Billing\Stripe\StripePlanSynchronizer;
+use Illuminate\Console\Command;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
@@ -21,7 +22,7 @@ Artisan::command('app:setup {--check : Check billing setup without making change
     if (! is_string($secret) || $secret === '') {
         $this->error('STRIPE_SECRET is required before billing can be set up.');
 
-        return self::FAILURE;
+        return Command::FAILURE;
     }
 
     $mode = match (true) {
@@ -44,7 +45,7 @@ Artisan::command('app:setup {--check : Check billing setup without making change
         if (! $this->confirm('This will create or update products and prices in your LIVE Stripe account. Continue?')) {
             $this->comment('No changes made.');
 
-            return self::SUCCESS;
+            return Command::SUCCESS;
         }
     }
 
