@@ -7,6 +7,8 @@ namespace App\Providers;
 use App\Auth\Services\SessionService;
 use App\Billing\Contracts\BillingProvider;
 use App\Billing\Stripe\StripeBillingProvider;
+use App\Billing\Webhooks\IgnoreWebhookEvents;
+use App\Billing\Webhooks\WebhookEventHandler;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Http\Request;
@@ -27,6 +29,8 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->scoped(SessionService::class);
+
+        $this->app->bind(WebhookEventHandler::class, IgnoreWebhookEvents::class);
 
         $this->app->bind(BillingProvider::class, static function (): StripeBillingProvider {
             $secret = config('services.stripe.secret');
