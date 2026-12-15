@@ -80,7 +80,7 @@ The subscription system defines Free, Pro, and Max plans for Sendocs owners and 
 
 The paid Stripe catalog is synchronized from the plan definitions in this document.
 
-- **Command:** `App\\Console\\Commands\\SetupCommand` handles `php artisan app:setup` from the API application directory to create or reuse the Sendocs Pro and Max products and their monthly USD prices.
+- **Command:** `App\Console\Commands\SetupCommand` handles `php artisan app:setup` from the API application directory to create or reuse the Sendocs Pro and Max products and their monthly USD prices.
 - **Idempotency:** Products are identified by the `sendocs_plan` metadata key. Existing active monthly prices with the documented amount are reused; a missing or changed amount creates a new price.
 - **Price history:** Never change or deactivate an existing price as part of setup. Existing subscriptions keep their original price; new checkouts use the configured current price ID.
 - **Mode:** The command detects Test or Live mode from `STRIPE_SECRET`. Live-mode writes require interactive confirmation; `--force` skips that confirmation for an intentional automated run.
