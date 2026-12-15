@@ -159,6 +159,7 @@ The subscription system defines Free, Pro, and Max plans for Sendocs owners and 
 | `id` | UUID | PK | Processing record identifier |
 | `provider_event_id` | VARCHAR(255) | NOT NULL | Event identifier from the provider |
 | `provider` | VARCHAR(20) | NOT NULL | Event provider |
+| `event_type` | VARCHAR(100) | NOT NULL | Provider event type, for routing and diagnosis |
 | `status` | VARCHAR(20) | NOT NULL, default `pending` | `pending`, `processing`, `processed`, or `failed` |
 | `attempt_count` | INTEGER | NOT NULL, default 0, CHECK >= 0 | Number of processing attempts |
 | `last_attempt_at` | TIMESTAMPTZ | NULL | Most recent processing attempt |
@@ -247,6 +248,14 @@ Starts Stripe-hosted Checkout for a Free owner. The response grants nothing; the
 | Invoice payment failed | Mark subscription past due and begin the three-day grace period |
 | Subscription updated | Synchronize verified plan, billing period, and cancellation state |
 | Subscription deleted | Move the user to Free and preserve existing data |
+
+**Endpoint**
+
+- **POST /api/v1/billing/webhooks/stripe**: called by Stripe; no session or CSRF.
+- Verify the `Stripe-Signature` header against `STRIPE_WEBHOOK_SECRET` with a five-minute tolerance; reject with `400 invalid_signature`.
+- Return `503 billing_unavailable` while the webhook secret is not configured, so Stripe retries.
+- Record only the event ID and type as `pending` and answer `200 { received: true }`; a duplicate event ID is acknowledged without a second record.
+- Rate limit: 600 per minute per IP.
 
 **Processing Rules**
 
