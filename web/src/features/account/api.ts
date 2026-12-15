@@ -12,13 +12,8 @@ export const billingApi = {
   startCheckout(plan: PaidPlanId): Promise<{ url: string }> {
     return apiRequest<{ url: string }>('/billing/checkout', { method: 'POST', body: { plan } })
   },
-  changePlan(plan: PaidPlanId): Promise<void> {
-    return apiRequest<void>('/billing/subscription/plan', { method: 'POST', body: { plan } })
-  },
-  cancel(): Promise<void> {
-    return apiRequest<void>('/billing/subscription/cancel', { method: 'POST' })
-  },
-  resume(): Promise<void> {
-    return apiRequest<void>('/billing/subscription/resume', { method: 'POST' })
+  /** Stripe's Customer Portal, where a paying owner changes plan, cancels, or resumes. */
+  openPortal(): Promise<{ url: string }> {
+    return apiRequest<{ url: string }>('/billing/portal', { method: 'POST' })
   },
 }

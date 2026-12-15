@@ -452,39 +452,45 @@ Run the Laravel HTTP API through **Laravel Octane on FrankenPHP** in both develo
 
 ## TD-010 - Stripe Billing Integration
 
-**Status:** Accepted  
-**Date:** 2026-12-14
+**Status:** Accepted (revised)  
+**Date:** 2026-12-15 (first accepted 2026-12-14 with `stripe/stripe-php` behind a custom provider interface)
 
 ### Context
 
-Pro and Max are paid monthly plans billed through Stripe-hosted Checkout (see [subscription.md](subscription.md)). The design keeps one subscription-state record per user, in a schema owned by Sendocs, and leaves room for another payment provider later.
+Pro and Max are paid monthly plans billed through Stripe-hosted Checkout (see [subscription.md](subscription.md)). The first version wrapped `stripe/stripe-php` in a custom provider interface with its own webhook event table, queued processor, retries, and grace-period logic. That was a lot of billing code to own for one provider.
 
 ### Decision
 
-Call Stripe through the official **`stripe/stripe-php`** SDK behind an `App\Billing\Contracts\BillingProvider` interface.
+Use **Laravel Cashier (Stripe)** for subscriptions, customers, Checkout, and webhook handling, and **Stripe's Customer Portal** for plan changes, cancellation, resuming, payment methods, and invoices.
 
-- `StripeBillingProvider` is the only class that talks to Stripe.
-- Credentials and price IDs come from `STRIPE_SECRET`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_PRO`, and `STRIPE_PRICE_MAX`; paid plans stay unavailable while they are empty.
-- Plan access changes only from verified webhook events, never from the checkout redirect.
+- Cashier's tables hold billing state; Sendocs adds `requests_used`, `current_period_start`, and `current_period_end` to `subscriptions`. The plan is derived from the subscription's Stripe price.
+- Cashier's routes are not loaded. `App\Billing\Controllers\StripeWebhookController` extends Cashier's webhook controller at `/api/v1/billing/webhooks/stripe`, verifies the signature itself (answering `503` with no secret and `400` on a bad signature), reads each subscription back from Stripe before Cashier applies it, and adds billing-period resets.
+- Past-due subscriptions stay active (`Cashier::keepPastDueSubscriptionsActive()`); Stripe Smart Retries and Stripe's cancellation replace the local grace period.
+- Credentials and price IDs come from `STRIPE_SECRET`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_PRO`, and `STRIPE_PRICE_MAX`; paid plans stay unavailable while the secret or price is empty.
+- A per-owner lock, Stripe-hosted URL validation (Checkout and portal), a live-subscription check at Stripe before Checkout, and a generic `502` for Stripe and Cashier errors stay in Sendocs code.
+- Refunds and disputes are handled in the Stripe Dashboard; Sendocs has no dispute-specific logic.
 
 ### Alternatives Considered
 
-- **Laravel Cashier:** Brings its own `subscriptions` and `subscription_items` tables and billable columns on `users`, which conflict with the data model in subscription.md and tie the code to Stripe.
+- **`stripe/stripe-php` behind a provider interface:** The first version. Full control of the schema and a seam for another provider, but every lifecycle rule, the webhook queue, and its retries were Sendocs code to maintain.
 - **Raw HTTP calls:** No SDK dependency, but signature verification, retries, and API versioning would be reimplemented by hand.
 
 ### Rationale
 
-- The SDK pins a Stripe API version and verifies webhook signatures.
-- The interface keeps controllers and lifecycle logic independent of Stripe, so a second provider can be added later.
+- Cashier is Laravel's maintained Stripe integration and covers most of the subscription lifecycle.
+- Less custom billing code means fewer places for billing state to drift from Stripe.
 
 ### Consequences
 
 **Positive**
 
-- One place to mock in tests and one place to change for a new provider.
-- The schema stays as designed in subscription.md.
+- Much less billing code; subscription state follows Cashier's conventions.
+- Stripe's own retries replace the local webhook queue and processor.
 
 **Negative**
 
-- Webhook handling, retries, and idempotency are implemented in Sendocs rather than inherited from Cashier.
-- SDK upgrades can change the pinned Stripe API version and need review.
+- Billing is tied to Stripe; another provider would need its own integration.
+- Every subscription webhook costs one Stripe API read, in exchange for ignoring event order.
+- Plan-change behaviour (proration, downgrade timing) lives in the Stripe Dashboard's portal settings, not in code.
+- An open dispute no longer suspends paid access.
+- Cashier pins the Stripe SDK range (`stripe/stripe-php` 17 to 21), so SDK upgrades follow Cashier releases.

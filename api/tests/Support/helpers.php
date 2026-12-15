@@ -6,14 +6,18 @@ use App\Auth\Notifications\VerifyEmailNotification;
 use App\Auth\Services\CsrfTokenService;
 use App\Auth\Services\SecureToken;
 use App\Auth\Services\SessionService;
+use App\Billing\Plan;
 use App\Models\Session;
+use App\Models\Subscription;
 use App\Models\User;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cookie;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Cookie as SymfonyCookie;
+use Tests\Support\FakeStripe;
 use Tests\Support\GoogleToken;
 
 /**
@@ -163,4 +167,181 @@ function rawVerificationToken(): string
     preg_match('/token=([A-Za-z0-9_-]+)$/', $mail->actionUrl, $matches);
 
     return $matches[1];
+}
+
+/**
+ * The fake every Stripe API call in the current test goes to.
+ */
+function fakeStripe(): FakeStripe
+{
+    return test()->stripe;
+}
+
+/**
+ * A Stripe webhook request body signed with the test webhook secret.
+ *
+ * @param  array<string, mixed>  $object
+ * @return array{0: string, 1: string}
+ */
+function signedStripeEvent(string $type, array $object, ?string $secret = null, ?int $timestamp = null): array
+{
+    $payload = json_encode(['id' => 'evt_'.Str::random(12), 'object' => 'event', 'type' => $type, 'data' => ['object' => $object]], JSON_THROW_ON_ERROR);
+    $timestamp ??= time();
+    $signature = hash_hmac('sha256', $timestamp.'.'.$payload, $secret ?? (string) config('cashier.webhook.secret'));
+
+    return [$payload, "t={$timestamp},v1={$signature}"];
+}
+
+/**
+ * Post a signed Stripe event to the webhook endpoint.
+ *
+ * @param  array<string, mixed>  $object
+ */
+function postStripeEvent(string $type, array $object): TestResponse
+{
+    [$payload, $signature] = signedStripeEvent($type, $object);
+
+    return test()->call('POST', '/api/v1/billing/webhooks/stripe', server: [
+        'CONTENT_TYPE'          => 'application/json',
+        'HTTP_STRIPE_SIGNATURE' => $signature,
+    ], content: $payload);
+}
+
+/**
+ * Give an owner a Cashier subscription to a paid plan; active unless the
+ * attributes say otherwise.
+ *
+ * @param  array<string, mixed>  $attributes
+ */
+function subscribe(User $owner, Plan $plan = Plan::Pro, array $attributes = []): Subscription
+{
+    $subscription = Subscription::factory()->plan($plan)->create(['user_id' => $owner->getKey(), ...$attributes]);
+
+    $owner->unsetRelation('subscriptions');
+
+    return $subscription;
+}
+
+/**
+ * A Stripe subscription object as the API and webhooks return it.
+ *
+ * @param  array<string, mixed>  $overrides
+ * @return array<string, mixed>
+ */
+function stripeSubscriptionObject(
+    string $id,
+    string $customer,
+    string $price = 'price_pro',
+    array $overrides = [],
+    ?int $periodStart = null,
+    string $itemId = 'si_test',
+): array {
+    $periodStart ??= now()->subDays(3)->getTimestamp();
+
+    return [
+        'id'                   => $id,
+        'object'               => 'subscription',
+        'customer'             => $customer,
+        'status'               => 'active',
+        'cancel_at_period_end' => false,
+        'cancel_at'            => null,
+        'canceled_at'          => null,
+        'trial_end'            => null,
+        'schedule'             => null,
+        'metadata'             => ['type' => 'default'],
+        'items'                => [
+            'object' => 'list',
+            'data'   => [[
+                'id'                   => $itemId,
+                'object'               => 'subscription_item',
+                'quantity'             => 1,
+                'current_period_start' => $periodStart,
+                'current_period_end'   => $periodStart + 30 * 86_400,
+                'price'                => [
+                    'id'        => $price,
+                    'object'    => 'price',
+                    'product'   => 'prod_sendocs',
+                    'recurring' => ['interval' => 'month', 'interval_count' => 1],
+                ],
+            ]],
+        ],
+        ...$overrides,
+    ];
+}
+
+/**
+ * The Stripe object for a local subscription, with its own ids.
+ *
+ * @param  array<string, mixed>  $overrides
+ * @return array<string, mixed>
+ */
+function stripeObjectFor(Subscription $subscription, array $overrides = [], ?string $price = null): array
+{
+    return stripeSubscriptionObject(
+        $subscription->stripe_id,
+        (string) ($subscription->owner->stripe_id ?? 'cus_test'),
+        $price ?? (string) $subscription->stripe_price,
+        $overrides,
+        $subscription->current_period_start?->getTimestamp(),
+        (string) $subscription->items()->value('stripe_id'),
+    );
+}
+
+/**
+ * Sign the owner in on this test's client and return their CSRF token.
+ */
+function billingCsrfFor(User $owner): string
+{
+    $session = app(SessionService::class)->issue($owner);
+    test()->withCredentials();
+    useDevice(queuedSessionToken());
+
+    return app(CsrfTokenService::class)->derive($session->getKey());
+}
+
+/**
+ * Stripe's answer for opening the Customer Portal.
+ */
+function stubStripePortal(string $url = 'https://billing.stripe.com/p/session/test_1'): FakeStripe
+{
+    return fakeStripe()->on('POST /v1/billing_portal/sessions', ['id' => 'bps_1', 'object' => 'billing_portal.session', 'url' => $url]);
+}
+
+/**
+ * Call an owner billing endpoint as the owner.
+ *
+ * @param  array<string, mixed>  $payload
+ */
+function postBillingAs(User $owner, string $url, array $payload = []): TestResponse
+{
+    return test()->postJson($url, $payload, ['X-CSRF-Token' => billingCsrfFor($owner)]);
+}
+
+/**
+ * Stripe's answers for starting a Checkout session.
+ */
+function stubStripeCheckout(string $url = 'https://checkout.stripe.com/c/pay/cs_test_1', string $customer = 'cus_new'): FakeStripe
+{
+    return fakeStripe()
+        ->on('POST /v1/customers', ['id' => $customer, 'object' => 'customer'])
+        ->on('GET /v1/customers/*', ['id' => $customer, 'object' => 'customer'])
+        ->on('GET /v1/subscriptions', ['object' => 'list', 'data' => [], 'has_more' => false])
+        ->on('GET /v1/checkout/sessions', ['object' => 'list', 'data' => [], 'has_more' => false])
+        ->on('POST /v1/checkout/sessions', ['id' => 'cs_test_1', 'object' => 'checkout.session', 'url' => $url]);
+}
+
+/**
+ * Post a signed subscription event. The webhook reads the subscription back
+ * from Stripe, which answers with $current, or the event's own object.
+ *
+ * @param  array<string, mixed>  $object
+ * @param  array<string, mixed>|null  $current
+ */
+function postSubscriptionEvent(string $type, array $object, ?array $current = null): TestResponse
+{
+    $route = 'GET /v1/subscriptions/'.$object['id'];
+
+    fakeStripe()->forget($route)->on($route, $current ?? $object);
+
+    return postStripeEvent($type, $object);
 }

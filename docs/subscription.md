@@ -13,9 +13,9 @@ The subscription system defines Free, Pro, and Max plans for Sendocs owners and 
 - Free, Pro, and Max plan entitlements.
 - Request quota tracking and renewal resets.
 - Stripe Checkout for paid subscriptions.
-- Subscription upgrades, downgrades, cancellation, payment failures, refunds, and disputes.
+- Subscription upgrades, downgrades, and cancellation through Stripe's Customer Portal, and payment failures.
 - Billing & Usage page and account usage API.
-- Stripe webhook verification and idempotent processing.
+- Stripe webhook verification and idempotent handling.
 
 **Out of Scope**
 
@@ -64,39 +64,34 @@ The subscription system defines Free, Pro, and Max plans for Sendocs owners and 
 
 **Payments**
 
-- **Provider:** Stripe is the initial provider; the design allows additional providers such as PayPal later.
+- **Provider:** Stripe, through Laravel Cashier.
 - **Checkout:** Use Stripe-hosted Checkout; do not collect or store card details in Sendocs.
-- **Integration:** `stripe/stripe-php` behind `App\Billing\Contracts\BillingProvider` ([TD-010](decisions.md#td-010---stripe-billing-integration)); paid plans stay unavailable until `STRIPE_SECRET` and the plan's price ID are set.
+- **Integration:** Laravel Cashier (Stripe) ([TD-010](decisions.md#td-010---stripe-billing-integration)); paid plans stay unavailable until `STRIPE_SECRET` and the plan's price ID are set.
 - **Currency and tax:** Prices are in USD; show applicable taxes separately at checkout based on provider support and applicable requirements.
 - **Invoices:** Provide an invoice or payment receipt for every successful payment, according to provider capabilities.
 
 **Failures and Refunds**
 
-- **Retries:** Three payment retry attempts, one per day.
-- **Grace period:** Three days; the paid plan remains active during the grace period.
-- **Refunds:** Manual review; a full refund ends the paid subscription and moves the owner to Free.
-- **Disputes:** Suspend paid entitlements while a chargeback or payment dispute is unresolved. Restore the paid plan if the dispute is upheld; move the owner to Free if it is lost.
+- **Retries and grace period:** Stripe Smart Retries retry a failed renewal; configure three retries within three days, then cancel the subscription. The paid plan stays active while the subscription is past due and ends when Stripe cancels it.
+- **Refunds:** Manual review in the Stripe Dashboard. To end the plan with a full refund, also cancel the subscription there; Sendocs applies it from the webhook.
+- **Disputes:** Handled in the Stripe Dashboard. Sendocs does not suspend access during a dispute; cancel the subscription in Stripe if the dispute is lost.
 
 ## Subscription Lifecycle
 
 | From | Event | To | Access |
 | --- | --- | --- | --- |
 | free | Successful checkout | active | Paid plan limits apply immediately |
-| active | Renewal payment fails | past_due | Paid access during the three-day grace period |
+| active | Renewal payment fails | past_due | Paid access while Stripe retries the payment |
 | past_due | Payment succeeds | active | Paid access continues; renewal state is updated |
-| past_due | Three retries fail or grace period ends | free | Free plan limits apply |
-| active | Cancellation requested | canceling | Paid access until current period ends |
-| canceling | Resume before period end | active | Paid access continues |
+| past_due | Stripe's retries run out and it cancels the subscription | free | Free plan limits apply |
+| active | Cancellation requested in the Customer Portal | canceling | Paid access until current period ends |
+| canceling | Resumed in the Customer Portal before period end | active | Paid access continues |
 | canceling | Current period ends | free | Free plan limits apply |
 | active | Upgrade payment succeeds | active | New plan applies immediately; current-period request usage carries over |
-| active | Payment dispute opened | disputed | Paid entitlements are suspended until resolution |
-| disputed | Dispute upheld | active | Existing paid plan and access are restored |
-| disputed | Dispute lost | free | Free plan limits apply |
-| active | Downgrade requested | active | Current plan remains until next renewal |
+| active | Downgrade requested in the Customer Portal | active | Current plan remains until next renewal |
 
 - `free` is the user's plan when no paid subscription is active; it is not a Stripe subscription status.
 - Subscription state is derived from verified server-side billing events, not browser redirects.
-- A `disputed` subscription keeps its paid plan identifier but receives Free entitlements until the dispute is resolved.
 
 ## Subscription Changes
 
@@ -121,65 +116,55 @@ The subscription system defines Free, Pro, and Max plans for Sendocs owners and 
 - **Effective:** At the end of the current billing period.
 - **Resume:** Allow resuming before the current billing period ends; after expiry, the user must subscribe again.
 - **Data retention:** No automatic deletion due to cancellation or downgrade; normal owner deletion and account deletion rules still apply.
-- **Account deletion:** Block account deletion while a paid subscription is active, past due, scheduled to cancel, or in its grace period. The owner must cancel the subscription and wait until it has ended and the account is on Free before deleting the account.
+- **Account deletion:** Block account deletion while a paid subscription is active, past due, or scheduled to cancel. The owner must cancel the subscription and wait until it has ended and the account is on Free before deleting the account.
 
 ## Data Model
+
+Billing uses Laravel Cashier's tables. Sendocs adds its own columns to Cashier's `subscriptions` table; the plan is derived, never stored.
 
 **users**
 
 | Column | Type | Key / Constraint | Purpose |
 | --- | --- | --- | --- |
 | `id` | UUID | PK | Owner identifier |
-| `plan` | VARCHAR(20) | NOT NULL, default `free` | Current plan identifier; disputed subscriptions temporarily receive Free entitlements |
 | `free_requests_used` | INTEGER | NOT NULL, default 0, CHECK >= 0 | Lifetime Free request creations used |
+| `stripe_id` | VARCHAR(255) | NULL, indexed | Stripe customer (Cashier) |
+| `pm_type`, `pm_last_four`, `trial_ends_at` | | NULL | Cashier columns; unused by Sendocs |
 
-**subscriptions**
-
-| Column | Type | Key / Constraint | Purpose |
-| --- | --- | --- | --- |
-| `id` | UUID | PK | Subscription identifier |
-| `user_id` | UUID | FK users.id, UNIQUE | One current subscription record per user |
-| `provider` | VARCHAR(20) | NULL | `stripe` for paid subscriptions; null for Free |
-| `provider_customer_id` | VARCHAR(255) | UNIQUE(provider, provider_customer_id), NULL | Provider customer reference |
-| `provider_subscription_id` | VARCHAR(255) | UNIQUE(provider, provider_subscription_id), NULL | Provider subscription reference |
-| `status` | VARCHAR(20) | NOT NULL | `free`, `active`, `past_due`, `canceling`, or `disputed` |
-| `requests_used` | INTEGER | NOT NULL, default 0, CHECK >= 0 | Request creations used in the current billing period |
-| `current_period_start` | TIMESTAMPTZ | NULL | Current paid billing period start; null for Free |
-| `current_period_end` | TIMESTAMPTZ | NULL | Renewal date and billing period end; null for Free |
-| `cancel_at_period_end` | BOOLEAN | NOT NULL, default false | Whether cancellation is scheduled |
-| `retry_count` | INTEGER | NOT NULL, default 0, CHECK >= 0 | Failed renewal attempts |
-| `grace_period_ends_at` | TIMESTAMPTZ | NULL | End of payment-failure grace period |
-| `created_at` | TIMESTAMPTZ | NOT NULL | Record creation time |
-| `updated_at` | TIMESTAMPTZ | NOT NULL | Last update time |
-
-**billing_webhook_events**
+**subscriptions** (Cashier)
 
 | Column | Type | Key / Constraint | Purpose |
 | --- | --- | --- | --- |
-| `id` | UUID | PK | Processing record identifier |
-| `provider_event_id` | VARCHAR(255) | NOT NULL | Event identifier from the provider |
-| `provider` | VARCHAR(20) | NOT NULL | Event provider |
-| `event_type` | VARCHAR(100) | NOT NULL | Provider event type, for routing and diagnosis |
-| `status` | VARCHAR(20) | NOT NULL, default `pending` | `pending`, `processing`, `processed`, or `failed` |
-| `attempt_count` | INTEGER | NOT NULL, default 0, CHECK >= 0 | Number of processing attempts |
-| `last_attempt_at` | TIMESTAMPTZ | NULL | Most recent processing attempt |
-| `next_retry_at` | TIMESTAMPTZ | NULL | Scheduled retry time |
-| `processed_at` | TIMESTAMPTZ | NULL | Successful processing time |
-| `last_error` | TEXT | NULL | Sanitized summary of the last failure; never store secrets or payload credentials |
-| | | UNIQUE(provider, provider_event_id) | Provider-scoped idempotency key |
+| `id` | BIGINT | PK | Subscription identifier |
+| `user_id` | UUID | FK users.id, cascade | Owner |
+| `type` | VARCHAR(255) | NOT NULL | Always `default`, the owner's plan subscription |
+| `stripe_id` | VARCHAR(255) | UNIQUE | Stripe subscription |
+| `stripe_status` | VARCHAR(255) | NOT NULL | Stripe status as last received |
+| `stripe_price` | VARCHAR(255) | NULL | Stripe price; maps to the plan through `STRIPE_PRICE_PRO` and `STRIPE_PRICE_MAX` |
+| `quantity`, `trial_ends_at` | | NULL | Cashier columns |
+| `ends_at` | TIMESTAMPTZ | NULL | Set when cancellation is scheduled or the subscription has ended |
+| `requests_used` | INTEGER | NOT NULL, default 0, CHECK >= 0 | Sendocs: request creations used in the current billing period |
+| `current_period_start` | TIMESTAMPTZ | NULL | Sendocs: current billing period start |
+| `current_period_end` | TIMESTAMPTZ | NULL | Sendocs: renewal date and billing period end |
+| `created_at`, `updated_at` | TIMESTAMPTZ | NOT NULL | Record times |
+
+**subscription_items** (Cashier): one row per Stripe subscription item, used by Cashier to swap prices.
+
+**Derived plan**
+
+- The owner's subscription is the newest `default` subscription. Its plan is the plan whose price ID matches `stripe_price`.
+- The paid plan applies while Cashier considers the subscription valid: active, past due (Cashier is set to keep past-due subscriptions active), or cancelled with `ends_at` still in the future. Otherwise the owner is on Free.
 
 **Indexes**
 
-- `subscriptions.user_id`: enforce one current subscription per user and support account lookup.
-- `subscriptions(provider, provider_customer_id)`: locate a provider customer without cross-provider collisions.
-- `subscriptions(provider, provider_subscription_id)`: locate a subscription from provider events without cross-provider collisions.
-- `billing_webhook_events(provider, provider_event_id)`: enforce provider-scoped webhook idempotency.
-- `billing_webhook_events(status, next_retry_at)`: find pending and retryable events.
+- `users.stripe_id`: find the owner of a Stripe customer.
+- `subscriptions(user_id, stripe_status)`: find an owner's subscription.
+- `subscriptions.stripe_id`, `subscription_items.stripe_id`: unique Stripe references.
 
 **Relationships**
 
-- `users` → `subscriptions`: one-to-one; one current subscription-state record is maintained for every user.
-- `users` → `billing_webhook_events`: no direct relationship; provider events are unique within each provider.
+- `users` → `subscriptions`: one-to-many; only the newest `default` subscription carries the plan.
+- `subscriptions` → `subscription_items`: one-to-many.
 
 ## API Design
 
@@ -193,8 +178,9 @@ Returns the authenticated owner's current plan, usage, and limits. The backend i
 - **Success:** `200`.
 - **Failure:** `401`: no valid owner session.
 - **Failure:** `429`: rate limit exceeded.
-- **Response:** `{ plan, requests: { used, limit, remaining, resetsAt }, storage: { usedBytes, limitBytes }, itemsPerRequestLimit, maxFileSizeBytes, subscription: { plan, status, cancelAtPeriodEnd, currentPeriodEnd, gracePeriodEndsAt } }`; `resetsAt` is null for Free.
-- `plan` is the plan that applies now; `subscription.plan` is the plan paid for, which differs while a dispute or an expired grace period suspends paid access.
+- **Response:** `{ plan, requests: { used, limit, remaining, resetsAt }, storage: { usedBytes, limitBytes }, itemsPerRequestLimit, maxFileSizeBytes, subscription: { plan, status, cancelAtPeriodEnd, currentPeriodEnd } }`; `resetsAt` is null for Free.
+- `plan` and `subscription.plan` are the plan that applies now.
+- `subscription.status` is `free`, `active`, `past_due`, or `canceling`. `currentPeriodEnd` is the cancellation date while canceling, otherwise the renewal date; null on Free.
 
 ### Checkout
 
@@ -205,50 +191,41 @@ Starts Stripe-hosted Checkout for a Free owner. The response grants nothing; the
 - **Payload:** `{ plan }`, `pro` or `max`; requires owner session cookie and CSRF token.
 - **Success:** `200` with `{ url }`, the hosted Checkout page to redirect to.
 - **Failure:** `401`: no valid owner session. `403`: CSRF token missing or invalid.
-- **Failure:** `409` `subscription_exists`: the owner already has a paid subscription.
+- **Failure:** `409` `subscription_exists`: the owner has a subscription that has not ended, here or at Stripe. Stripe is asked for the customer's subscriptions before a new session, so a paid Checkout whose webhook has not arrived yet still blocks a second one.
 - **Failure:** `422`: plan is missing or not a paid plan.
 - **Failure:** `429`: more than 10 attempts per minute per owner.
 - **Failure:** `503` `billing_unavailable`: Stripe credentials or the plan's price ID are not configured.
-- The first checkout creates the Stripe customer and stores it on the subscription record; later checkouts reuse it.
+- The first checkout creates the Stripe customer and stores it as `users.stripe_id`; later checkouts reuse it.
 - Checkout returns to `/account/billing?checkout=success` or `?checkout=cancelled`.
 - The returned `url` must be `https://checkout.stripe.com/...` with no port or credentials; the API answers `502` `billing_provider_error` otherwise, and the web app checks it again before redirecting.
 
-### Change Plan
+### Customer Portal
 
-**POST /api/v1/billing/subscription/plan**: Move an active subscription between Pro and Max.
+Plan changes, cancellation, resuming, payment methods, and invoices are handled by Stripe's Customer Portal.
 
-- **Payload:** `{ plan }`, `pro` or `max`; requires owner session cookie and CSRF token.
-- **Success:** `204`.
-- **Upgrade:** Stripe invoices the prorated difference at once (`always_invoice`, `pending_if_incomplete`); the new plan applies only when that payment succeeds, and current-period usage carries over.
-- **Downgrade:** A Stripe subscription schedule keeps the current price to the end of the period and bills the new price from the next renewal.
-- **Same plan:** Withdraws a scheduled downgrade. Any change releases an earlier schedule first.
-- **Failure:** `401`: no valid owner session. `403`: CSRF token missing or invalid.
-- **Failure:** `402` `payment_failed`: the upgrade payment did not succeed; the plan is unchanged.
-- **Failure:** `409` `no_subscription`: no paid subscription. `409` `subscription_not_active`: past due, canceling, or disputed.
-- **Failure:** `422`: plan is missing or not a paid plan.
-- **Failure:** `429`: more than 10 attempts per minute per owner, shared with cancel and resume.
-- **Failure:** `503` `billing_unavailable`: Stripe or the plan's price is not configured.
-
-### Cancel and Resume
-
-**POST /api/v1/billing/subscription/cancel**: Cancel the paid subscription at the end of the current period.
-
-**POST /api/v1/billing/subscription/resume**: Withdraw a scheduled cancellation before the period ends.
+**POST /api/v1/billing/portal**: Open the Customer Portal for the owner's Stripe customer.
 
 - **Payload:** None; requires owner session cookie and CSRF token.
-- **Success:** `204`. Repeating a request that is already in effect also returns `204` without calling Stripe.
+- **Success:** `200` with `{ url }`, the Stripe-hosted portal page to redirect to. It returns to `/account/billing`.
 - **Failure:** `401`: no valid owner session. `403`: CSRF token missing or invalid.
-- **Failure:** `409` `no_subscription`: the owner has no paid subscription, or it has already ended.
+- **Failure:** `409` `no_subscription`: the owner has never had a Stripe customer.
 - **Failure:** `429`: more than 10 attempts per minute per owner.
 - **Failure:** `503` `billing_unavailable`: Stripe is not configured.
-- Sets `cancel_at_period_end` in Stripe and applies the subscription state Stripe returns; webhooks confirm the same state. Paid access and usage continue until the period ends.
+- The returned `url` must be `https://billing.stripe.com/...` with no port or credentials; the API answers `502` `billing_provider_error` otherwise, and the web app checks it again before redirecting.
+- Opening the portal changes nothing. Every change made there reaches Sendocs as a verified webhook.
+
+**Portal configuration (Stripe Dashboard)**
+
+- Allow switching between the Pro and Max prices. Upgrades: prorate and invoice immediately. Downgrades: apply at the end of the billing period.
+- Allow cancellation at the end of the billing period, and resuming before it ends.
+- Allow updating payment methods and viewing invoices.
 
 **Rules**
 
-- Checkout, plan change, cancel, and resume share a per-owner lock (30 seconds, released when the action ends). A second request while one runs returns `409` `billing_in_progress` without calling Stripe.
+- Checkout and the portal share a per-owner lock (30 seconds, released when the action ends). A second request while one runs returns `409` `billing_in_progress` without calling Stripe.
 - Starting Checkout expires the owner's other open Checkout sessions, so two tabs cannot complete two subscriptions.
-- Any Stripe API failure on these endpoints returns `502` `billing_provider_error` with a generic message. Stripe's error text, request ID, and parameter names are only reported to the logs.
-- Plan assignment changes only from verified provider events.
+- Any Stripe API or Cashier failure on these endpoints returns `502` `billing_provider_error` with a generic message. Stripe's error text, request ID, and parameter names are only reported to the logs.
+- Subscription state is recorded only from verified webhooks.
 - Subscription and usage values are never accepted from the browser as authoritative input.
 
 ## UI and UX
@@ -259,8 +236,8 @@ Starts Stripe-hosted Checkout for a Free owner. The response grants nothing; the
 
 **Pricing**
 
-- **Actions:** Show Free, Pro, and Max prices and plan limits. A Free owner gets "Upgrade to Pro/Max", which opens Checkout. An active subscriber gets "Upgrade to Max" or "Switch to Pro at renewal".
-- **States:** Current plan and plan comparison; no plan action while past due, canceling, or disputed.
+- **Actions:** Show Free, Pro, and Max prices and plan limits. A Free owner gets "Upgrade to Pro/Max", which opens Checkout. An active subscriber gets "Switch to Pro/Max", which opens the Customer Portal.
+- **States:** Current plan and plan comparison; no plan action while past due or canceling.
 
 **Checkout**
 
@@ -269,8 +246,8 @@ Starts Stripe-hosted Checkout for a Free owner. The response grants nothing; the
 
 **Billing Settings**
 
-- **Actions:** Display current plan, request quota, storage usage, and plan limits, with the renewal or end date. "Cancel plan" while active and "Resume plan" while canceling.
-- **States:** Free, active, past due, cancellation scheduled, and payment dispute.
+- **Actions:** Display current plan, request quota, storage usage, and plan limits, with the renewal or end date. "Manage billing" opens the Customer Portal for any paid subscription.
+- **States:** Free, active, past due, and cancellation scheduled.
 
 ## Webhooks
 
@@ -278,43 +255,30 @@ Starts Stripe-hosted Checkout for a Free owner. The response grants nothing; the
 
 | Event | Action |
 | --- | --- |
-| Checkout completed | Verify provider subscription and apply the paid plan |
-| Invoice payment succeeded | Mark subscription active and reset paid request quota for the new billing period |
-| Invoice payment failed | Mark subscription past due and begin the three-day grace period |
-| Subscription updated | Synchronize verified plan, billing period, and cancellation state |
-| Subscription deleted | Move the user to Free and preserve existing data |
-| Dispute created or closed | Suspend paid entitlements, restore them, or end the subscription |
-| Charge refunded | End the subscription after a full refund |
+| `customer.subscription.created` | Read back from Stripe; Cashier records the subscription; Sendocs records its billing period |
+| `customer.subscription.updated` | Read back from Stripe; Cashier updates status, price, and cancellation date; a new billing period resets `requests_used` |
+| `customer.subscription.deleted` | Read back from Stripe; Cashier marks the subscription ended; the owner moves to Free and keeps their data |
+| `customer.updated`, `customer.deleted`, `invoice.payment_succeeded` | Handled by Cashier |
 
 **Endpoint**
 
-- **POST /api/v1/billing/webhooks/stripe**: called by Stripe; no session or CSRF.
-- Verify the `Stripe-Signature` header against `STRIPE_WEBHOOK_SECRET` with a five-minute tolerance; reject with `400 invalid_signature`.
+- **POST /api/v1/billing/webhooks/stripe**: called by Stripe; no session or CSRF. Cashier's own `/stripe/webhook` route is not registered.
+- Verify the `Stripe-Signature` header against `STRIPE_WEBHOOK_SECRET` with a five-minute tolerance (`STRIPE_WEBHOOK_TOLERANCE`); reject with `400 invalid_signature`.
 - Return `503 billing_unavailable` while the webhook secret is not configured, so Stripe retries.
-- Record only the event ID and type as `pending` and answer `200 { received: true }`; a duplicate event ID is acknowledged without a second record.
+- Events are handled in the request and answered `200`; event types with no handler are acknowledged with no change. A failure answers `5xx`, and Stripe retries the event for up to three days.
 - Rate limit: 600 per minute per IP.
 
 **Processing Rules**
 
-- **Signature:** Verify the Stripe signature using the endpoint secret before processing.
-- **Duplicates:** Store each event under `UNIQUE(provider, provider_event_id)` and process it once.
-- **State:** Create the event record as `pending`, mark it `processing` during work, then `processed` or `failed` when the attempt ends.
-- **Retries:** Increment `attempt_count`, record `last_attempt_at`, and set `next_retry_at` for transient failures. Retry failed events with backoff; alert after repeated failures and retain the event for recovery.
-- **Recovery:** Reclaim stale `processing` events after a worker interruption; never mark an event processed before its subscription update commits.
-- **Schedule:** A queued job processes each new event at once; `billing:webhooks` runs every minute to retry due `pending` or `failed` events.
-- **Backoff:** Retries wait 1 minute, doubling per attempt up to 1 hour; events are kept and retried indefinitely.
-- **Alerting:** From the fifth failed attempt, each failure is logged as critical with the event identifiers.
-- **Stale claims:** A `processing` claim older than 10 minutes is reclaimed as `failed` and retried.
-- **Out-of-order:** Retrieve the current subscription from Stripe and apply the latest provider state instead of trusting event arrival order.
-- **Sync:** Checkout, `customer.subscription.*` and `invoice.*` events resolve to a subscription ID, read the subscription back from Stripe, and match the owner by subscription ID, then customer ID, then `metadata.user_id`. Other events and unknown owners are processed with no change.
-- **Status mapping:** Stripe `active` or `trialing` is `active` (`canceling` when `cancel_at_period_end`), `past_due` is `past_due`, `canceled`, `unpaid` and `incomplete_expired` move the owner to Free; `incomplete` grants nothing.
-- **Period:** A new subscription ID or period start resets `requests_used`; a plan change inside the period keeps it.
-- **Ended subscriptions:** Only the owner's current subscription ending moves them to Free; the customer ID is kept for the next checkout.
-- **Unknown price:** A price that matches no plan fails the event so it is retried after the price is configured.
-- **Disputes:** Subscription updates never clear `disputed`; only dispute events do.
-- **Payment failures:** A past-due subscription starts `grace_period_ends_at` at the first failure and keeps it through retries; `retry_count` is the latest invoice's failed attempts minus the first. Paid entitlements stop once the grace period ends or `retry_count` reaches three, while `users.plan` is kept. A paid invoice clears both fields and restores access.
-- **Disputes and refunds:** `charge.dispute.*` events read the dispute back from Stripe and match the owner by the charge's customer. An open dispute sets `disputed`; a won (or closed inquiry) dispute lifts it and re-applies the subscription's provider state; a lost dispute cancels the Stripe subscription at once without proration and moves the owner to Free. `charge.refunded` does the same as a lost dispute only for a full refund; partial refunds change nothing.
-- **Stripe settings:** Configure Smart Retries for three retries within three days, then cancel the subscription, so Stripe's own state ends where Sendocs's grace period does.
+- **Handler:** `App\Billing\Controllers\StripeWebhookController` extends Cashier's `WebhookController`.
+- **Read-back:** For `customer.subscription.*` events the subscription is retrieved from Stripe and that current state, not the event's, is passed to Cashier. A late or out-of-order event (for example an "updated" event arriving after "deleted") therefore cannot switch a cancelled plan back on. A creation event also applies Cashier's update handling, so a subscription already cancelled at Stripe is recorded as ended.
+- **Duplicates:** Cashier writes subscription state by Stripe ID, so a repeated event leaves the same state.
+- **Owner:** Matched by the Stripe customer (`users.stripe_id`); events for unknown customers change nothing.
+- **Status:** Cashier stores Stripe's status. `incomplete` grants nothing, and an `incomplete_expired` subscription is deleted.
+- **Period:** The billing period comes from the first subscription item. Only a later `current_period_start` moves it and resets `requests_used`, so late or repeated events cannot reset usage; a plan change inside the period keeps it.
+- **Ended subscriptions:** Only the owner's newest subscription carries the plan; the customer ID is kept for the next checkout.
+- **Unknown price:** A price that matches no plan grants Free until the price is configured.
+- **Stripe settings:** Configure Smart Retries for three retries within three days, then cancel the subscription.
 
 ## Security
 
@@ -336,7 +300,6 @@ Starts Stripe-hosted Checkout for a Free owner. The response grants nothing; the
 - Verify completed, deleted, revoked, and expired requests do not restore quota.
 - Verify prorated upgrade and renewal-period boundaries.
 - Verify upgrades carry current-period request usage without resetting the counter.
-- Verify full refunds, disputed payments, and dispute resolution update paid access correctly.
 - Verify account deletion is blocked until the paid subscription has ended.
 
 **Feature Tests**
@@ -346,11 +309,9 @@ Starts Stripe-hosted Checkout for a Free owner. The response grants nothing; the
 - Downgrade and cancellation preserve existing requests and files.
 - Over-limit new actions are blocked under the effective plan.
 - Usage endpoint returns only the authenticated owner's usage.
-- Invalid webhook signatures are rejected and duplicate events are processed once per provider.
-- Webhook failures persist retry state, recover stale processing records, and alert after repeated failures.
-- Payment failure retries, grace-period transitions, refunds, and dispute outcomes apply the documented rules.
-- Account deletion is rejected while a paid subscription remains active, past due, canceling, or disputed.
-- A disputed subscription receives Free entitlements while its paid plan identifier is retained for restoration if the dispute is upheld.
+- Invalid webhook signatures are rejected and repeated events leave the same state.
+- Past-due subscriptions apply the documented rules, and delayed webhooks cannot reactivate a cancelled subscription.
+- Account deletion is rejected while a paid subscription remains active, past due, or canceling.
 
 **End-to-End Tests**
 
@@ -367,17 +328,17 @@ Starts Stripe-hosted Checkout for a Free owner. The response grants nothing; the
 - Free quota never resets; paid quota resets on each renewal date without rollover.
 - Successful request creation consumes one quota unit; deleting or completing requests does not restore it.
 - Stripe is the initial provider and hosted Stripe Checkout is the checkout flow.
-- The provider boundary should allow PayPal or another provider later.
 - Paid subscription details are stored separately from the user plan.
-- One current subscription record is maintained per user; subscription history is out of scope.
+- Billing uses Laravel Cashier; only the newest `default` subscription carries the plan, and subscription history is not shown.
 - Upgrades are immediate with prorated charges; downgrades apply at renewal without credit.
 - Cancellation applies at period end and can be resumed before expiry.
-- Payment failures have three daily retries and a three-day grace period.
-- Full refunds require manual review and end the paid subscription.
-- An unresolved payment dispute suspends paid entitlements; an upheld dispute restores the paid plan and a lost dispute moves the owner to Free.
+- Payment failures are retried by Stripe Smart Retries (three retries within three days); the paid plan stays active until Stripe cancels the subscription.
+- Full refunds are reviewed manually in Stripe; to end the plan, the subscription is cancelled there too.
+- Disputes are handled in the Stripe Dashboard; Sendocs has no dispute-specific logic.
+- Plan changes, cancellation, and resume happen in Stripe's Customer Portal.
 - Account deletion is blocked until a paid subscription has ended and the owner is on Free.
 - Upgrading carries request usage into the new plan without resetting the counter.
-- Webhook event IDs are unique per provider; webhook processing state and retry metadata are persisted.
+- Webhooks are handled in the request; Stripe's own retries cover failures.
 - Existing data is retained after downgrade or cancellation.
 - The backend is authoritative for plan limits and usage.
 

@@ -65,17 +65,13 @@ export function formatBytes(bytes: number): string {
   return `${rounded} ${units[unit]}`
 }
 
-const PLAN_RANK: Record<PlanId, number> = { free: 0, pro: 1, max: 2 }
-
-export function isUpgrade(from: PlanId, to: PlanId): boolean {
-  return PLAN_RANK[to] > PLAN_RANK[from]
-}
+type StripeHost = 'checkout.stripe.com' | 'billing.stripe.com'
 
 /**
- * Only Stripe-hosted Checkout may receive the browser. The API checks the URL
+ * Only Stripe-hosted pages may receive the browser. The API checks the URL
  * too; this guards against a compromised or misconfigured response.
  */
-export function isStripeCheckoutUrl(value: string): boolean {
+function isStripeHostedUrl(value: string, host: StripeHost): boolean {
   let url: URL
 
   try {
@@ -86,9 +82,17 @@ export function isStripeCheckoutUrl(value: string): boolean {
 
   return (
     url.protocol === 'https:' &&
-    url.hostname === 'checkout.stripe.com' &&
+    url.hostname === host &&
     url.port === '' &&
     url.username === '' &&
     url.password === ''
   )
+}
+
+export function isStripeCheckoutUrl(value: string): boolean {
+  return isStripeHostedUrl(value, 'checkout.stripe.com')
+}
+
+export function isStripePortalUrl(value: string): boolean {
+  return isStripeHostedUrl(value, 'billing.stripe.com')
 }

@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use App\Billing\SubscriptionStatus;
+use App\Billing\Plan;
 use App\Models\AccountToken;
 use App\Models\AuthIdentity;
 use App\Models\DocumentRequest;
@@ -222,11 +222,10 @@ it('rate limits deletion to 120 a minute per owner', function (): void {
         ->and($limit->key)->toBe($this->owner->getKey());
 });
 
-it('refuses to delete an account with a paid subscription', function (SubscriptionStatus $status): void {
+it('refuses to delete an account with a paid subscription', function (array $attributes): void {
     [$session] = signInAndKeepToken();
 
-    $this->owner->forceFill(['plan' => User::PLAN_PRO])->save();
-    $this->owner->subscription->forceFill(['status' => $status])->save();
+    subscribe($this->owner, Plan::Pro, $attributes);
 
     deleteAccount('analytical-engine', 'ada@example.com', csrfFor($session))
         ->assertStatus(409)
@@ -234,8 +233,17 @@ it('refuses to delete an account with a paid subscription', function (Subscripti
 
     expect(User::query()->whereKey($this->owner->getKey())->exists())->toBeTrue();
 })->with([
-    SubscriptionStatus::Active,
-    SubscriptionStatus::PastDue,
-    SubscriptionStatus::Canceling,
-    SubscriptionStatus::Disputed,
+    'active'    => [[]],
+    'past due'  => [['stripe_status' => 'past_due']],
+    'canceling' => [['ends_at' => now()->addWeek()]],
 ]);
+
+it('deletes an account whose paid subscription has ended', function (): void {
+    [$session] = signInAndKeepToken();
+
+    subscribe($this->owner, Plan::Pro, ['stripe_status' => 'canceled', 'ends_at' => now()->subDay()]);
+
+    deleteAccount('analytical-engine', 'ada@example.com', csrfFor($session))->assertNoContent();
+
+    expect(User::query()->whereKey($this->owner->getKey())->exists())->toBeFalse();
+});
