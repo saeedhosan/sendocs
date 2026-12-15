@@ -32,7 +32,7 @@ function stripePriceFixture(string $id, string $product, int $amount, string $pl
 
 function stripeListFixture(array $data): array
 {
-    return ['object'   => 'list', 'data'     => $data, 'has_more' => false, 'url'      => '/v1/products'];
+    return ['object' => 'list', 'data' => $data, 'has_more' => false, 'url' => '/v1/products'];
 }
 
 beforeEach(function (): void {
