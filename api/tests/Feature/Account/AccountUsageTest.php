@@ -136,16 +136,3 @@ test('returns to Free once the subscription has ended', function (): void {
         ->assertJsonPath('subscription.status', 'free')
         ->assertJsonPath('subscription.currentPeriodEnd', null);
 });
-
-test('reports Free entitlements while a paid subscription is disputed', function (): void {
-    $owner = User::factory()->create();
-    subscribe($owner, Plan::Max, ['disputed_at' => now()]);
-
-    getUsageAs($owner)
-        ->assertOk()
-        ->assertJsonPath('plan', 'free')
-        ->assertJsonPath('requests.limit', 5)
-        ->assertJsonPath('itemsPerRequestLimit', 5)
-        ->assertJsonPath('subscription.plan', 'max')
-        ->assertJsonPath('subscription.status', 'disputed');
-});

@@ -9,7 +9,7 @@ import type { AccountUsage } from '../../../src/features/account/types'
 
 vi.mock('../../../src/features/account/api', () => ({
   accountApi: { usage: vi.fn() },
-  billingApi: { startCheckout: vi.fn(), changePlan: vi.fn(), cancel: vi.fn(), resume: vi.fn() },
+  billingApi: { startCheckout: vi.fn(), openPortal: vi.fn() },
 }))
 
 const usageMock = vi.mocked(accountApi.usage)
@@ -58,9 +58,7 @@ describe('BillingPage', () => {
   beforeEach(() => {
     usageMock.mockReset()
     billing.startCheckout.mockReset()
-    billing.changePlan.mockReset()
-    billing.cancel.mockReset()
-    billing.resume.mockReset()
+    billing.openPortal.mockReset()
   })
 
   it('shows Free usage, limits, and the plan comparison', async () => {
@@ -161,64 +159,68 @@ describe('BillingPage', () => {
     vi.useRealTimers()
   })
 
-  it('upgrades and schedules downgrades for an active subscription', async () => {
+  it('opens the Stripe Customer Portal to manage a paid plan', async () => {
+    const assign = vi.fn()
+    vi.stubGlobal('location', { ...window.location, assign })
     usageMock.mockResolvedValue(paidUsage())
-    billing.changePlan.mockResolvedValue(undefined)
+    billing.openPortal.mockResolvedValue({ url: 'https://billing.stripe.com/p/session/test_1' })
     renderPage()
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Upgrade to Max' }))
+    expect(await screen.findByText(/Renews on/)).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Manage billing' }))
 
-    expect(billing.changePlan).toHaveBeenCalledWith('max')
-    expect(await screen.findByText('You are now on Max')).toBeInTheDocument()
+    expect(billing.openPortal).toHaveBeenCalled()
+    await waitFor(() => expect(assign).toHaveBeenCalledWith('https://billing.stripe.com/p/session/test_1'))
+    vi.unstubAllGlobals()
+  })
+
+  it('sends a plan switch to the Customer Portal', async () => {
+    const assign = vi.fn()
+    vi.stubGlobal('location', { ...window.location, assign })
+    usageMock.mockResolvedValue(paidUsage())
+    billing.openPortal.mockResolvedValue({ url: 'https://billing.stripe.com/p/session/test_1' })
+    renderPage()
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Switch to Max' }))
+
+    expect(billing.openPortal).toHaveBeenCalled()
+    expect(billing.startCheckout).not.toHaveBeenCalled()
     expect(screen.queryByRole('button', { name: /Free/ })).not.toBeInTheDocument()
+    vi.unstubAllGlobals()
   })
 
-  it('offers a downgrade at renewal from Max', async () => {
-    usageMock.mockResolvedValue({ ...paidUsage({ plan: 'max' }), plan: 'max' })
-    billing.changePlan.mockResolvedValue(undefined)
+  it('shows when a cancelled plan ends, with no plan switch', async () => {
+    usageMock.mockResolvedValue(paidUsage({ status: 'canceling', cancelAtPeriodEnd: true }))
     renderPage()
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Switch to Pro at renewal' }))
-
-    expect(billing.changePlan).toHaveBeenCalledWith('pro')
-    expect(await screen.findByText('Switching to Pro')).toBeInTheDocument()
-  })
-
-  it('cancels at period end and resumes', async () => {
-    usageMock.mockResolvedValueOnce(paidUsage()).mockResolvedValue(
-      paidUsage({ status: 'canceling', cancelAtPeriodEnd: true }),
-    )
-    billing.cancel.mockResolvedValue(undefined)
-    billing.resume.mockResolvedValue(undefined)
-    renderPage()
-
-    await userEvent.click(await screen.findByRole('button', { name: 'Cancel plan' }))
-
-    expect(billing.cancel).toHaveBeenCalled()
     expect(await screen.findByText('Your plan is ending')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Upgrade to Max' })).not.toBeInTheDocument()
-
-    usageMock.mockResolvedValue(paidUsage())
-    await userEvent.click(screen.getByRole('button', { name: 'Resume plan' }))
-
-    expect(billing.resume).toHaveBeenCalled()
-    expect(await screen.findByText('Your plan will renew')).toBeInTheDocument()
-    expect(await screen.findByRole('button', { name: 'Cancel plan' })).toBeInTheDocument()
+    expect(screen.getByText(/Ends on/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Manage billing' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Switch to Max' })).not.toBeInTheDocument()
   })
 
-  it('warns about a failed payment and a dispute', async () => {
+  it('refuses to leave for anything but the Stripe Customer Portal', async () => {
+    const assign = vi.fn()
+    vi.stubGlobal('location', { ...window.location, assign })
+    usageMock.mockResolvedValue(paidUsage())
+    billing.openPortal.mockResolvedValue({ url: 'https://checkout.stripe.com/c/pay/cs_test_1' })
+    renderPage()
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Manage billing' }))
+
+    expect(await screen.findByText('Something went wrong. Try again in a moment.')).toBeInTheDocument()
+    expect(assign).not.toHaveBeenCalled()
+    vi.unstubAllGlobals()
+  })
+
+  it('warns about a failed payment', async () => {
     usageMock.mockResolvedValueOnce(paidUsage({ status: 'past_due' }))
-    const { unmount } = renderPage()
+    renderPage()
 
     expect(await screen.findByText('Your last payment failed')).toBeInTheDocument()
     expect(screen.getByText(/to keep Pro\. Stripe retries the payment/)).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Cancel plan' })).not.toBeInTheDocument()
-    unmount()
-
-    usageMock.mockResolvedValueOnce({ ...paidUsage({ status: 'disputed' }), plan: 'free' })
-    renderPage()
-
-    expect(await screen.findByText('A payment is disputed')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Manage billing' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Switch to Max' })).not.toBeInTheDocument()
   })
 
   it('refuses to leave for anything but Stripe-hosted Checkout', async () => {

@@ -41,8 +41,7 @@ final class AccountUsageController
             'itemsPerRequestLimit' => $plan->itemsPerRequestLimit(),
             'maxFileSizeBytes'     => $plan->maxFileSizeBytes(),
             'subscription'         => [
-                // The plan paid for; `plan` above is what applies right now.
-                'plan'              => $user->subscribedPlan()->value,
+                'plan'              => $plan->value,
                 'status'            => $status->value,
                 'cancelAtPeriodEnd' => $canceling,
                 'currentPeriodEnd'  => match (true) {

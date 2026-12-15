@@ -77,9 +77,4 @@ class SubscriptionFactory extends Factory
             'ends_at'       => now()->subDay(),
         ]);
     }
-
-    public function disputed(): static
-    {
-        return $this->state(['disputed_at' => now()]);
-    }
 }

@@ -236,7 +236,6 @@ it('refuses to delete an account with a paid subscription', function (array $att
     'active'    => [[]],
     'past due'  => [['stripe_status' => 'past_due']],
     'canceling' => [['ends_at' => now()->addWeek()]],
-    'disputed'  => [['disputed_at' => now()]],
 ]);
 
 it('deletes an account whose paid subscription has ended', function (): void {

@@ -99,6 +99,25 @@ test('rejects an owner who already has a paid subscription', function (array $at
     'canceling' => [['ends_at' => now()->addWeek()]],
 ]);
 
+test('asks Stripe for live subscriptions before a second checkout', function (string $status): void {
+    // The first Checkout was paid but its webhook has not arrived yet.
+    stubStripeCheckout(customer: 'cus_existing')
+        ->forget('GET /v1/subscriptions')
+        ->on('GET /v1/subscriptions', ['object' => 'list', 'has_more' => false, 'data' => [
+            stripeSubscriptionObject('sub_old', 'cus_existing', overrides: ['status' => 'canceled']),
+            stripeSubscriptionObject('sub_live', 'cus_existing', overrides: ['status' => $status]),
+        ]]);
+    $owner = User::factory()->create();
+    $owner->forceFill(['stripe_id' => 'cus_existing'])->save();
+
+    postBillingAs($owner, '/api/v1/billing/checkout', ['plan' => 'pro'])
+        ->assertStatus(409)
+        ->assertJsonPath('error.code', 'subscription_exists');
+
+    expect(fakeStripe()->sent('GET /v1/subscriptions')[0])->toMatchArray(['customer' => 'cus_existing', 'status' => 'all'])
+        ->and(fakeStripe()->sent('POST /v1/checkout/sessions'))->toBe([]);
+})->with(['active', 'past_due', 'trialing', 'incomplete', 'unpaid']);
+
 test('lets an owner whose subscription ended subscribe again', function (): void {
     stubStripeCheckout();
     $owner = User::factory()->create();

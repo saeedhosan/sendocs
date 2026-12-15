@@ -2,7 +2,7 @@ export type PlanId = 'free' | 'pro' | 'max'
 
 export type PaidPlanId = Exclude<PlanId, 'free'>
 
-export type SubscriptionStatus = 'free' | 'active' | 'past_due' | 'canceling' | 'disputed'
+export type SubscriptionStatus = 'free' | 'active' | 'past_due' | 'canceling'
 
 /** `GET /api/v1/account/usage`; the API is authoritative for every value. */
 export type AccountUsage = {
@@ -21,7 +21,6 @@ export type AccountUsage = {
   itemsPerRequestLimit: number
   maxFileSizeBytes: number
   subscription: {
-    /** The plan paid for; `plan` above is what applies right now. */
     plan: PlanId
     status: SubscriptionStatus
     cancelAtPeriodEnd: boolean

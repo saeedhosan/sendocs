@@ -5,14 +5,15 @@ declare(strict_types=1);
 namespace App\Billing\Actions;
 
 use App\Billing\Plan;
-use App\Billing\Stripe\HostedCheckout;
 use App\Billing\Stripe\StripeErrorBoundary;
+use App\Billing\Stripe\StripeHostedPage;
 use App\Billing\Support\OwnerBillingLock;
 use App\Exceptions\ApiException;
 use App\Models\Subscription;
 use App\Models\User;
 use Laravel\Cashier\Checkout;
 use RuntimeException;
+use Stripe\Subscription as StripeSubscription;
 
 final readonly class StartCheckout
 {
@@ -49,16 +50,26 @@ final readonly class StartCheckout
         $owner->refresh();
 
         if ($owner->planSubscription()?->ended() === false) {
-            throw new ApiException(
-                'subscription_exists',
-                'You already have a paid subscription. Manage it from Billing & usage.',
-                409,
-            );
+            throw $this->subscriptionExists();
         }
 
         $customer = $owner->createOrGetStripeCustomer([
             'metadata' => ['user_id' => (string) $owner->getKey()],
         ]);
+
+        // A paid Checkout's webhook may not have arrived yet, so Stripe itself
+        // is asked whether the customer already has a live subscription.
+        $remote = $owner->stripe()->subscriptions->all([
+            'customer' => $customer->id,
+            'status'   => 'all',
+            'limit'    => 100,
+        ]);
+
+        foreach ($remote->data as $subscription) {
+            if (! in_array($subscription->status, [StripeSubscription::STATUS_CANCELED, StripeSubscription::STATUS_INCOMPLETE_EXPIRED], true)) {
+                throw $this->subscriptionExists();
+            }
+        }
 
         // Paying in two open Checkout tabs would create two subscriptions, so
         // only the newest session can be completed.
@@ -85,7 +96,7 @@ final readonly class StartCheckout
 
         $url = $checkout->asStripeCheckoutSession()->url;
 
-        if (! is_string($url) || ! HostedCheckout::isValidUrl($url)) {
+        if (! is_string($url) || ! StripeHostedPage::Checkout->isValidUrl($url)) {
             // The browser is sent to this URL, so only Stripe's own Checkout host is accepted.
             report(new RuntimeException('Stripe did not return a checkout.stripe.com URL.'));
 
@@ -97,5 +108,14 @@ final readonly class StartCheckout
         }
 
         return $url;
+    }
+
+    private function subscriptionExists(): ApiException
+    {
+        return new ApiException(
+            'subscription_exists',
+            'You already have a paid subscription. Manage it from Billing & usage.',
+            409,
+        );
     }
 }

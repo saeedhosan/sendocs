@@ -12,18 +12,15 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Laravel\Cashier\Cashier;
 use Laravel\Cashier\Http\Controllers\WebhookController;
-use Stripe\Charge;
-use Stripe\Dispute;
 use Stripe\Exception\SignatureVerificationException;
-use Stripe\StripeObject;
 use Stripe\Webhook;
 use Symfony\Component\HttpFoundation\Response;
 use UnexpectedValueException;
 
 /**
- * Cashier's webhook handler, plus what Sendocs adds on top: the billing
- * period that resets the paid request counter, and payment disputes and
- * refunds. The signature is verified before anything in the payload is used.
+ * Cashier's webhook handler, plus what Sendocs adds on top: subscriptions
+ * read back from Stripe, and the billing period that resets the paid request
+ * counter. The signature is verified before anything in the payload is used.
  */
 final class StripeWebhookController extends WebhookController
 {
@@ -64,7 +61,13 @@ final class StripeWebhookController extends WebhookController
     /** @param  array<string, mixed>  $payload */
     protected function handleCustomerSubscriptionCreated(array $payload): Response
     {
+        $payload  = $this->withCurrentSubscription($payload);
         $response = parent::handleCustomerSubscriptionCreated($payload);
+
+        // Cashier's create handler ignores cancellation, and a late creation
+        // event can find the subscription already cancelled at Stripe, so the
+        // current state is applied with the update handler as well.
+        parent::handleCustomerSubscriptionUpdated($payload);
 
         $this->syncBillingPeriod($payload);
 
@@ -74,6 +77,8 @@ final class StripeWebhookController extends WebhookController
     /** @param  array<string, mixed>  $payload */
     protected function handleCustomerSubscriptionUpdated(array $payload): Response
     {
+        $payload = $this->withCurrentSubscription($payload);
+
         parent::handleCustomerSubscriptionUpdated($payload);
 
         $this->syncBillingPeriod($payload);
@@ -82,38 +87,25 @@ final class StripeWebhookController extends WebhookController
     }
 
     /** @param  array<string, mixed>  $payload */
-    protected function handleChargeDisputeCreated(array $payload): Response
+    protected function handleCustomerSubscriptionDeleted(array $payload): Response
     {
-        return $this->applyDispute($payload);
-    }
-
-    /** @param  array<string, mixed>  $payload */
-    protected function handleChargeDisputeUpdated(array $payload): Response
-    {
-        return $this->applyDispute($payload);
-    }
-
-    /** @param  array<string, mixed>  $payload */
-    protected function handleChargeDisputeClosed(array $payload): Response
-    {
-        return $this->applyDispute($payload);
+        return parent::handleCustomerSubscriptionDeleted($this->withCurrentSubscription($payload));
     }
 
     /**
-     * A full refund ends the paid plan at once. Partial refunds are goodwill
-     * credits and leave the plan alone.
+     * Events can arrive late or out of order, so the subscription in the
+     * event is replaced with Stripe's current one before Cashier applies it.
+     * A delayed "active" event for a cancelled subscription then applies the
+     * cancellation instead.
      *
      * @param  array<string, mixed>  $payload
+     * @return array<string, mixed>
      */
-    protected function handleChargeRefunded(array $payload): Response
+    private function withCurrentSubscription(array $payload): array
     {
-        $charge = Cashier::stripe()->charges->retrieve($this->objectId($payload));
+        $payload['data']['object'] = Cashier::stripe()->subscriptions->retrieve($this->objectId($payload))->toArray();
 
-        if ($charge->refunded) {
-            $this->endPaidPlan($this->customerId($charge->customer));
-        }
-
-        return $this->successMethod();
+        return $payload;
     }
 
     /**
@@ -160,52 +152,6 @@ final class StripeWebhookController extends WebhookController
         });
     }
 
-    /**
-     * The dispute is read back from Stripe, so its status is Stripe's own
-     * rather than whatever the event carried. An open dispute suspends paid
-     * entitlements, a won one restores them, and a lost one ends the plan.
-     *
-     * @param  array<string, mixed>  $payload
-     */
-    private function applyDispute(array $payload): Response
-    {
-        $dispute  = Cashier::stripe()->disputes->retrieve($this->objectId($payload), ['expand' => ['charge']]);
-        $charge   = $dispute->charge;
-        $customer = $charge instanceof Charge ? $this->customerId($charge->customer) : null;
-
-        if ($dispute->status === Dispute::STATUS_LOST) {
-            $this->endPaidPlan($customer);
-
-            return $this->successMethod();
-        }
-
-        $subscription = $this->currentSubscription($customer);
-
-        if ($subscription instanceof Subscription) {
-            $won = in_array($dispute->status, [Dispute::STATUS_WON, Dispute::STATUS_WARNING_CLOSED], true);
-
-            $subscription->forceFill(['disputed_at' => $won ? null : ($subscription->disputed_at ?? now())])->save();
-        }
-
-        return $this->successMethod();
-    }
-
-    private function endPaidPlan(?string $customer): void
-    {
-        $subscription = $this->currentSubscription($customer);
-
-        if ($subscription instanceof Subscription && ! $subscription->ended()) {
-            $subscription->cancelNow();
-        }
-    }
-
-    private function currentSubscription(?string $customer): ?Subscription
-    {
-        $owner = $customer === null ? null : Cashier::findBillable($customer);
-
-        return $owner instanceof User ? $owner->planSubscription() : null;
-    }
-
     /** @param  array<string, mixed>  $payload */
     private function objectId(array $payload): string
     {
@@ -216,14 +162,5 @@ final class StripeWebhookController extends WebhookController
         }
 
         return $id;
-    }
-
-    private function customerId(mixed $customer): ?string
-    {
-        if ($customer instanceof StripeObject) {
-            $customer = $customer['id'] ?? null;
-        }
-
-        return is_string($customer) && $customer !== '' ? $customer : null;
     }
 }

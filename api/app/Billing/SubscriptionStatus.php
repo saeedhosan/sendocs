@@ -15,7 +15,6 @@ enum SubscriptionStatus: string
     case Active    = 'active';
     case PastDue   = 'past_due';
     case Canceling = 'canceling';
-    case Disputed  = 'disputed';
 
     public static function of(?Subscription $subscription): self
     {
@@ -23,7 +22,6 @@ enum SubscriptionStatus: string
             ! $subscription instanceof Subscription,
             ! $subscription->valid(),
             ! $subscription->plan() instanceof Plan => self::Free,
-            $subscription->isDisputed()             => self::Disputed,
             $subscription->pastDue()                => self::PastDue,
             $subscription->onGracePeriod()          => self::Canceling,
             default                                 => self::Active,

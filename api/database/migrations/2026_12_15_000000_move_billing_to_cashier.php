@@ -54,7 +54,6 @@ return new class extends Migration
             $table->unsignedInteger('requests_used')->default(0);
             $table->timestampTz('current_period_start')->nullable();
             $table->timestampTz('current_period_end')->nullable();
-            $table->timestampTz('disputed_at')->nullable();
             $table->timestampsTz();
 
             $table->index(['user_id', 'stripe_status']);

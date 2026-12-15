@@ -44,10 +44,10 @@ class User extends Authenticatable
     }
 
     /**
-     * The paid plan the owner is subscribed to, or Free when no paid
-     * subscription is valid. A dispute does not change this; see effectivePlan().
+     * The plan whose limits apply now: the paid plan of a valid subscription,
+     * otherwise Free.
      */
-    public function subscribedPlan(): Plan
+    public function effectivePlan(): Plan
     {
         $subscription = $this->planSubscription();
 
@@ -56,21 +56,6 @@ class User extends Authenticatable
         }
 
         return $subscription->plan() ?? Plan::Free;
-    }
-
-    /**
-     * The plan whose limits apply now. An open payment dispute keeps the paid
-     * subscription but receives Free entitlements until it is resolved.
-     */
-    public function effectivePlan(): Plan
-    {
-        $plan = $this->subscribedPlan();
-
-        if ($plan->isPaid() && $this->planSubscription()?->isDisputed() === true) {
-            return Plan::Free;
-        }
-
-        return $plan;
     }
 
     /**

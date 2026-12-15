@@ -300,6 +300,14 @@ function billingCsrfFor(User $owner): string
 }
 
 /**
+ * Stripe's answer for opening the Customer Portal.
+ */
+function stubStripePortal(string $url = 'https://billing.stripe.com/p/session/test_1'): FakeStripe
+{
+    return fakeStripe()->on('POST /v1/billing_portal/sessions', ['id' => 'bps_1', 'object' => 'billing_portal.session', 'url' => $url]);
+}
+
+/**
  * Call an owner billing endpoint as the owner.
  *
  * @param  array<string, mixed>  $payload
@@ -317,6 +325,23 @@ function stubStripeCheckout(string $url = 'https://checkout.stripe.com/c/pay/cs_
     return fakeStripe()
         ->on('POST /v1/customers', ['id' => $customer, 'object' => 'customer'])
         ->on('GET /v1/customers/*', ['id' => $customer, 'object' => 'customer'])
+        ->on('GET /v1/subscriptions', ['object' => 'list', 'data' => [], 'has_more' => false])
         ->on('GET /v1/checkout/sessions', ['object' => 'list', 'data' => [], 'has_more' => false])
         ->on('POST /v1/checkout/sessions', ['id' => 'cs_test_1', 'object' => 'checkout.session', 'url' => $url]);
+}
+
+/**
+ * Post a signed subscription event. The webhook reads the subscription back
+ * from Stripe, which answers with $current, or the event's own object.
+ *
+ * @param  array<string, mixed>  $object
+ * @param  array<string, mixed>|null  $current
+ */
+function postSubscriptionEvent(string $type, array $object, ?array $current = null): TestResponse
+{
+    $route = 'GET /v1/subscriptions/'.$object['id'];
+
+    fakeStripe()->forget($route)->on($route, $current ?? $object);
+
+    return postStripeEvent($type, $object);
 }

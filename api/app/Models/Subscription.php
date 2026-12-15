@@ -12,7 +12,7 @@ use Laravel\Cashier\Subscription as CashierSubscription;
 
 /**
  * A Cashier subscription plus the Sendocs columns it carries: the paid
- * request counter for the current billing period and the dispute suspension.
+ * request counter and the billing period it counts in.
  *
  * @property int $id
  * @property string $user_id
@@ -24,7 +24,6 @@ use Laravel\Cashier\Subscription as CashierSubscription;
  * @property int $requests_used
  * @property Carbon|null $current_period_start
  * @property Carbon|null $current_period_end
- * @property Carbon|null $disputed_at
  */
 class Subscription extends CashierSubscription
 {
@@ -47,14 +46,6 @@ class Subscription extends CashierSubscription
         return $this->stripe_price === null ? null : Plan::forStripePrice($this->stripe_price);
     }
 
-    /**
-     * Whether an open payment dispute suspends paid entitlements.
-     */
-    public function isDisputed(): bool
-    {
-        return $this->disputed_at !== null;
-    }
-
     protected static function newFactory(): SubscriptionFactory
     {
         return SubscriptionFactory::new();
@@ -71,7 +62,6 @@ class Subscription extends CashierSubscription
             'requests_used'        => 'integer',
             'current_period_start' => 'datetime',
             'current_period_end'   => 'datetime',
-            'disputed_at'          => 'datetime',
         ];
     }
 }

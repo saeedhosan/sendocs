@@ -104,7 +104,7 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('billing.checkout', fn (Request $request) => Limit::perMinute(10)
             ->by($request->user()?->getKey() ?? $request->ip()));
 
-        RateLimiter::for('billing.subscription', fn (Request $request) => Limit::perMinute(10)
+        RateLimiter::for('billing.portal', fn (Request $request) => Limit::perMinute(10)
             ->by($request->user()?->getKey() ?? $request->ip()));
 
         RateLimiter::for('account.usage', fn (Request $request) => Limit::perMinute(120)

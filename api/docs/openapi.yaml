@@ -521,7 +521,7 @@ paths:
         "403":
           $ref: "#/components/responses/CsrfFailed"
         "409":
-          description: The owner already has a paid subscription (`subscription_exists`), or another billing change is running (`billing_in_progress`).
+          description: The owner already has a subscription that has not ended, here or at Stripe (`subscription_exists`), or another billing change is running (`billing_in_progress`).
           content:
             application/json:
               schema:
@@ -547,102 +547,39 @@ paths:
                   code: billing_unavailable
                   message: Paid plans are not available right now. Try again later.
 
-  /api/v1/billing/subscription/plan:
+  /api/v1/billing/portal:
     post:
       tags: [Billing]
-      operationId: changePlan
-      summary: Move an active subscription between Pro and Max.
+      operationId: openCustomerPortal
+      summary: Open Stripe's Customer Portal.
       description: |
-        An upgrade is invoiced and charged for the prorated difference at once;
-        if that payment fails, Stripe refuses the change and the plan is unchanged. A downgrade is scheduled for the next
-        renewal. Choosing the current plan withdraws a scheduled downgrade.
+        Returns a Stripe Customer Portal URL for the owner's Stripe customer.
+        Plan changes, cancellation, resuming, payment methods, and invoices are
+        handled there; the changes reach Sendocs as verified webhooks. Opening
+        the portal changes nothing.
       security: [{ sessionCookie: [] }, { csrfToken: [] }]
       x-rate-limit: { limit: 10, window: 60, key: user }
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/StartCheckoutInput"
       responses:
-        "204":
-          description: The plan changed, or the downgrade is scheduled.
+        "200":
+          description: The Stripe-hosted portal page (`https://billing.stripe.com/...`) to redirect to.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CheckoutRedirect"
         "401":
           $ref: "#/components/responses/Unauthorized"
-        "402":
-          description: The upgrade payment did not succeed; the plan is unchanged.
+        "403":
+          $ref: "#/components/responses/CsrfFailed"
+        "409":
+          description: The owner has never had a Stripe customer (`no_subscription`), or another billing change is running (`billing_in_progress`).
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
               example:
                 error:
-                  code: payment_failed
-                  message: The payment for the upgrade did not go through, so your plan has not changed.
-        "403":
-          $ref: "#/components/responses/CsrfFailed"
-        "409":
-          description: No paid subscription (`no_subscription`), it is past due, canceling, or disputed (`subscription_not_active`), or another billing change is running (`billing_in_progress`).
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
-              example:
-                error:
-                  code: subscription_not_active
-                  message: Resume your subscription or settle its billing before changing plans.
-        "422":
-          $ref: "#/components/responses/ValidationFailed"
-        "429":
-          $ref: "#/components/responses/RateLimited"
-        "502":
-          $ref: "#/components/responses/BillingProviderError"
-        "503":
-          $ref: "#/components/responses/BillingUnavailable"
-
-  /api/v1/billing/subscription/cancel:
-    post:
-      tags: [Billing]
-      operationId: cancelSubscription
-      summary: Cancel the paid subscription at the end of the current period.
-      description: |
-        Paid access and usage continue until the period ends. Repeating the
-        request while cancellation is already scheduled changes nothing.
-      security: [{ sessionCookie: [] }, { csrfToken: [] }]
-      x-rate-limit: { limit: 10, window: 60, key: user }
-      responses:
-        "204":
-          description: Cancellation is scheduled.
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          $ref: "#/components/responses/CsrfFailed"
-        "409":
-          $ref: "#/components/responses/NoSubscription"
-        "429":
-          $ref: "#/components/responses/RateLimited"
-        "502":
-          $ref: "#/components/responses/BillingProviderError"
-        "503":
-          $ref: "#/components/responses/BillingUnavailable"
-
-  /api/v1/billing/subscription/resume:
-    post:
-      tags: [Billing]
-      operationId: resumeSubscription
-      summary: Withdraw a scheduled cancellation before the period ends.
-      description: Repeating the request when no cancellation is scheduled changes nothing.
-      security: [{ sessionCookie: [] }, { csrfToken: [] }]
-      x-rate-limit: { limit: 10, window: 60, key: user }
-      responses:
-        "204":
-          description: The subscription renews as usual.
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          $ref: "#/components/responses/CsrfFailed"
-        "409":
-          $ref: "#/components/responses/NoSubscription"
+                  code: no_subscription
+                  message: You do not have a paid subscription.
         "429":
           $ref: "#/components/responses/RateLimited"
         "502":
@@ -657,7 +594,9 @@ paths:
       summary: Receive a Stripe webhook event.
       description: |
         Called by Stripe, not the browser. The `Stripe-Signature` header is
-        verified before the payload is trusted. The event is handled in the
+        verified before the payload is trusted. For subscription events the
+        subscription is read back from Stripe, so a late or out-of-order event
+        cannot reactivate a cancelled plan. The event is handled in the
         request by Laravel Cashier and Sendocs's additions; event types with no
         handler are acknowledged with no change. Repeating an event leaves the
         same state. Any other failure answers 5xx and Stripe retries.
@@ -1196,16 +1135,6 @@ components:
             error:
               code: rate_limited
               message: Too many requests. Try again shortly.
-    NoSubscription:
-      description: The owner has no paid subscription, or it has already ended (`no_subscription`), or another billing change is running (`billing_in_progress`).
-      content:
-        application/json:
-          schema:
-            $ref: "#/components/schemas/Error"
-          example:
-            error:
-              code: no_subscription
-              message: You do not have a paid subscription.
     BillingProviderError:
       description: Stripe returned an error or could not be reached. Details are logged, never returned.
       content:
@@ -1473,10 +1402,10 @@ components:
             plan:
               type: string
               enum: [free, pro, max]
-              description: The plan paid for. It differs from the top-level `plan` while a dispute suspends paid access.
+              description: The plan that applies now, the same as the top-level `plan`.
             status:
               type: string
-              enum: [free, active, past_due, canceling, disputed]
+              enum: [free, active, past_due, canceling]
             cancelAtPeriodEnd:
               type: boolean
             currentPeriodEnd:
@@ -1499,7 +1428,7 @@ components:
         url:
           type: string
           format: uri
-          description: Stripe-hosted Checkout page.
+          description: Stripe-hosted Checkout or Customer Portal page.
 
     RequestSummary:
       type: object

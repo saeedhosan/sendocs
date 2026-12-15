@@ -324,17 +324,6 @@ test('applies each paid plan storage limit', function (): void {
     }
 });
 
-test('a disputed paid owner receives Free upload limits', function (): void {
-    [$request, $items, $token] = portalUploadFixture('max');
-
-    $owner = User::query()->findOrFail($request->owner_id);
-    $owner->planSubscription()->forceFill(['disputed_at' => now()])->save();
-
-    uploadPortal($token, $items[0]->getKey(), sizedPdf(10 * 1024 * 1024 + 1))
-        ->assertStatus(413)
-        ->assertJsonPath('error.message', 'The file is larger than 10 MB.');
-});
-
 test('rejects a renamed file when its content type disagrees with its extension', function (): void {
     [, $items, $token] = portalUploadFixture();
 

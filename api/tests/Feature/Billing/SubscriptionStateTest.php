@@ -34,7 +34,6 @@ test('maps each subscription state to the owner-facing status', function (array 
     'active'        => [[], SubscriptionStatus::Active, Plan::Max],
     'past due'      => [['stripe_status' => 'past_due'], SubscriptionStatus::PastDue, Plan::Max],
     'canceling'     => [['ends_at' => now()->addWeek()], SubscriptionStatus::Canceling, Plan::Max],
-    'disputed'      => [['disputed_at' => now()], SubscriptionStatus::Disputed, Plan::Free],
     'ended'         => [['stripe_status' => 'canceled', 'ends_at' => now()->subMinute()], SubscriptionStatus::Free, Plan::Free],
     'unpaid'        => [['stripe_status' => 'unpaid'], SubscriptionStatus::Free, Plan::Free],
     'incomplete'    => [['stripe_status' => 'incomplete'], SubscriptionStatus::Free, Plan::Free],

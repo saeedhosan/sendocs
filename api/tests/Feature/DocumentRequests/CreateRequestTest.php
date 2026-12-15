@@ -200,21 +200,6 @@ test('Pro and Max owners spend their billing-period quota, not the Free counter'
     }
 });
 
-test('a disputed paid subscription receives Free limits', function (): void {
-    $owner = User::factory()->create();
-    $owner->forceFill(['free_requests_used' => 5])->save();
-    subscribe($owner, Plan::Max, ['disputed_at' => now()]);
-
-    createRequestAsOwner([], $owner)['response']
-        ->assertStatus(409)
-        ->assertJsonPath('error.code', 'request_creation_quota_exhausted');
-
-    $owner->forceFill(['free_requests_used' => 0])->save();
-
-    createRequestAsOwner(['items' => array_fill(0, 6, ['label' => 'Item'])], $owner)['response']
-        ->assertStatus(422);
-});
-
 test('limits items per request by plan', function (): void {
     foreach (['free' => 5, 'pro' => 10, 'max' => 20] as $plan => $limit) {
         $owner = User::factory()->create();

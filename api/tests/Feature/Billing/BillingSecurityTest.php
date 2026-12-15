@@ -23,10 +23,8 @@ beforeEach(function (): void {
     $this->paid->forceFill(['stripe_id' => 'cus_1'])->save();
     $this->subscription = subscribe($this->paid, Plan::Pro);
 
-    stubStripeCheckout()
-        ->on('GET /v1/subscriptions/*', stripeObjectFor($this->subscription))
-        ->on('POST /v1/subscriptions/*', stripeObjectFor($this->subscription, price: 'price_max'))
-        ->on('GET /v1/subscription_items/*', ['id' => 'si_1', 'object' => 'subscription_item', 'current_period_end' => now()->addWeek()->getTimestamp()]);
+    stubStripeCheckout();
+    stubStripePortal();
 });
 
 /**
@@ -38,9 +36,7 @@ function billingEndpoints(): array
 {
     return [
         'checkout' => ['/api/v1/billing/checkout', ['plan' => 'pro'], 'free'],
-        'plan'     => ['/api/v1/billing/subscription/plan', ['plan' => 'max'], 'paid'],
-        'cancel'   => ['/api/v1/billing/subscription/cancel', [], 'paid'],
-        'resume'   => ['/api/v1/billing/subscription/resume', [], 'paid'],
+        'portal'   => ['/api/v1/billing/portal', [], 'paid'],
     ];
 }
 
@@ -100,14 +96,15 @@ test('refuses a duplicate request while one is running for the owner', function 
 })->with(billingEndpoints());
 
 test('releases the lock when Stripe fails', function (): void {
-    fakeStripe()->forget('POST /v1/subscriptions/*')->failOn('POST /v1/subscriptions/*');
-    $csrf = billingCsrfFor($this->paid);
+    fakeStripe()->forget('POST /v1/checkout/sessions')->failOn('POST /v1/checkout/sessions');
+    $csrf = billingCsrfFor($this->free);
 
-    postBilling('/api/v1/billing/subscription/cancel', [], $csrf)->assertStatus(502);
+    postBilling('/api/v1/billing/checkout', ['plan' => 'pro'], $csrf)->assertStatus(502);
 
-    fakeStripe()->forget('POST /v1/subscriptions/*')->on('POST /v1/subscriptions/*', stripeObjectFor($this->subscription));
+    fakeStripe()->forget('POST /v1/checkout/sessions')
+        ->on('POST /v1/checkout/sessions', ['id' => 'cs_test_1', 'object' => 'checkout.session', 'url' => 'https://checkout.stripe.com/c/pay/cs_test_1']);
 
-    postBilling('/api/v1/billing/subscription/cancel', [], $csrf)->assertNoContent();
+    postBilling('/api/v1/billing/checkout', ['plan' => 'pro'], $csrf)->assertOk();
 });
 
 test('ignores plan and status sent by the browser', function (): void {
