@@ -22,6 +22,10 @@ Route::post('billing/checkout', CheckoutController::class)
     ->middleware([VerifyCsrfToken::class, 'throttle:billing.checkout'])
     ->name('billing.checkout');
 
+Route::post('billing/subscription/plan', [SubscriptionController::class, 'changePlan'])
+    ->middleware([VerifyCsrfToken::class, 'throttle:billing.subscription'])
+    ->name('billing.subscription.plan');
+
 Route::post('billing/subscription/cancel', [SubscriptionController::class, 'cancel'])
     ->middleware([VerifyCsrfToken::class, 'throttle:billing.subscription'])
     ->name('billing.subscription.cancel');

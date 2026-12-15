@@ -211,6 +211,22 @@ Starts Stripe-hosted Checkout for a Free owner. The response grants nothing; the
 - The first checkout creates the Stripe customer and stores it on the subscription record; later checkouts reuse it.
 - Checkout returns to `/account/billing?checkout=success` or `?checkout=cancelled`.
 
+### Change Plan
+
+**POST /api/v1/billing/subscription/plan**: Move an active subscription between Pro and Max.
+
+- **Payload:** `{ plan }`, `pro` or `max`; requires owner session cookie and CSRF token.
+- **Success:** `204`.
+- **Upgrade:** Stripe invoices the prorated difference at once (`always_invoice`, `pending_if_incomplete`); the new plan applies only when that payment succeeds, and current-period usage carries over.
+- **Downgrade:** A Stripe subscription schedule keeps the current price to the end of the period and bills the new price from the next renewal.
+- **Same plan:** Withdraws a scheduled downgrade. Any change releases an earlier schedule first.
+- **Failure:** `401`: no valid owner session. `403`: CSRF token missing or invalid.
+- **Failure:** `402` `payment_failed`: the upgrade payment did not succeed; the plan is unchanged.
+- **Failure:** `409` `no_subscription`: no paid subscription. `409` `subscription_not_active`: past due, canceling, or disputed.
+- **Failure:** `422`: plan is missing or not a paid plan.
+- **Failure:** `429`: more than 10 attempts per minute per owner, shared with cancel and resume.
+- **Failure:** `503` `billing_unavailable`: Stripe or the plan's price is not configured.
+
 ### Cancel and Resume
 
 **POST /api/v1/billing/subscription/cancel**: Cancel the paid subscription at the end of the current period.
