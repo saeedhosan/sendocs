@@ -90,7 +90,7 @@ test('register issues one verification token for sixty minutes and emails its ra
 test('register keeps the account, the session, and the token in one transaction', function (): void {
     Notification::fake();
 
-    AccountToken::creating(fn () => throw new RuntimeException('token insert failed'));
+    AccountToken::creating(fn (): never => throw new RuntimeException('token insert failed'));
 
     registerOwner()->assertStatus(500);
 

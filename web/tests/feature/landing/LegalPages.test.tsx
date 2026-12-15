@@ -35,10 +35,10 @@ describe('Terms of Service page', () => {
     expect(
       screen.getByRole('heading', { name: 'Terms of Service' }),
     ).toBeInTheDocument()
-    expect(screen.getByText('Last updated: January 15, 2026')).toBeInTheDocument()
+    expect(screen.getByText('Last updated: December 15, 2026')).toBeInTheDocument()
     expect(
       screen.getByRole('heading', {
-        name: '1. Scope of Service & Magic Links',
+        name: '1. The Service',
       }),
     ).toBeInTheDocument()
 
@@ -61,10 +61,10 @@ describe('Privacy Policy page', () => {
     ).toBeInTheDocument()
     expect(
       screen.getByRole('heading', {
-        name: '2. Information We Collect (Minimal Scope)',
+        name: '1. Information We Collect',
       }),
     ).toBeInTheDocument()
-    expect(screen.getByText(/Account Identity Data:/)).toBeInTheDocument()
+    expect(screen.getByText(/Account information:/)).toBeInTheDocument()
 
     expect(
       screen.getByRole('link', { name: app.emails.privacy }),
