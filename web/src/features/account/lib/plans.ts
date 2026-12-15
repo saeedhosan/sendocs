@@ -64,3 +64,9 @@ export function formatBytes(bytes: number): string {
 
   return `${rounded} ${units[unit]}`
 }
+
+const PLAN_RANK: Record<PlanId, number> = { free: 0, pro: 1, max: 2 }
+
+export function isUpgrade(from: PlanId, to: PlanId): boolean {
+  return PLAN_RANK[to] > PLAN_RANK[from]
+}

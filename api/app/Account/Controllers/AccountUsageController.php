@@ -21,8 +21,9 @@ final class AccountUsageController
         $user = $request->user();
         $user->loadMissing('subscription');
 
-        $plan     = $user->effectivePlan();
-        $requests = $quota->usage($user);
+        $plan         = $user->effectivePlan();
+        $subscription = $user->subscription;
+        $requests     = $quota->usage($user);
 
         return response()->json([
             'plan'     => $plan->value,
@@ -38,6 +39,14 @@ final class AccountUsageController
             ],
             'itemsPerRequestLimit' => $plan->itemsPerRequestLimit(),
             'maxFileSizeBytes'     => $plan->maxFileSizeBytes(),
+            'subscription'         => [
+                // The plan paid for; `plan` above is what applies right now.
+                'plan'              => $user->plan,
+                'status'            => $subscription->status->value,
+                'cancelAtPeriodEnd' => $subscription->cancel_at_period_end,
+                'currentPeriodEnd'  => $subscription->current_period_end?->toIso8601String(),
+                'gracePeriodEndsAt' => $subscription->grace_period_ends_at?->toIso8601String(),
+            ],
         ]);
     }
 }
