@@ -8,9 +8,9 @@ use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
 use RuntimeException;
-use Throwable;
 use Stripe\Exception\ExceptionInterface;
 use Stripe\StripeClient;
+use Throwable;
 
 Schedule::command('storage:cleanup')->everyMinute()->withoutOverlapping();
 
@@ -89,7 +89,7 @@ Artisan::command('app:setup {--check : Check billing setup without making change
     }
 
     if ($checkOnly) {
-        if (! $allReady) {
+        if ($allReady === false) {
             $this->warn('Billing is not ready. Run php artisan app:setup, then configure the reported STRIPE_PRICE_* values.');
 
             return Command::FAILURE;
