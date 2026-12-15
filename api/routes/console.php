@@ -15,7 +15,7 @@ Artisan::command('inspire', function (): void {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
 
-Artisan::command('app:setup {--check : Check billing setup without making changes} {--force : Skip the confirmation for live-mode changes}', function (\App\Billing\Stripe\StripePlanSynchronizer $synchronizer): int {
+Artisan::command('app:setup {--check : Check billing setup without making changes} {--force : Skip the confirmation for live-mode changes}', function (App\Billing\Stripe\StripePlanSynchronizer $synchronizer): int {
     $secret = config('cashier.secret');
 
     if (is_string($secret) === false || $secret === '') {
@@ -27,7 +27,7 @@ Artisan::command('app:setup {--check : Check billing setup without making change
     $mode = match (true) {
         str_starts_with($secret, 'sk_test_') => 'test',
         str_starts_with($secret, 'sk_live_') => 'live',
-        default => null,
+        default                              => null,
     };
 
     if ($mode === null) {
@@ -50,7 +50,7 @@ Artisan::command('app:setup {--check : Check billing setup without making change
 
     try {
         $results = $synchronizer->synchronize(new StripeClient($secret), $checkOnly === false);
-    } catch (\RuntimeException $exception) {
+    } catch (RuntimeException $exception) {
         $this->error($exception->getMessage());
 
         return Command::FAILURE;
@@ -59,7 +59,7 @@ Artisan::command('app:setup {--check : Check billing setup without making change
         $this->error('Stripe setup failed. Check the API key permissions and application logs.');
 
         return Command::FAILURE;
-    } catch (\Throwable $exception) {
+    } catch (Throwable $exception) {
         report($exception);
         $this->error('Stripe setup failed. Check the application logs.');
 
@@ -71,16 +71,16 @@ Artisan::command('app:setup {--check : Check billing setup without making change
     foreach ($results as $result) {
         $configuredPrice = config('services.stripe.prices.'.$result['plan']);
         $priceConfigured = is_string($configuredPrice)
-            && $configuredPrice !== ''
-            && $configuredPrice === $result['price_id'];
-        $ready = $result['ready'] && $priceConfigured;
-        $allReady = $allReady && $ready;
+                                  && $configuredPrice !== ''
+                                  && $configuredPrice === $result['price_id'];
+        $ready    = $result['ready'] && $priceConfigured;
+        $allReady = $allReady     && $ready;
 
         $this->line(sprintf(
             '%s: product %s; price %s; %s',
             ucfirst($result['plan']),
             $result['product_id'] ?? 'missing',
-            $result['price_id'] ?? 'missing',
+            $result['price_id']   ?? 'missing',
             $ready ? 'ready' : 'price ID needs configuration',
         ));
     }
