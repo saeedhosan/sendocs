@@ -37,7 +37,7 @@ function stripeListFixture(array $data): array
 
 beforeEach(function (): void {
     config([
-        'cashier.secret' => 'sk_test_sendocs',
+        'cashier.secret'            => 'sk_test_sendocs',
         'services.stripe.prices.pro' => null,
         'services.stripe.prices.max' => null,
     ]);
