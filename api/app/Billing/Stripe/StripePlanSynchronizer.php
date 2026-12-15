@@ -7,6 +7,8 @@ namespace App\Billing\Stripe;
 use App\Billing\Plan;
 use InvalidArgumentException;
 use RuntimeException;
+use Stripe\StripeClient;
+use Stripe\StripeObject;
 
 final class StripePlanSynchronizer
 {
@@ -15,7 +17,7 @@ final class StripePlanSynchronizer
      *
      * @return list<array{plan: string, product_id: ?string, price_id: ?string, ready: bool, changed: bool}>
      */
-    public function synchronize(\Stripe\StripeClient $stripe, bool $write): array
+    public function synchronize(StripeClient $stripe, bool $write): array
     {
         $results = [];
 
@@ -91,7 +93,7 @@ final class StripePlanSynchronizer
         return $results;
     }
 
-    private function product(\Stripe\StripeClient $stripe, \App\Billing\Plan $plan): ?\Stripe\StripeObject
+    private function product(StripeClient $stripe, Plan $plan): ?StripeObject
     {
         $matches = [];
 
@@ -108,7 +110,7 @@ final class StripePlanSynchronizer
         return $matches[0] ?? null;
     }
 
-    private function matchingPrice(\Stripe\StripeClient $stripe, string $productId, \App\Billing\Plan $plan, ?string $configuredPriceId): ?\Stripe\StripeObject
+    private function matchingPrice(StripeClient $stripe, string $productId, Plan $plan, ?string $configuredPriceId): ?StripeObject
     {
         $matching = null;
 
@@ -130,7 +132,7 @@ final class StripePlanSynchronizer
         return $matching;
     }
 
-    private function amount(\App\Billing\Plan $plan): int
+    private function amount(Plan $plan): int
     {
         return match ($plan) {
             Plan::Pro => 1000,
@@ -139,12 +141,12 @@ final class StripePlanSynchronizer
         };
     }
 
-    private function productName(\App\Billing\Plan $plan): string
+    private function productName(Plan $plan): string
     {
         return 'Sendocs '.ucfirst($plan->value);
     }
 
-    private function productDescription(\App\Billing\Plan $plan): string
+    private function productDescription(Plan $plan): string
     {
         return match ($plan) {
             Plan::Pro => 'Sendocs Pro monthly subscription.',
