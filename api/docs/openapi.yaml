@@ -521,7 +521,7 @@ paths:
         "403":
           $ref: "#/components/responses/CsrfFailed"
         "409":
-          description: The owner already has a paid subscription.
+          description: The owner already has a paid subscription (`subscription_exists`), or another billing change is running (`billing_in_progress`).
           content:
             application/json:
               schema:
@@ -534,6 +534,8 @@ paths:
           $ref: "#/components/responses/ValidationFailed"
         "429":
           $ref: "#/components/responses/RateLimited"
+        "502":
+          $ref: "#/components/responses/BillingProviderError"
         "503":
           description: Stripe credentials or the plan's price are not configured.
           content:
@@ -580,7 +582,7 @@ paths:
         "403":
           $ref: "#/components/responses/CsrfFailed"
         "409":
-          description: No paid subscription, or it is past due, canceling, or disputed.
+          description: No paid subscription (`no_subscription`), it is past due, canceling, or disputed (`subscription_not_active`), or another billing change is running (`billing_in_progress`).
           content:
             application/json:
               schema:
@@ -593,6 +595,8 @@ paths:
           $ref: "#/components/responses/ValidationFailed"
         "429":
           $ref: "#/components/responses/RateLimited"
+        "502":
+          $ref: "#/components/responses/BillingProviderError"
         "503":
           $ref: "#/components/responses/BillingUnavailable"
 
@@ -617,6 +621,8 @@ paths:
           $ref: "#/components/responses/NoSubscription"
         "429":
           $ref: "#/components/responses/RateLimited"
+        "502":
+          $ref: "#/components/responses/BillingProviderError"
         "503":
           $ref: "#/components/responses/BillingUnavailable"
 
@@ -639,6 +645,8 @@ paths:
           $ref: "#/components/responses/NoSubscription"
         "429":
           $ref: "#/components/responses/RateLimited"
+        "502":
+          $ref: "#/components/responses/BillingProviderError"
         "503":
           $ref: "#/components/responses/BillingUnavailable"
 
@@ -1195,7 +1203,7 @@ components:
               code: rate_limited
               message: Too many requests. Try again shortly.
     NoSubscription:
-      description: The owner has no paid subscription, or it has already ended.
+      description: The owner has no paid subscription, or it has already ended (`no_subscription`), or another billing change is running (`billing_in_progress`).
       content:
         application/json:
           schema:
@@ -1204,6 +1212,16 @@ components:
             error:
               code: no_subscription
               message: You do not have a paid subscription.
+    BillingProviderError:
+      description: Stripe returned an error or could not be reached. Details are logged, never returned.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            error:
+              code: billing_provider_error
+              message: We could not reach our payment provider. Nothing has changed; try again in a moment.
     BillingUnavailable:
       description: Stripe is not configured.
       content:

@@ -109,13 +109,13 @@ describe('BillingPage', () => {
     const assign = vi.fn()
     vi.stubGlobal('location', { ...window.location, assign })
     usageMock.mockResolvedValue(makeUsage())
-    billing.startCheckout.mockResolvedValue({ url: 'https://checkout.stripe.test/cs_1' })
+    billing.startCheckout.mockResolvedValue({ url: 'https://checkout.stripe.com/c/pay/cs_1' })
     renderPage()
 
     await userEvent.click(await screen.findByRole('button', { name: 'Upgrade to Max' }))
 
     expect(billing.startCheckout).toHaveBeenCalledWith('max')
-    await waitFor(() => expect(assign).toHaveBeenCalledWith('https://checkout.stripe.test/cs_1'))
+    await waitFor(() => expect(assign).toHaveBeenCalledWith('https://checkout.stripe.com/c/pay/cs_1'))
     vi.unstubAllGlobals()
   })
 
@@ -137,6 +137,17 @@ describe('BillingPage', () => {
     renderPage('/account/billing?checkout=cancelled')
 
     expect(await screen.findByText('Checkout cancelled')).toBeInTheDocument()
+  })
+
+  it('does not show a paid plan from the return URL alone', async () => {
+    usageMock.mockResolvedValue(makeUsage())
+    renderPage('/account/billing?checkout=success&plan=max')
+
+    expect(await screen.findByText('Payment received')).toBeInTheDocument()
+    const plans = screen.getByRole('list', { name: 'Plans' })
+    const current = within(plans).getByText('Current plan').closest('li') as HTMLElement
+    expect(within(current).getByText('Free')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Cancel plan' })).not.toBeInTheDocument()
   })
 
   it('rechecks usage while a successful checkout is being confirmed', async () => {
@@ -210,5 +221,19 @@ describe('BillingPage', () => {
     renderPage()
 
     expect(await screen.findByText('A payment is disputed')).toBeInTheDocument()
+  })
+
+  it('refuses to leave for anything but Stripe-hosted Checkout', async () => {
+    const assign = vi.fn()
+    vi.stubGlobal('location', { ...window.location, assign })
+    usageMock.mockResolvedValue(makeUsage())
+    billing.startCheckout.mockResolvedValue({ url: 'https://checkout.stripe.com.evil.example/pay' })
+    renderPage()
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Upgrade to Pro' }))
+
+    expect(await screen.findByText('Something went wrong. Try again in a moment.')).toBeInTheDocument()
+    expect(assign).not.toHaveBeenCalled()
+    vi.unstubAllGlobals()
   })
 })

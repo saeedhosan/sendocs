@@ -7,6 +7,7 @@ namespace App\Providers;
 use App\Auth\Services\SessionService;
 use App\Billing\Contracts\BillingProvider;
 use App\Billing\Stripe\StripeBillingProvider;
+use App\Billing\Stripe\StripeErrorBoundary;
 use App\Billing\Webhooks\SubscriptionEventHandler;
 use App\Billing\Webhooks\WebhookEventHandler;
 use Illuminate\Cache\RateLimiting\Limit;
@@ -32,14 +33,16 @@ class AppServiceProvider extends ServiceProvider
 
         $this->app->bind(WebhookEventHandler::class, SubscriptionEventHandler::class);
 
-        $this->app->bind(BillingProvider::class, static function (): StripeBillingProvider {
+        $this->app->bind(BillingProvider::class, static function (): StripeErrorBoundary {
             $secret = config('services.stripe.secret');
             $secret = is_string($secret) && $secret !== '' ? $secret : null;
 
             /** @var array<string, string|null> $prices */
             $prices = (array) config('services.stripe.prices', []);
 
-            return new StripeBillingProvider(new StripeClient(['api_key' => $secret]), $secret, $prices);
+            return new StripeErrorBoundary(
+                new StripeBillingProvider(new StripeClient(['api_key' => $secret]), $secret, $prices),
+            );
         });
     }
 
