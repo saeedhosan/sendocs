@@ -34,6 +34,9 @@ final class FakeBillingProvider implements BillingProvider
     /** @var list<string> */
     public array $cancelled = [];
 
+    /** @var list<array{0: string, 1: bool}> */
+    public array $cancelAtPeriodEndCalls = [];
+
     public function __construct(public bool $available = true) {}
 
     public function name(): string
@@ -103,6 +106,25 @@ final class FakeBillingProvider implements BillingProvider
             currentPeriodEnd: $current->currentPeriodEnd,
             cancelAtPeriodEnd: false,
             userId: $current->userId,
+        );
+    }
+
+    public function setCancelAtPeriodEnd(string $subscriptionId, bool $cancel): ProviderSubscription
+    {
+        $this->cancelAtPeriodEndCalls[] = [$subscriptionId, $cancel];
+
+        $current = $this->subscriptions[$subscriptionId];
+
+        return $this->subscriptions[$subscriptionId] = new ProviderSubscription(
+            id: $current->id,
+            customerId: $current->customerId,
+            status: $current->status,
+            plan: $current->plan,
+            currentPeriodStart: $current->currentPeriodStart,
+            currentPeriodEnd: $current->currentPeriodEnd,
+            cancelAtPeriodEnd: $cancel,
+            userId: $current->userId,
+            failedPaymentAttempts: $current->failedPaymentAttempts,
         );
     }
 }

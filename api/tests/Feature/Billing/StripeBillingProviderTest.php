@@ -240,3 +240,22 @@ test('cancels a subscription at once without proration', function (): void {
         ->and($http->requests[0]['url'])->toEndWith('/v1/subscriptions/sub_1')
         ->and($http->requests[0]['params'])->toBe(['invoice_now' => 'false', 'prorate' => 'false']);
 });
+
+test('schedules cancellation and returns the updated subscription', function (): void {
+    $http = new RecordingStripeHttpClient([[
+        'id'                   => 'sub_1',
+        'object'               => 'subscription',
+        'customer'             => 'cus_1',
+        'status'               => 'active',
+        'cancel_at_period_end' => true,
+        'metadata'             => [],
+        'items'                => ['object' => 'list', 'data' => []],
+    ]]);
+
+    $subscription = stripeProvider($http)->setCancelAtPeriodEnd('sub_1', true);
+
+    expect($subscription->cancelAtPeriodEnd)->toBeTrue()
+        ->and($http->requests[0]['method'])->toBe('post')
+        ->and($http->requests[0]['url'])->toEndWith('/v1/subscriptions/sub_1')
+        ->and($http->requests[0]['params'])->toBe(['cancel_at_period_end' => 'true', 'expand' => ['latest_invoice']]);
+});
