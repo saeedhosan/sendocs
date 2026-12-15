@@ -66,6 +66,7 @@ The subscription system defines Free, Pro, and Max plans for Sendocs owners and 
 
 - **Provider:** Stripe is the initial provider; the design allows additional providers such as PayPal later.
 - **Checkout:** Use Stripe-hosted Checkout; do not collect or store card details in Sendocs.
+- **Integration:** `stripe/stripe-php` behind `App\Billing\Contracts\BillingProvider` ([TD-010](decisions.md#td-010---stripe-billing-integration)); paid plans stay unavailable until `STRIPE_SECRET` and the plan's price ID are set.
 - **Currency and tax:** Prices are in USD; show applicable taxes separately at checkout based on provider support and applicable requirements.
 - **Invoices:** Provide an invoice or payment receipt for every successful payment, according to provider capabilities.
 
