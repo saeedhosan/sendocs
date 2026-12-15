@@ -32,7 +32,7 @@ final class SetupCommand extends Command
         $mode = match (true) {
             str_starts_with($secret, 'sk_test_') => 'test',
             str_starts_with($secret, 'sk_live_') => 'live',
-            default                              => null,
+            default => null,
         };
 
         if ($mode === null) {
