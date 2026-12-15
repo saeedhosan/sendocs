@@ -51,7 +51,7 @@ jobs:
             - name: Show formatter output for the PR changes
               working-directory: api
               run: |
-                  vendor/bin/pint --dirty
+                  vendor/bin/pint app/Billing/Stripe/StripePlanSynchronizer.php routes/console.php tests/Feature/Billing/StripePlanSetupTest.php
                   git diff -- app/Billing/Stripe/StripePlanSynchronizer.php routes/console.php tests/Feature/Billing/StripePlanSetupTest.php
 
             - name: Test
