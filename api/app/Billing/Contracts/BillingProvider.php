@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Billing\Contracts;
 
 use App\Billing\Data\CheckoutSession;
+use App\Billing\Data\PaymentIssue;
 use App\Billing\Data\ProviderSubscription;
 use App\Billing\Plan;
 use App\Models\User;
@@ -52,4 +53,15 @@ interface BillingProvider
      * Read the subscription's current state from the provider.
      */
     public function retrieveSubscription(string $subscriptionId): ProviderSubscription;
+
+    /**
+     * Read a verified dispute or refund event back from the provider and
+     * return the payment's current state, or null when nothing applies.
+     */
+    public function paymentIssueForEvent(string $eventId): ?PaymentIssue;
+
+    /**
+     * End the subscription at once, without a refund or proration.
+     */
+    public function cancelSubscriptionNow(string $subscriptionId): void;
 }

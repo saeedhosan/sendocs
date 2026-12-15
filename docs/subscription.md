@@ -248,6 +248,8 @@ Starts Stripe-hosted Checkout for a Free owner. The response grants nothing; the
 | Invoice payment failed | Mark subscription past due and begin the three-day grace period |
 | Subscription updated | Synchronize verified plan, billing period, and cancellation state |
 | Subscription deleted | Move the user to Free and preserve existing data |
+| Dispute created or closed | Suspend paid entitlements, restore them, or end the subscription |
+| Charge refunded | End the subscription after a full refund |
 
 **Endpoint**
 
@@ -276,6 +278,7 @@ Starts Stripe-hosted Checkout for a Free owner. The response grants nothing; the
 - **Unknown price:** A price that matches no plan fails the event so it is retried after the price is configured.
 - **Disputes:** Subscription updates never clear `disputed`; only dispute events do.
 - **Payment failures:** A past-due subscription starts `grace_period_ends_at` at the first failure and keeps it through retries; `retry_count` is the latest invoice's failed attempts minus the first. Paid entitlements stop once the grace period ends or `retry_count` reaches three, while `users.plan` is kept. A paid invoice clears both fields and restores access.
+- **Disputes and refunds:** `charge.dispute.*` events read the dispute back from Stripe and match the owner by the charge's customer. An open dispute sets `disputed`; a won (or closed inquiry) dispute lifts it and re-applies the subscription's provider state; a lost dispute cancels the Stripe subscription at once without proration and moves the owner to Free. `charge.refunded` does the same as a lost dispute only for a full refund; partial refunds change nothing.
 - **Stripe settings:** Configure Smart Retries for three retries within three days, then cancel the subscription, so Stripe's own state ends where Sendocs's grace period does.
 
 ## Security

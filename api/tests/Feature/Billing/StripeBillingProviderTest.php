@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Billing\Contracts\BillingProvider;
 use App\Billing\Data\CheckoutSession;
+use App\Billing\Data\PaymentIssue;
 use App\Billing\Data\ProviderSubscription;
 use App\Billing\Plan;
 use App\Billing\Stripe\StripeBillingProvider;
@@ -182,3 +183,60 @@ test('counts failed payment attempts only while the subscription is past due', f
     'active'                 => ['active', ['status' => 'open', 'attempt_count' => 1], 0],
     'no invoice'             => ['past_due', null, 0],
 ]);
+
+test('reads a dispute back to its current outcome', function (string $status, string $kind): void {
+    $http = new RecordingStripeHttpClient([
+        ['id' => 'evt_1', 'object' => 'event', 'type' => 'charge.dispute.created', 'data' => ['object' => ['id' => 'dp_1', 'object' => 'dispute']]],
+        ['id' => 'dp_1', 'object' => 'dispute', 'status' => $status, 'charge' => ['id' => 'ch_1', 'object' => 'charge', 'customer' => 'cus_1']],
+    ]);
+
+    $issue = stripeProvider($http)->paymentIssueForEvent('evt_1');
+
+    expect($issue?->customerId)->toBe('cus_1')
+        ->and($issue?->kind)->toBe($kind)
+        ->and($http->requests[1]['url'])->toEndWith('/v1/disputes/dp_1')
+        ->and($http->requests[1]['params'])->toBe(['expand' => ['charge']]);
+})->with([
+    ['needs_response', PaymentIssue::DISPUTE_OPEN],
+    ['under_review', PaymentIssue::DISPUTE_OPEN],
+    ['won', PaymentIssue::DISPUTE_WON],
+    ['warning_closed', PaymentIssue::DISPUTE_WON],
+    ['lost', PaymentIssue::DISPUTE_LOST],
+]);
+
+test('treats only a full refund as ending the subscription', function (bool $refunded, ?string $kind): void {
+    $http = new RecordingStripeHttpClient([
+        ['id' => 'evt_1', 'object' => 'event', 'type' => 'charge.refunded', 'data' => ['object' => ['id' => 'ch_1', 'object' => 'charge']]],
+        ['id' => 'ch_1', 'object' => 'charge', 'refunded' => $refunded, 'customer' => 'cus_1'],
+    ]);
+
+    expect(stripeProvider($http)->paymentIssueForEvent('evt_1')?->kind)->toBe($kind)
+        ->and($http->requests[1]['url'])->toEndWith('/v1/charges/ch_1');
+})->with([
+    'full'    => [true, PaymentIssue::FULL_REFUND],
+    'partial' => [false, null],
+]);
+
+test('ignores other charge events and charges without a customer', function (): void {
+    $other = new RecordingStripeHttpClient([
+        ['id' => 'evt_1', 'object' => 'event', 'type' => 'charge.succeeded', 'data' => ['object' => ['id' => 'ch_1', 'object' => 'charge']]],
+    ]);
+    $guest = new RecordingStripeHttpClient([
+        ['id' => 'evt_2', 'object' => 'event', 'type' => 'charge.refunded', 'data' => ['object' => ['id' => 'ch_2', 'object' => 'charge']]],
+        ['id' => 'ch_2', 'object' => 'charge', 'refunded' => true, 'customer' => null],
+    ]);
+
+    expect(stripeProvider($other)->paymentIssueForEvent('evt_1'))->toBeNull()
+        ->and(count($other->requests))->toBe(1)
+        ->and(stripeProvider($guest)->paymentIssueForEvent('evt_2'))->toBeNull();
+});
+
+test('cancels a subscription at once without proration', function (): void {
+    $http = new RecordingStripeHttpClient([['id' => 'sub_1', 'object' => 'subscription', 'status' => 'canceled']]);
+
+    stripeProvider($http)->cancelSubscriptionNow('sub_1');
+
+    expect($http->requests[0]['method'])->toBe('delete')
+        ->and($http->requests[0]['url'])->toEndWith('/v1/subscriptions/sub_1')
+        ->and($http->requests[0]['params'])->toBe(['invoice_now' => 'false', 'prorate' => 'false']);
+});

@@ -6,12 +6,15 @@ namespace App\Billing\Stripe;
 
 use App\Billing\Contracts\BillingProvider;
 use App\Billing\Data\CheckoutSession;
+use App\Billing\Data\PaymentIssue;
 use App\Billing\Data\ProviderSubscription;
 use App\Billing\Plan;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use InvalidArgumentException;
 use RuntimeException;
+use Stripe\Charge;
+use Stripe\Dispute;
 use Stripe\Invoice;
 use Stripe\StripeClient;
 use Stripe\StripeObject;
@@ -110,6 +113,44 @@ final readonly class StripeBillingProvider implements BillingProvider
         return is_string($subscription) && $subscription !== '' ? $subscription : null;
     }
 
+    public function paymentIssueForEvent(string $eventId): ?PaymentIssue
+    {
+        $event  = $this->stripe->events->retrieve($eventId);
+        $object = $event->data->object ?? null;
+        $id     = $object instanceof StripeObject ? ($object['id'] ?? null) : null;
+
+        if (! is_string($id) || $id === '') {
+            return null;
+        }
+
+        if (str_starts_with($event->type, 'charge.dispute.')) {
+            $dispute = $this->stripe->disputes->retrieve($id, ['expand' => ['charge']]);
+            $charge  = $dispute->charge;
+
+            $kind = match ($dispute->status) {
+                Dispute::STATUS_WON, Dispute::STATUS_WARNING_CLOSED => PaymentIssue::DISPUTE_WON,
+                Dispute::STATUS_LOST                                => PaymentIssue::DISPUTE_LOST,
+                default                                             => PaymentIssue::DISPUTE_OPEN,
+            };
+
+            return $charge instanceof Charge ? $this->paymentIssue($charge, $kind) : null;
+        }
+
+        if ($event->type === 'charge.refunded') {
+            $charge = $this->stripe->charges->retrieve($id);
+
+            // Partial refunds are goodwill credits and leave the plan alone.
+            return $charge->refunded ? $this->paymentIssue($charge, PaymentIssue::FULL_REFUND) : null;
+        }
+
+        return null;
+    }
+
+    public function cancelSubscriptionNow(string $subscriptionId): void
+    {
+        $this->stripe->subscriptions->cancel($subscriptionId, ['invoice_now' => false, 'prorate' => false]);
+    }
+
     public function retrieveSubscription(string $subscriptionId): ProviderSubscription
     {
         $subscription = $this->stripe->subscriptions->retrieve($subscriptionId, ['expand' => ['latest_invoice']]);
@@ -128,6 +169,14 @@ final readonly class StripeBillingProvider implements BillingProvider
             userId: is_string($userId) && $userId !== '' ? $userId : null,
             failedPaymentAttempts: $this->failedPaymentAttempts($subscription),
         );
+    }
+
+    private function paymentIssue(Charge $charge, string $kind): ?PaymentIssue
+    {
+        $customer = $charge->customer;
+        $customer = $customer instanceof StripeObject ? $customer['id'] : $customer;
+
+        return is_string($customer) && $customer !== '' ? new PaymentIssue($customer, $kind) : null;
     }
 
     private function failedPaymentAttempts(Subscription $subscription): int
