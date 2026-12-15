@@ -7,8 +7,6 @@ namespace App\Billing\Stripe;
 use App\Billing\Plan;
 use InvalidArgumentException;
 use RuntimeException;
-use Stripe\StripeClient;
-use Stripe\StripeObject;
 
 final class StripePlanSynchronizer
 {
@@ -17,7 +15,7 @@ final class StripePlanSynchronizer
      *
      * @return list<array{plan: string, product_id: ?string, price_id: ?string, ready: bool, changed: bool}>
      */
-    public function synchronize(StripeClient $stripe, bool $write): array
+    public function synchronize(\Stripe\StripeClient $stripe, bool $write): array
     {
         $results = [];
 
@@ -93,7 +91,7 @@ final class StripePlanSynchronizer
         return $results;
     }
 
-    private function product(StripeClient $stripe, Plan $plan): ?StripeObject
+    private function product(\Stripe\StripeClient $stripe, Plan $plan): ?\Stripe\StripeObject
     {
         $matches = [];
 
@@ -110,7 +108,7 @@ final class StripePlanSynchronizer
         return $matches[0] ?? null;
     }
 
-    private function matchingPrice(StripeClient $stripe, string $productId, Plan $plan, ?string $configuredPriceId): ?StripeObject
+    private function matchingPrice(\Stripe\StripeClient $stripe, string $productId, Plan $plan, ?string $configuredPriceId): ?\Stripe\StripeObject
     {
         $matching = null;
 
