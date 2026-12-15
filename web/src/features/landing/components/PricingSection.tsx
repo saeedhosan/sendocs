@@ -1,7 +1,8 @@
 import { CheckIcon } from '../../../components/icons'
 import { buttonVariants } from '../../../components/ui/button'
 import { PLANS } from '../../account/lib/plans'
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
+import { useAuth } from '../../../app/providers/useAuth'
 
 const planFeatures = (plan: (typeof PLANS)[number]): string[] => [
   plan.requests,
@@ -11,6 +12,10 @@ const planFeatures = (plan: (typeof PLANS)[number]): string[] => [
 ]
 
 export function PricingSection() {
+  const { status } = useAuth()
+  const location = useLocation()
+  const from = `${location.pathname}${location.search}`
+
   return (
     <section id="pricing" className="flex scroll-mt-24 flex-col gap-8">
       <div className="flex max-w-[36rem] flex-col gap-2">
@@ -58,7 +63,13 @@ export function PricingSection() {
             </ul>
 
             <Link
-              to={plan.id === 'free' ? '/register' : `/register?plan=${plan.id}`}
+              to={
+                plan.id === 'free'
+                  ? '/register'
+                  : status === 'authenticated'
+                    ? `/upgrade/${plan.id}?from=${encodeURIComponent(from)}`
+                    : `/register?redirect=${encodeURIComponent(`/upgrade/${plan.id}?from=${encodeURIComponent(from)}`)}`
+              }
               className={buttonVariants({
                 size: 'lg',
                 variant: plan.id === 'pro' ? 'default' : 'outline',

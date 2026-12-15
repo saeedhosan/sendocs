@@ -1,16 +1,16 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useCallback, useEffect, useState } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
 import { Check } from 'lucide-react'
 import { ErrorState, LoadingState } from '@/components/feedback'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
+import { Button, buttonVariants } from '@/components/ui/button'
 import { Progress } from '@/components/ui/progress'
 import { ApiError } from '@/lib/api/client'
 import { accountApi, billingApi } from '../api'
 import { AccountNavigation } from '../components/AccountNavigation'
-import { formatBytes, isStripeCheckoutUrl, isStripePortalUrl, planName, PLANS } from '../lib/plans'
-import type { AccountUsage, PaidPlanId, PlanId } from '../types'
+import { formatBytes, isStripePortalUrl, planName, PLANS } from '../lib/plans'
+import type { AccountUsage, PlanId } from '../types'
 
 type Status = 'loading' | 'error' | 'ready'
 
@@ -108,13 +108,9 @@ export function BillingPage() {
   const [usage, setUsage] = useState<AccountUsage | null>(null)
   const [searchParams] = useSearchParams()
   const checkoutResult = searchParams.get('checkout')
-  const requestedPlan = searchParams.get('plan')
-  const planToPurchase: PaidPlanId | null =
-    requestedPlan === 'pro' || requestedPlan === 'max' ? requestedPlan : null
   const [notice] = useState<Notice | null>(() => checkoutNotice(checkoutResult))
   const [pending, setPending] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
-  const checkoutStarted = useRef(false)
 
   const load = useCallback((signal?: AbortSignal) => {
     return accountApi
@@ -178,27 +174,9 @@ export function BillingPage() {
     [],
   )
 
-  const startCheckout = useCallback((plan: PaidPlanId) => {
-    redirectTo(`plan:${plan}`, () => billingApi.startCheckout(plan), isStripeCheckoutUrl)
-  }, [redirectTo])
-
   function openPortal() {
     redirectTo('portal', () => billingApi.openPortal(), isStripePortalUrl)
   }
-
-  useEffect(() => {
-    if (
-      checkoutStarted.current ||
-      planToPurchase === null ||
-      status !== 'ready' ||
-      usage?.subscription.status !== 'free'
-    ) {
-      return
-    }
-
-    checkoutStarted.current = true
-    startCheckout(planToPurchase)
-  }, [planToPurchase, startCheckout, status, usage])
 
   function planAction(planId: PlanId, current: AccountUsage['subscription']) {
     if (planId === 'free') {
@@ -206,13 +184,15 @@ export function BillingPage() {
     }
 
     const busy = pending !== null
-    const loading = pending === `plan:${planId}`
 
     if (current.status === 'free') {
       return (
-        <Button className="mt-4 w-full" disabled={busy} onClick={() => startCheckout(planId)}>
-          {loading ? 'Opening checkout…' : `Upgrade to ${planName(planId)}`}
-        </Button>
+        <Link
+          className={`${buttonVariants({ size: 'default' })} mt-4 w-full`}
+          to={`/upgrade/${planId}?from=${encodeURIComponent('/account/billing')}`}
+        >
+          Upgrade to {planName(planId)}
+        </Link>
       )
     }
 
