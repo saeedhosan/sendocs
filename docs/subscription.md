@@ -80,14 +80,17 @@ The subscription system defines Free, Pro, and Max plans for Sendocs owners and 
 
 The paid Stripe catalog is synchronized from the plan definitions in this document.
 
-- **Command:** `App\Console\Commands\SetupCommand` handles `php artisan app:setup` from the API application directory to create or reuse the Sendocs Pro and Max products and their monthly USD prices.
+- **Command:** `App\Console\Commands\SetupCommand` handles `php artisan app:setup` from the API application directory to create or reuse the Sendocs Pro and Max products and their monthly USD prices. It also configures the Stripe webhook endpoint when `--webhook-url` is given.
 - **Idempotency:** Products are identified by the `sendocs_plan` metadata key. Existing active monthly prices with the documented amount are reused; a missing or changed amount creates a new price.
 - **Price history:** Never change or deactivate an existing price as part of setup. Existing subscriptions keep their original price; new checkouts use the configured current price ID.
 - **Mode:** The command detects Test or Live mode from `STRIPE_SECRET`. Live-mode writes require interactive confirmation; `--force` skips that confirmation for an intentional automated run.
 - **Read-only check:** `php artisan app:setup --check` checks the Stripe catalog and confirms active monthly prices exist for each paid plan. It does not create or update Stripe resources.
 - **Environment:** The API discovers active monthly prices from Stripe using the `sendocs_plan` metadata on each price. No plan price IDs are stored in application environment variables.
 - **Database:** No plan table or plan seeder is needed. `App\\Billing\\Plan` remains the source of truth for entitlements; Cashier creates customer subscription records through checkout and webhooks.
-- **Operations:** The command does not configure the Stripe Customer Portal or webhook endpoint, and it never runs database migrations. Configure the portal and `POST /api/v1/billing/webhooks/stripe` separately in the Stripe Dashboard.
+- **Webhook setup:** `--webhook-url=https://your-domain.com/api/v1/billing/webhooks/stripe` is opt-in; without it, the command only touches the catalog. With it, the command creates the endpoint if none matches, reuses and reconciles a matching endpoint, subscribes to the events in [Webhooks](#webhooks), and tags it with `sendocs=billing` metadata.
+- **Webhook secret:** A newly created endpoint's signing secret is printed once. Copy it into deployment secrets as `STRIPE_WEBHOOK_SECRET=whsec_...`. Stripe does not expose an existing endpoint's secret again, so reuse prints no secret.
+- **Local development:** Do not create a production webhook for localhost; the command skips local URLs. Use `stripe listen --forward-to localhost:8000/api/v1/billing/webhooks/stripe` and set the separate local secret it prints.
+- **Operations:** The command does not configure the Stripe Customer Portal and never runs database migrations. Configure the portal separately in the Stripe Dashboard.
 
 ## Subscription Lifecycle
 
@@ -266,12 +269,12 @@ Plan changes, cancellation, resuming, payment methods, and invoices are handled 
 
 **Events**
 
-| Event                                                               | Action                                                                                                                   |
-| ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `customer.subscription.created`                                     | Read back from Stripe; Cashier records the subscription; Sendocs records its billing period                              |
-| `customer.subscription.updated`                                     | Read back from Stripe; Cashier updates status, price, and cancellation date; a new billing period resets `requests_used` |
-| `customer.subscription.deleted`                                     | Read back from Stripe; Cashier marks the subscription ended; the owner moves to Free and keeps their data                |
-| `customer.updated`, `customer.deleted`, `invoice.payment_succeeded` | Handled by Cashier                                                                                                       |
+| Event                                                                                                                       | Action                                                                                                                   |
+| --------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `customer.subscription.created`                                                                                             | Read back from Stripe; Cashier records the subscription; Sendocs records its billing period                              |
+| `customer.subscription.updated`                                                                                             | Read back from Stripe; Cashier updates status, price, and cancellation date; a new billing period resets `requests_used` |
+| `customer.subscription.deleted`                                                                                             | Read back from Stripe; Cashier marks the subscription ended; the owner moves to Free and keeps their data                |
+| `customer.updated`, `customer.deleted`, `invoice.payment_succeeded`, `invoice.payment_action_required`                     | Handled by Cashier                                                                                                       |
 
 **Endpoint**
 
