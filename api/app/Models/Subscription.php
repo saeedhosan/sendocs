@@ -36,6 +36,12 @@ class Subscription extends Model
 
     use HasUuids;
 
+    /** Days of paid access kept after a renewal payment first fails. */
+    public const int GRACE_PERIOD_DAYS = 3;
+
+    /** Failed renewal retries after which paid access ends. */
+    public const int MAX_PAYMENT_RETRIES = 3;
+
     /** @var array<string, mixed> */
     protected $attributes = [
         'status'               => 'free',
@@ -43,6 +49,17 @@ class Subscription extends Model
         'cancel_at_period_end' => false,
         'retry_count'          => 0,
     ];
+
+    /**
+     * Whether a failed renewal has used up its grace period or its retries,
+     * so paid entitlements no longer apply.
+     */
+    public function paymentGraceExpired(): bool
+    {
+        return $this->status === SubscriptionStatus::PastDue
+            && ($this->retry_count >= self::MAX_PAYMENT_RETRIES
+                || ($this->grace_period_ends_at !== null && $this->grace_period_ends_at->isPast()));
+    }
 
     /** @return BelongsTo<User, $this> */
     public function user(): BelongsTo

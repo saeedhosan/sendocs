@@ -34,3 +34,15 @@ test('a disputed paid subscription receives Free entitlements but keeps its plan
     expect($owner->effectivePlan())->toBe(Plan::Free)
         ->and($owner->plan)->toBe(User::PLAN_MAX);
 });
+
+test('a failed renewal keeps paid entitlements until its grace period or retries run out', function (array $state, Plan $expected): void {
+    $owner = User::factory()->create();
+    $owner->forceFill(['plan' => User::PLAN_PRO])->save();
+    $owner->subscription->forceFill(['status' => SubscriptionStatus::PastDue, ...$state])->save();
+
+    expect($owner->fresh()->effectivePlan())->toBe($expected);
+})->with([
+    'in grace'        => [fn (): array => ['grace_period_ends_at' => now()->addDay(), 'retry_count' => 2], Plan::Pro],
+    'grace ended'     => [fn (): array => ['grace_period_ends_at' => now()->subMinute(), 'retry_count' => 1], Plan::Free],
+    'retries used up' => [fn (): array => ['grace_period_ends_at' => now()->addDay(), 'retry_count' => 3], Plan::Free],
+]);

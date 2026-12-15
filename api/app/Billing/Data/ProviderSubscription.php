@@ -32,5 +32,7 @@ final readonly class ProviderSubscription
         public ?CarbonImmutable $currentPeriodEnd,
         public bool $cancelAtPeriodEnd,
         public ?string $userId,
+        /** Failed collection attempts on the latest unpaid invoice; 0 when paid. */
+        public int $failedPaymentAttempts = 0,
     ) {}
 }
