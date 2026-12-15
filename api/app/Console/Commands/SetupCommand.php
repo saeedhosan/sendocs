@@ -76,16 +76,16 @@ final class SetupCommand extends Command
         foreach ($results as $result) {
             $configuredPrice = config('services.stripe.prices.'.$result['plan']);
             $priceConfigured = is_string($configuredPrice)
-                && $configuredPrice !== ''
-                && $configuredPrice === $result['price_id'];
-            $ready = $result['ready'] && $priceConfigured;
-            $allReady = $allReady && $ready;
+                                      && $configuredPrice !== ''
+                                      && $configuredPrice === $result['price_id'];
+            $ready    = $result['ready'] && $priceConfigured;
+            $allReady = $allReady     && $ready;
 
             $this->line(sprintf(
                 '%s: product %s; price %s; %s',
                 ucfirst($result['plan']),
                 $result['product_id'] ?? 'missing',
-                $result['price_id'] ?? 'missing',
+                $result['price_id']   ?? 'missing',
                 $ready ? 'ready' : 'price ID needs configuration',
             ));
         }
