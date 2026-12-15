@@ -545,6 +545,52 @@ paths:
                   code: billing_unavailable
                   message: Paid plans are not available right now. Try again later.
 
+  /api/v1/billing/subscription/cancel:
+    post:
+      tags: [Billing]
+      operationId: cancelSubscription
+      summary: Cancel the paid subscription at the end of the current period.
+      description: |
+        Paid access and usage continue until the period ends. Repeating the
+        request while cancellation is already scheduled changes nothing.
+      security: [{ sessionCookie: [] }, { csrfToken: [] }]
+      x-rate-limit: { limit: 10, window: 60, key: user }
+      responses:
+        "204":
+          description: Cancellation is scheduled.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/CsrfFailed"
+        "409":
+          $ref: "#/components/responses/NoSubscription"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "503":
+          $ref: "#/components/responses/BillingUnavailable"
+
+  /api/v1/billing/subscription/resume:
+    post:
+      tags: [Billing]
+      operationId: resumeSubscription
+      summary: Withdraw a scheduled cancellation before the period ends.
+      description: Repeating the request when no cancellation is scheduled changes nothing.
+      security: [{ sessionCookie: [] }, { csrfToken: [] }]
+      x-rate-limit: { limit: 10, window: 60, key: user }
+      responses:
+        "204":
+          description: The subscription renews as usual.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/CsrfFailed"
+        "409":
+          $ref: "#/components/responses/NoSubscription"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "503":
+          $ref: "#/components/responses/BillingUnavailable"
+
   /api/v1/billing/webhooks/stripe:
     post:
       tags: [Billing]
@@ -1097,6 +1143,26 @@ components:
             error:
               code: rate_limited
               message: Too many requests. Try again shortly.
+    NoSubscription:
+      description: The owner has no paid subscription, or it has already ended.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            error:
+              code: no_subscription
+              message: You do not have a paid subscription.
+    BillingUnavailable:
+      description: Stripe is not configured.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            error:
+              code: billing_unavailable
+              message: Billing is not available right now. Try again later.
     InternalError:
       description: Unexpected error; internal details are never returned.
       content:

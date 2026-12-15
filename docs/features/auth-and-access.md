@@ -255,6 +255,7 @@ Every Other Session Revoked
 - **Response:** `204` - no content, with the session cookie expired
 - **Failure:** `400` - the account has no password (Google-only)
 - **Failure:** `401` - wrong password
+- **Failure:** `409` `paid_subscription_active` - a paid subscription has not ended yet ([subscription.md](../subscription.md))
 - **Failure:** `422` - `confirm` does not match
 - **Failure:** `429` - rate limited (120 per minute per owner)
 

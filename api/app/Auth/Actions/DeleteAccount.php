@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace App\Auth\Actions;
 
 use App\Auth\Services\SessionService;
+use App\Billing\SubscriptionStatus;
 use App\Exceptions\ApiException;
 use App\Models\RequestItem;
+use App\Models\Subscription;
 use App\Models\User;
 use App\Storage\StorageDeletionOutbox;
 use Illuminate\Support\Facades\DB;
@@ -44,6 +46,15 @@ final readonly class DeleteAccount
 
             if (! $lockedUser instanceof User) {
                 return;
+            }
+
+            // A paid subscription would keep billing a deleted account.
+            if (Subscription::query()->where('user_id', $lockedUser->getKey())->where('status', '!=', SubscriptionStatus::Free)->exists()) {
+                throw new ApiException(
+                    'paid_subscription_active',
+                    'Cancel your paid subscription and wait for it to end before deleting your account.',
+                    409,
+                );
             }
 
             // Lock every item, including empty ones, so an upload cannot insert

@@ -64,4 +64,10 @@ interface BillingProvider
      * End the subscription at once, without a refund or proration.
      */
     public function cancelSubscriptionNow(string $subscriptionId): void;
+
+    /**
+     * Schedule or withdraw cancellation at the end of the current period and
+     * return the subscription's resulting state.
+     */
+    public function setCancelAtPeriodEnd(string $subscriptionId, bool $cancel): ProviderSubscription;
 }
