@@ -44,12 +44,6 @@ jobs:
               working-directory: api
               run: composer install --prefer-dist --no-interaction --no-progress
 
-            - name: Diagnose Pint formatting
-              working-directory: api
-              run: |
-                  vendor/bin/pint app/Console/Commands/SetupCommand.php
-                  git diff -- app/Console/Commands/SetupCommand.php
-
             - name: Generate application key
               working-directory: api
               run: php artisan key:generate
