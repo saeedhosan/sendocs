@@ -44,10 +44,9 @@ return [
         'state_lifetime_minutes' => 10,
     ],
 
+    // Keys and the webhook secret are read by Laravel Cashier (config/cashier.php).
     'stripe' => [
-        'secret'         => env('STRIPE_SECRET'),
-        'webhook_secret' => env('STRIPE_WEBHOOK_SECRET'),
-        'prices'         => [
+        'prices' => [
             'pro' => env('STRIPE_PRICE_PRO'),
             'max' => env('STRIPE_PRICE_MAX'),
         ],

@@ -105,7 +105,6 @@ test.describe('account profile', () => {
             status: 'free',
             cancelAtPeriodEnd: false,
             currentPeriodEnd: null,
-            gracePeriodEndsAt: null,
           },
         }),
       ),

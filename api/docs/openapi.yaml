@@ -553,8 +553,8 @@ paths:
       operationId: changePlan
       summary: Move an active subscription between Pro and Max.
       description: |
-        An upgrade is invoiced for the prorated difference at once and applies
-        only when that payment succeeds. A downgrade is scheduled for the next
+        An upgrade is invoiced and charged for the prorated difference at once;
+        if that payment fails, Stripe refuses the change and the plan is unchanged. A downgrade is scheduled for the next
         renewal. Choosing the current plan withdraws a scheduled downgrade.
       security: [{ sessionCookie: [] }, { csrfToken: [] }]
       x-rate-limit: { limit: 10, window: 60, key: user }
@@ -657,8 +657,10 @@ paths:
       summary: Receive a Stripe webhook event.
       description: |
         Called by Stripe, not the browser. The `Stripe-Signature` header is
-        verified before the payload is trusted. Only the event ID and type are
-        recorded; a repeated event ID is acknowledged without a second record.
+        verified before the payload is trusted. The event is handled in the
+        request by Laravel Cashier and Sendocs's additions; event types with no
+        handler are acknowledged with no change. Repeating an event leaves the
+        same state. Any other failure answers 5xx and Stripe retries.
       security: []
       x-rate-limit: { limit: 600, window: 60, key: ip }
       parameters:
@@ -676,15 +678,7 @@ paths:
               description: A Stripe event object.
       responses:
         "200":
-          description: The event was verified and recorded, or was already recorded.
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [received]
-                properties:
-                  received:
-                    type: boolean
+          description: The event was verified and handled. The body is not part of the contract.
         "400":
           description: The signature is missing, forged, or outside the tolerance.
           content:
@@ -1474,12 +1468,12 @@ components:
 
         subscription:
           type: object
-          required: [plan, status, cancelAtPeriodEnd, currentPeriodEnd, gracePeriodEndsAt]
+          required: [plan, status, cancelAtPeriodEnd, currentPeriodEnd]
           properties:
             plan:
               type: string
               enum: [free, pro, max]
-              description: The plan paid for. It differs from the top-level `plan` while a dispute or an expired payment grace period suspends paid access.
+              description: The plan paid for. It differs from the top-level `plan` while a dispute suspends paid access.
             status:
               type: string
               enum: [free, active, past_due, canceling, disputed]
@@ -1490,11 +1484,6 @@ components:
               format: date-time
               nullable: true
               description: Renewal date, or the date access ends when canceling. Null on Free.
-            gracePeriodEndsAt:
-              type: string
-              format: date-time
-              nullable: true
-              description: Set while a renewal payment is failing.
     StartCheckoutInput:
       type: object
       required: [plan]

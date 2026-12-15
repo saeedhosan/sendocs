@@ -17,8 +17,8 @@ final class CheckoutController
         /** @var User $owner */
         $owner = $request->user();
 
-        $session = $startCheckout->handle($owner, Plan::from((string) $request->validated('plan')));
+        $url = $startCheckout->handle($owner, Plan::from((string) $request->validated('plan')));
 
-        return response()->json(['url' => $session->url]);
+        return response()->json(['url' => $url]);
     }
 }

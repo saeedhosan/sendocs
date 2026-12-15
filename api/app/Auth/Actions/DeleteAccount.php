@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Auth\Actions;
 
 use App\Auth\Services\SessionService;
-use App\Billing\SubscriptionStatus;
 use App\Exceptions\ApiException;
 use App\Models\RequestItem;
 use App\Models\Subscription;
@@ -48,8 +47,14 @@ final readonly class DeleteAccount
                 return;
             }
 
-            // A paid subscription would keep billing a deleted account.
-            if (Subscription::query()->where('user_id', $lockedUser->getKey())->where('status', '!=', SubscriptionStatus::Free)->exists()) {
+            // A paid subscription would keep billing a deleted account, so every
+            // subscription must have ended, not just be set to cancel.
+            $billing = Subscription::query()
+                ->where('user_id', $lockedUser->getKey())
+                ->where(static fn ($query) => $query->whereNull('ends_at')->orWhere('ends_at', '>', now()))
+                ->exists();
+
+            if ($billing) {
                 throw new ApiException(
                     'paid_subscription_active',
                     'Cancel your paid subscription and wait for it to end before deleting your account.',

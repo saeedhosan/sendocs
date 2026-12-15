@@ -53,15 +53,9 @@ function subscriptionNotice(usage: AccountUsage): Notice | null {
   const paidPlan = planName(subscription.plan)
 
   if (subscription.status === 'past_due') {
-    const deadline =
-      subscription.gracePeriodEndsAt === null ? '' : ` before ${formatDate(subscription.gracePeriodEndsAt)}`
-
     return {
       title: 'Your last payment failed',
-      description:
-        usage.plan === 'free'
-          ? `Free limits apply until the open ${paidPlan} invoice is paid. Use the payment link Stripe emailed you.`
-          : `Pay the open invoice from the link Stripe emailed you${deadline} to keep ${paidPlan}.`,
+      description: `Pay the open invoice from the link Stripe emailed you to keep ${paidPlan}. Stripe retries the payment for a few days, then ends the plan.`,
       tone: 'destructive',
     }
   }

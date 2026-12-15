@@ -32,5 +32,9 @@
         <env name="SESSION_DRIVER" value="array"/>
         <env name="TELESCOPE_ENABLED" value="false"/>
         <env name="NIGHTWATCH_ENABLED" value="false"/>
+        <env name="STRIPE_SECRET" value="sk_test_sendocs" force="true"/>
+        <env name="STRIPE_WEBHOOK_SECRET" value="whsec_test_sendocs" force="true"/>
+        <env name="STRIPE_PRICE_PRO" value="price_pro" force="true"/>
+        <env name="STRIPE_PRICE_MAX" value="price_max" force="true"/>
     </php>
 </phpunit>

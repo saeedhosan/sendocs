@@ -11,7 +11,7 @@ Route::prefix('v1')->group(function (): void {
     Route::middleware('auth:owner')->group(base_path('routes/v1/owner.php'));
 
     // Called by Stripe, not the browser: no session or CSRF, signature only.
-    Route::post('billing/webhooks/stripe', StripeWebhookController::class)
+    Route::post('billing/webhooks/stripe', [StripeWebhookController::class, 'handleWebhook'])
         ->middleware('throttle:billing.webhooks')
         ->name('billing.webhooks.stripe');
 });

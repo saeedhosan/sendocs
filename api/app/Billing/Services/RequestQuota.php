@@ -8,10 +8,11 @@ use App\Exceptions\ApiException;
 use App\Models\Subscription;
 use App\Models\User;
 use Illuminate\Support\Carbon;
+use LogicException;
 
 /**
  * Request-creation quota. Free usage is lifetime and lives on the user; paid
- * usage is per billing period and lives on the subscription record.
+ * usage is per billing period and lives on the owner's Cashier subscription.
  */
 final readonly class RequestQuota
 {
@@ -68,15 +69,12 @@ final readonly class RequestQuota
         $lockedOwner->increment('free_requests_used');
     }
 
+    /**
+     * The paid subscription whose period counter applies; only called while
+     * the effective plan is paid, which requires a valid subscription.
+     */
     private function subscription(User $owner): Subscription
     {
-        $subscription = $owner->subscription;
-
-        if ($subscription === null) {
-            $subscription = $owner->subscription()->firstOrCreate([]);
-            $owner->setRelation('subscription', $subscription);
-        }
-
-        return $subscription;
+        return $owner->planSubscription() ?? throw new LogicException('A paid plan requires a subscription.');
     }
 }

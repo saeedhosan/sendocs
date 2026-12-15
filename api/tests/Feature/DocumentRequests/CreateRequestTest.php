@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 use App\Auth\Services\CsrfTokenService;
 use App\Auth\Services\SessionService;
-use App\Billing\SubscriptionStatus;
+use App\Billing\Plan;
 use App\Models\DocumentRequest;
 use App\Models\RequestItem;
 use App\Models\User;
@@ -186,28 +186,24 @@ test('Free owners have no separate active request cap', function (): void {
 });
 
 test('Pro and Max owners spend their billing-period quota, not the Free counter', function (): void {
-    foreach ([User::PLAN_PRO => 25, User::PLAN_MAX => 100] as $plan => $limit) {
-        $owner = User::factory()->create();
-        $owner->forceFill(['plan' => $plan])->save();
-        $owner->subscription->forceFill([
-            'status'        => SubscriptionStatus::Active,
-            'requests_used' => $limit - 1,
-        ])->save();
+    foreach (['pro' => 25, 'max' => 100] as $plan => $limit) {
+        $owner        = User::factory()->create();
+        $subscription = subscribe($owner, Plan::from($plan), ['requests_used' => $limit - 1]);
 
         createRequestAsOwner(['title' => 'Last one'], $owner)['response']->assertCreated();
         createRequestAsOwner(['title' => 'Over'], $owner)['response']
             ->assertStatus(409)
             ->assertJsonPath('error.code', 'request_creation_quota_exhausted');
 
-        expect($owner->fresh()->subscription->requests_used)->toBe($limit)
+        expect($subscription->fresh()->requests_used)->toBe($limit)
             ->and($owner->fresh()->free_requests_used)->toBe(0);
     }
 });
 
 test('a disputed paid subscription receives Free limits', function (): void {
     $owner = User::factory()->create();
-    $owner->forceFill(['plan' => User::PLAN_MAX, 'free_requests_used' => 5])->save();
-    $owner->subscription->forceFill(['status' => SubscriptionStatus::Disputed])->save();
+    $owner->forceFill(['free_requests_used' => 5])->save();
+    subscribe($owner, Plan::Max, ['disputed_at' => now()]);
 
     createRequestAsOwner([], $owner)['response']
         ->assertStatus(409)
@@ -220,10 +216,12 @@ test('a disputed paid subscription receives Free limits', function (): void {
 });
 
 test('limits items per request by plan', function (): void {
-    foreach ([User::PLAN_FREE => 5, User::PLAN_PRO => 10, User::PLAN_MAX => 20] as $plan => $limit) {
+    foreach (['free' => 5, 'pro' => 10, 'max' => 20] as $plan => $limit) {
         $owner = User::factory()->create();
-        $owner->forceFill(['plan' => $plan])->save();
-        $owner->subscription->forceFill(['status' => $plan === User::PLAN_FREE ? SubscriptionStatus::Free : SubscriptionStatus::Active])->save();
+
+        if (Plan::from($plan)->isPaid()) {
+            subscribe($owner, Plan::from($plan));
+        }
 
         createRequestAsOwner(['items' => array_fill(0, $limit + 1, ['label' => 'Item'])], $owner)['response']
             ->assertStatus(422);
@@ -254,7 +252,7 @@ test('locks the owner row while creating a request', function (): void {
 
 test('rate limits request creation to 120 attempts per minute per owner', function (): void {
     $owner = User::factory()->create();
-    $owner->forceFill(['plan' => User::PLAN_MAX])->save();
+    subscribe($owner, Plan::Max);
     $session = app(SessionService::class)->issue($owner);
     test()->withCredentials();
     useDevice(queuedSessionToken());

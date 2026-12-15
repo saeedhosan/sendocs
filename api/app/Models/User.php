@@ -7,71 +7,70 @@ namespace App\Models;
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
 
 use App\Billing\Plan;
-use App\Billing\SubscriptionStatus;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
-use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Laravel\Cashier\Billable;
 
 #[Fillable(['name', 'email', 'password', 'provider'])]
-#[Hidden(['password', 'remember_token', 'plan', 'free_requests_used'])]
+#[Hidden(['password', 'remember_token', 'free_requests_used', 'stripe_id', 'pm_type', 'pm_last_four', 'trial_ends_at'])]
 /**
- * @property string $plan
  * @property int $free_requests_used
- * @property-read Subscription|null $subscription
+ * @property string|null $stripe_id
  */
 class User extends Authenticatable
 {
+    use Billable;
     use HasFactory;
     use HasUuids;
     use Notifiable;
 
-    public const PLAN_FREE = 'free';
-
-    public const PLAN_PRO = 'pro';
-
-    public const PLAN_MAX = 'max';
-
     /** @var array<string, mixed> */
     protected $attributes = [
-        'plan'               => self::PLAN_FREE,
         'free_requests_used' => 0,
     ];
 
-    /** @return HasOne<Subscription, $this> */
-    public function subscription(): HasOne
+    /**
+     * The owner's plan subscription, if one has ever been started.
+     */
+    public function planSubscription(): ?Subscription
     {
-        return $this->hasOne(Subscription::class);
+        $subscription = $this->subscription(Subscription::DEFAULT);
+
+        return $subscription instanceof Subscription ? $subscription : null;
     }
 
     /**
-     * The plan whose limits apply now. A disputed subscription keeps its paid
-     * plan identifier but receives Free entitlements until it is resolved.
+     * The paid plan the owner is subscribed to, or Free when no paid
+     * subscription is valid. A dispute does not change this; see effectivePlan().
+     */
+    public function subscribedPlan(): Plan
+    {
+        $subscription = $this->planSubscription();
+
+        if (! $subscription instanceof Subscription || ! $subscription->valid()) {
+            return Plan::Free;
+        }
+
+        return $subscription->plan() ?? Plan::Free;
+    }
+
+    /**
+     * The plan whose limits apply now. An open payment dispute keeps the paid
+     * subscription but receives Free entitlements until it is resolved.
      */
     public function effectivePlan(): Plan
     {
-        $plan = Plan::from($this->plan);
+        $plan = $this->subscribedPlan();
 
-        $subscription = $this->subscription;
-
-        // A dispute, or a failed renewal past its grace period, suspends paid access.
-        if ($plan->isPaid() && $subscription instanceof Subscription
-                            && ($subscription->status === SubscriptionStatus::Disputed || $subscription->paymentGraceExpired())) {
+        if ($plan->isPaid() && $this->planSubscription()?->isDisputed() === true) {
             return Plan::Free;
         }
 
         return $plan;
-    }
-
-    protected static function booted(): void
-    {
-        // Every user keeps exactly one current subscription-state record.
-        static::created(static function (User $user): void {
-            $user->subscription()->create(['status' => SubscriptionStatus::Free]);
-        });
     }
 
     /**
@@ -85,6 +84,7 @@ class User extends Authenticatable
             'email_verified_at'  => 'datetime',
             'password'           => 'hashed',
             'free_requests_used' => 'integer',
+            'trial_ends_at'      => 'datetime',
         ];
     }
 }

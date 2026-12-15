@@ -38,7 +38,7 @@ final class PortalController
     private function view(Request $request): JsonResponse
     {
         $portalRequest = $this->portalRequest($request);
-        $portalRequest->load(['items.document', 'owner.subscription']);
+        $portalRequest->load(['items.document', 'owner.subscriptions']);
 
         return response()->json(
             PortalViewResource::make($portalRequest)->resolve($request),

@@ -4,90 +4,31 @@ declare(strict_types=1);
 
 namespace App\Billing\Stripe;
 
-use App\Billing\Contracts\BillingProvider;
-use App\Billing\Data\CheckoutSession;
-use App\Billing\Data\PaymentIssue;
-use App\Billing\Data\ProviderSubscription;
-use App\Billing\Plan;
 use App\Exceptions\ApiException;
-use App\Models\User;
 use Closure;
+use Laravel\Cashier\Exceptions\CustomerAlreadyCreated;
+use Laravel\Cashier\Exceptions\InvalidCustomer;
+use Laravel\Cashier\Exceptions\SubscriptionUpdateFailure;
 use Stripe\Exception\ExceptionInterface;
 
 /**
  * Keeps Stripe's own error text, request IDs, and parameter names out of API
- * responses: a Stripe failure is reported in full and answered with a generic
- * `502 billing_provider_error`.
+ * responses: a Stripe or Cashier failure is reported in full and answered
+ * with a generic `502 billing_provider_error`.
  */
-final readonly class StripeErrorBoundary implements BillingProvider
+final class StripeErrorBoundary
 {
-    public function __construct(private BillingProvider $stripe) {}
-
-    public function name(): string
-    {
-        return $this->stripe->name();
-    }
-
-    public function supports(Plan $plan): bool
-    {
-        return $this->stripe->supports($plan);
-    }
-
-    public function createCustomer(User $user): string
-    {
-        return $this->guard(fn (): string => $this->stripe->createCustomer($user));
-    }
-
-    public function createCheckoutSession(User $user, string $customerId, Plan $plan, string $successUrl, string $cancelUrl): CheckoutSession
-    {
-        return $this->guard(fn (): CheckoutSession => $this->stripe->createCheckoutSession($user, $customerId, $plan, $successUrl, $cancelUrl));
-    }
-
-    public function subscriptionIdForEvent(string $eventId): ?string
-    {
-        return $this->guard(fn (): ?string => $this->stripe->subscriptionIdForEvent($eventId));
-    }
-
-    public function retrieveSubscription(string $subscriptionId): ProviderSubscription
-    {
-        return $this->guard(fn (): ProviderSubscription => $this->stripe->retrieveSubscription($subscriptionId));
-    }
-
-    public function paymentIssueForEvent(string $eventId): ?PaymentIssue
-    {
-        return $this->guard(fn (): ?PaymentIssue => $this->stripe->paymentIssueForEvent($eventId));
-    }
-
-    public function cancelSubscriptionNow(string $subscriptionId): void
-    {
-        $this->guard(function () use ($subscriptionId): null {
-            $this->stripe->cancelSubscriptionNow($subscriptionId);
-
-            return null;
-        });
-    }
-
-    public function setCancelAtPeriodEnd(string $subscriptionId, bool $cancel): ProviderSubscription
-    {
-        return $this->guard(fn (): ProviderSubscription => $this->stripe->setCancelAtPeriodEnd($subscriptionId, $cancel));
-    }
-
-    public function changePlan(string $subscriptionId, Plan $plan): ProviderSubscription
-    {
-        return $this->guard(fn (): ProviderSubscription => $this->stripe->changePlan($subscriptionId, $plan));
-    }
-
     /**
      * @template T
      *
      * @param  Closure(): T  $call
      * @return T
      */
-    private function guard(Closure $call): mixed
+    public function run(Closure $call): mixed
     {
         try {
             return $call();
-        } catch (ExceptionInterface $exception) {
+        } catch (ExceptionInterface|CustomerAlreadyCreated|InvalidCustomer|SubscriptionUpdateFailure $exception) {
             report($exception);
 
             throw new ApiException(

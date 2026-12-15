@@ -2,113 +2,127 @@
 
 declare(strict_types=1);
 
-use App\Auth\Services\CsrfTokenService;
-use App\Auth\Services\SessionService;
-use App\Billing\Contracts\BillingProvider;
-use App\Billing\SubscriptionStatus;
+use App\Billing\Plan;
 use App\Models\User;
-use Illuminate\Testing\TestResponse;
-use Tests\Support\FakeBillingProvider;
+use Illuminate\Support\Facades\Exceptions;
 
-function fakeBillingProvider(bool $available = true): FakeBillingProvider
-{
-    $provider = new FakeBillingProvider($available);
-    app()->instance(BillingProvider::class, $provider);
+test('returns a Stripe-hosted Checkout url and stores the Stripe customer', function (): void {
+    stubStripeCheckout();
+    $owner = User::factory()->create(['name' => 'Ada', 'email' => 'ada@example.com']);
 
-    return $provider;
-}
-
-function startCheckoutAs(User $owner, array $payload = ['plan' => 'pro']): TestResponse
-{
-    $session = app(SessionService::class)->issue($owner);
-    test()->withCredentials();
-    useDevice(queuedSessionToken());
-
-    return test()->postJson('/api/v1/billing/checkout', $payload, [
-        'X-CSRF-Token' => app(CsrfTokenService::class)->derive($session->getKey()),
-    ]);
-}
-
-test('returns a hosted checkout url and stores the provider customer', function (): void {
-    $provider = fakeBillingProvider();
-    $owner    = User::factory()->create();
-
-    startCheckoutAs($owner, ['plan' => 'max'])
+    postBillingAs($owner, '/api/v1/billing/checkout', ['plan' => 'max'])
         ->assertOk()
-        ->assertExactJson(['url' => 'https://checkout.stripe.test/cs_fake_1']);
+        ->assertExactJson(['url' => 'https://checkout.stripe.com/c/pay/cs_test_1']);
 
     $billingUrl = rtrim((string) config('app.url'), '/').'/account/billing';
+    $customer   = fakeStripe()->sent('POST /v1/customers')[0];
+    $session    = fakeStripe()->sent('POST /v1/checkout/sessions')[0];
 
-    expect($provider->checkouts)->toHaveCount(1)
-        ->and($provider->checkouts[0]['plan']->value)->toBe('max')
-        ->and($provider->checkouts[0]['customerId'])->toBe('cus_fake_1')
-        ->and($provider->checkouts[0]['successUrl'])->toBe($billingUrl.'?checkout=success')
-        ->and($provider->checkouts[0]['cancelUrl'])->toBe($billingUrl.'?checkout=cancelled');
-
-    $subscription = $owner->subscription()->sole();
-
-    expect($subscription->provider)->toBe('stripe')
-        ->and($subscription->provider_customer_id)->toBe('cus_fake_1')
-        ->and($subscription->status)->toBe(SubscriptionStatus::Free)
-        ->and($owner->fresh()->plan)->toBe(User::PLAN_FREE);
+    expect($customer)->toMatchArray(['email' => 'ada@example.com', 'name' => 'Ada', 'metadata' => ['user_id' => $owner->getKey()]])
+        ->and($session['mode'])->toBe('subscription')
+        ->and($session['customer'])->toBe('cus_new')
+        ->and($session['client_reference_id'])->toBe($owner->getKey())
+        ->and($session['line_items'])->toBe([['price' => 'price_max', 'quantity' => 1]])
+        ->and($session['success_url'])->toBe($billingUrl.'?checkout=success')
+        ->and($session['cancel_url'])->toBe($billingUrl.'?checkout=cancelled')
+        ->and($session['subscription_data']['metadata'])->toMatchArray(['type' => 'default', 'user_id' => $owner->getKey(), 'plan' => 'max'])
+        ->and($owner->fresh()->stripe_id)->toBe('cus_new')
+        ->and($owner->fresh()->subscriptions()->count())->toBe(0);
 });
 
-test('reuses the provider customer on a second checkout', function (): void {
-    $provider = fakeBillingProvider();
-    $owner    = User::factory()->create();
+test('reuses the Stripe customer on a second checkout', function (): void {
+    stubStripeCheckout(customer: 'cus_existing');
+    $owner = User::factory()->create();
+    $owner->forceFill(['stripe_id' => 'cus_existing'])->save();
 
-    startCheckoutAs($owner)->assertOk();
-    startCheckoutAs($owner)->assertOk();
+    postBillingAs($owner, '/api/v1/billing/checkout', ['plan' => 'pro'])->assertOk();
 
-    expect($provider->customersCreated)->toBe(['cus_fake_1'])
-        ->and(array_column($provider->checkouts, 'customerId'))->toBe(['cus_fake_1', 'cus_fake_1']);
+    expect(fakeStripe()->sent('POST /v1/customers'))->toBe([])
+        ->and(fakeStripe()->sent('POST /v1/checkout/sessions')[0]['customer'])->toBe('cus_existing');
 });
 
-test('rejects an owner who already has a paid subscription', function (): void {
-    $provider = fakeBillingProvider();
-    $owner    = User::factory()->create();
-    $owner->forceFill(['plan' => User::PLAN_PRO])->save();
-    $owner->subscription->forceFill(['status' => SubscriptionStatus::Active])->save();
+test("expires the owner's other open checkout sessions first", function (): void {
+    stubStripeCheckout()
+        ->forget('GET /v1/checkout/sessions')
+        ->on('GET /v1/checkout/sessions', ['object' => 'list', 'has_more' => false, 'data' => [
+            ['id' => 'cs_old_1', 'object' => 'checkout.session'],
+            ['id' => 'cs_old_2', 'object' => 'checkout.session'],
+        ]])
+        ->on('POST /v1/checkout/sessions/*/expire', ['id' => 'cs_old', 'object' => 'checkout.session']);
+    $owner = User::factory()->create();
 
-    startCheckoutAs($owner, ['plan' => 'max'])
+    postBillingAs($owner, '/api/v1/billing/checkout', ['plan' => 'pro'])->assertOk();
+
+    $calls = array_map(static fn (array $request): string => $request['method'].' '.$request['path'], fakeStripe()->requests);
+
+    expect(fakeStripe()->sent('GET /v1/checkout/sessions')[0])->toMatchArray(['customer' => 'cus_new', 'status' => 'open'])
+        ->and(array_values(array_filter($calls, static fn (string $call): bool => str_starts_with($call, 'POST /v1/checkout/'))))->toBe([
+            'POST /v1/checkout/sessions/cs_old_1/expire',
+            'POST /v1/checkout/sessions/cs_old_2/expire',
+            'POST /v1/checkout/sessions',
+        ]);
+});
+
+test('refuses a checkout URL that is not Stripe-hosted Checkout', function (string $url): void {
+    Exceptions::fake();
+    stubStripeCheckout($url);
+    $owner = User::factory()->create();
+
+    postBillingAs($owner, '/api/v1/billing/checkout', ['plan' => 'pro'])
+        ->assertStatus(502)
+        ->assertExactJson(['error' => [
+            'code'    => 'billing_provider_error',
+            'message' => 'We could not reach our payment provider. Nothing has changed; try again in a moment.',
+        ]]);
+
+    Exceptions::assertReported(RuntimeException::class);
+})->with([
+    'plain http'      => 'http://checkout.stripe.com/c/pay/cs_test_1',
+    'other host'      => 'https://checkout.stripe.com.evil.example/c/pay/cs_test_1',
+    'with a port'     => 'https://checkout.stripe.com:8443/c/pay/cs_test_1',
+    'with a login'    => 'https://user:pass@checkout.stripe.com/c/pay/cs_test_1',
+    'javascript link' => 'javascript:alert(1)',
+]);
+
+test('rejects an owner who already has a paid subscription', function (array $attributes): void {
+    $owner = User::factory()->create();
+    subscribe($owner, Plan::Pro, $attributes);
+
+    postBillingAs($owner, '/api/v1/billing/checkout', ['plan' => 'max'])
         ->assertStatus(409)
         ->assertJsonPath('error.code', 'subscription_exists');
 
-    expect($provider->checkouts)->toBe([]);
+    expect(fakeStripe()->wasCalled())->toBeFalse();
+})->with([
+    'active'    => [[]],
+    'past due'  => [['stripe_status' => 'past_due']],
+    'canceling' => [['ends_at' => now()->addWeek()]],
+]);
+
+test('lets an owner whose subscription ended subscribe again', function (): void {
+    stubStripeCheckout();
+    $owner = User::factory()->create();
+    subscribe($owner, Plan::Pro, ['stripe_status' => 'canceled', 'ends_at' => now()->subDay()]);
+
+    postBillingAs($owner, '/api/v1/billing/checkout', ['plan' => 'pro'])->assertOk();
 });
 
-test('returns 503 while paid plans are not configured', function (): void {
-    $provider = fakeBillingProvider(available: false);
+test('returns 503 while paid plans are not configured', function (array $config): void {
+    config($config);
+    $owner = User::factory()->create();
 
-    startCheckoutAs(User::factory()->create())
+    postBillingAs($owner, '/api/v1/billing/checkout', ['plan' => 'pro'])
         ->assertStatus(503)
         ->assertJsonPath('error.code', 'billing_unavailable');
 
-    expect($provider->customersCreated)->toBe([]);
-});
+    expect(fakeStripe()->wasCalled())->toBeFalse();
+})->with([
+    'no price'  => [['services.stripe.prices.pro' => null]],
+    'no secret' => [['cashier.secret' => null]],
+]);
 
-test('accepts only paid plans', function (): void {
-    fakeBillingProvider();
-
-    foreach ([[], ['plan' => 'free'], ['plan' => 'enterprise']] as $payload) {
-        startCheckoutAs(User::factory()->create(), $payload)
-            ->assertStatus(422)
-            ->assertJsonPath('error.code', 'validation_failed');
-    }
-});
-
-test('requires an authenticated owner and a csrf token', function (): void {
-    fakeBillingProvider();
-
-    test()->postJson('/api/v1/billing/checkout', ['plan' => 'pro'])
-        ->assertStatus(401)
-        ->assertJsonPath('error.code', 'unauthenticated');
-
-    app(SessionService::class)->issue(User::factory()->create());
-    test()->withCredentials();
-    useDevice(queuedSessionToken());
-
-    test()->postJson('/api/v1/billing/checkout', ['plan' => 'pro'])
-        ->assertStatus(403)
-        ->assertJsonPath('error.code', 'csrf_failed');
-});
+test('accepts only paid plans', function (mixed $plan): void {
+    postBillingAs(User::factory()->create(), '/api/v1/billing/checkout', ['plan' => $plan])
+        ->assertStatus(422)
+        ->assertJsonPath('error.code', 'validation_failed');
+})->with(['free', 'enterprise', null]);

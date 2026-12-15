@@ -27,7 +27,6 @@ function makeUsage(overrides: Partial<AccountUsage> = {}): AccountUsage {
       status: 'free',
       cancelAtPeriodEnd: false,
       currentPeriodEnd: null,
-      gracePeriodEndsAt: null,
     },
     ...overrides,
   }
@@ -42,7 +41,6 @@ function paidUsage(subscription: Partial<AccountUsage['subscription']> = {}): Ac
       status: 'active',
       cancelAtPeriodEnd: false,
       currentPeriodEnd: '2027-01-10T12:00:00Z',
-      gracePeriodEndsAt: null,
       ...subscription,
     },
   })
@@ -209,11 +207,11 @@ describe('BillingPage', () => {
   })
 
   it('warns about a failed payment and a dispute', async () => {
-    usageMock.mockResolvedValueOnce(paidUsage({ status: 'past_due', gracePeriodEndsAt: '2027-01-13T12:00:00Z' }))
+    usageMock.mockResolvedValueOnce(paidUsage({ status: 'past_due' }))
     const { unmount } = renderPage()
 
     expect(await screen.findByText('Your last payment failed')).toBeInTheDocument()
-    expect(screen.getByText(/to keep Pro\./)).toBeInTheDocument()
+    expect(screen.getByText(/to keep Pro\. Stripe retries the payment/)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Cancel plan' })).not.toBeInTheDocument()
     unmount()
 

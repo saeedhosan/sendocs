@@ -28,6 +28,5 @@ export type AccountUsage = {
     /** Renewal date, or when access ends while canceling. Null on Free. */
     currentPeriodEnd: string | null
     /** Set while a renewal payment is failing. */
-    gracePeriodEndsAt: string | null
   }
 }
