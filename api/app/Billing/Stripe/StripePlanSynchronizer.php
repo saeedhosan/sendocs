@@ -75,7 +75,7 @@ final class StripePlanSynchronizer
                     'unit_amount' => $this->amount($plan),
                     'recurring'   => ['interval' => 'month', 'interval_count' => 1],
                     'metadata'    => ['sendocs_plan' => $plan->value],
-                ], ['idempotency_key' => 'sendocs-price-'.$plan->value.'-usd-'.$this->amount($plan).'-monthly-v1']);
+                ], ['idempotency_key' => 'sendocs-price-'.$product->id.'-'.$plan->value.'-usd-'.$this->amount($plan).'-monthly-v1']);
                 $changed = true;
             }
 
