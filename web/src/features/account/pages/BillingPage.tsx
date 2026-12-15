@@ -9,7 +9,7 @@ import { Progress } from '@/components/ui/progress'
 import { ApiError } from '@/lib/api/client'
 import { accountApi, billingApi } from '../api'
 import { AccountNavigation } from '../components/AccountNavigation'
-import { formatBytes, isStripeCheckoutUrl, isUpgrade, planName, PLANS } from '../lib/plans'
+import { formatBytes, isStripeCheckoutUrl, isStripePortalUrl, planName, PLANS } from '../lib/plans'
 import type { AccountUsage, PaidPlanId, PlanId } from '../types'
 
 type Status = 'loading' | 'error' | 'ready'
@@ -53,23 +53,9 @@ function subscriptionNotice(usage: AccountUsage): Notice | null {
   const paidPlan = planName(subscription.plan)
 
   if (subscription.status === 'past_due') {
-    const deadline =
-      subscription.gracePeriodEndsAt === null ? '' : ` before ${formatDate(subscription.gracePeriodEndsAt)}`
-
     return {
       title: 'Your last payment failed',
-      description:
-        usage.plan === 'free'
-          ? `Free limits apply until the open ${paidPlan} invoice is paid. Use the payment link Stripe emailed you.`
-          : `Pay the open invoice from the link Stripe emailed you${deadline} to keep ${paidPlan}.`,
-      tone: 'destructive',
-    }
-  }
-
-  if (subscription.status === 'disputed') {
-    return {
-      title: 'A payment is disputed',
-      description: `Free limits apply until the dispute is resolved. Your ${paidPlan} plan is restored if it is resolved in your favour.`,
+      description: `Update your card in Manage billing, or pay the invoice Stripe emailed you, to keep ${paidPlan}. Stripe retries the payment for a few days, then ends the plan.`,
       tone: 'destructive',
     }
   }
@@ -122,7 +108,7 @@ export function BillingPage() {
   const [usage, setUsage] = useState<AccountUsage | null>(null)
   const [searchParams] = useSearchParams()
   const checkoutResult = searchParams.get('checkout')
-  const [notice, setNotice] = useState<Notice | null>(() => checkoutNotice(checkoutResult))
+  const [notice] = useState<Notice | null>(() => checkoutNotice(checkoutResult))
   const [pending, setPending] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
 
@@ -164,35 +150,15 @@ export function BillingPage() {
     return () => window.clearTimeout(timer)
   }, [awaitingCheckout, load])
 
-  function runAction(key: string, action: () => Promise<Notice | null>) {
+  /** Send the browser to a Stripe-hosted page the API opened, after checking its host. */
+  function redirectTo(key: string, open: () => Promise<{ url: string }>, isAllowed: (url: string) => boolean) {
     setPending(key)
     setActionError(null)
 
-    action()
-      .then((next) => {
-        if (next !== null) {
-          setNotice(next)
-        }
-
-        return load()
-      })
-      .catch((error: unknown) => {
-        setActionError(
-          error instanceof ApiError ? error.message : 'Something went wrong. Try again in a moment.',
-        )
-      })
-      .finally(() => setPending(null))
-  }
-
-  function startCheckout(plan: PaidPlanId) {
-    setPending(`plan:${plan}`)
-    setActionError(null)
-
-    billingApi
-      .startCheckout(plan)
+    open()
       .then(({ url }) => {
-        if (!isStripeCheckoutUrl(url)) {
-          throw new Error('Unexpected checkout URL')
+        if (!isAllowed(url)) {
+          throw new Error('Unexpected Stripe URL')
         }
 
         window.location.assign(url)
@@ -205,21 +171,12 @@ export function BillingPage() {
       })
   }
 
-  function changePlan(current: PlanId, plan: PaidPlanId, renewsAt: string | null) {
-    runAction(`plan:${plan}`, () =>
-      billingApi.changePlan(plan).then(() =>
-        isUpgrade(current, plan)
-          ? { title: `You are now on ${planName(plan)}`, description: 'Your new limits apply now.', tone: 'default' as const }
-          : {
-              title: `Switching to ${planName(plan)}`,
-              description:
-                renewsAt === null
-                  ? `${planName(current)} stays active until your next renewal.`
-                  : `${planName(current)} stays active until ${formatDate(renewsAt)}, then ${planName(plan)} starts.`,
-              tone: 'default' as const,
-            },
-      ),
-    )
+  function startCheckout(plan: PaidPlanId) {
+    redirectTo(`plan:${plan}`, () => billingApi.startCheckout(plan), isStripeCheckoutUrl)
+  }
+
+  function openPortal() {
+    redirectTo('portal', () => billingApi.openPortal(), isStripePortalUrl)
   }
 
   function planAction(planId: PlanId, current: AccountUsage['subscription']) {
@@ -242,20 +199,10 @@ export function BillingPage() {
       return null
     }
 
-    const upgrade = isUpgrade(current.plan, planId)
-
+    // Plan changes happen in Stripe's Customer Portal.
     return (
-      <Button
-        className="mt-4 w-full"
-        variant={upgrade ? 'default' : 'outline'}
-        disabled={busy}
-        onClick={() => changePlan(current.plan, planId, current.currentPeriodEnd)}
-      >
-        {loading
-          ? 'Updating…'
-          : upgrade
-            ? `Upgrade to ${planName(planId)}`
-            : `Switch to ${planName(planId)} at renewal`}
+      <Button className="mt-4 w-full" variant="outline" disabled={busy} onClick={openPortal}>
+        {pending === 'portal' ? 'Opening billing…' : `Switch to ${planName(planId)}`}
       </Button>
     )
   }
@@ -307,7 +254,7 @@ export function BillingPage() {
             <Badge>{planName(usage.plan)}</Badge>
           </div>
 
-          {subscription.status === 'active' || subscription.status === 'canceling' ? (
+          {subscription.status === 'free' ? null : (
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-4 sm:px-6">
               <p className="text-sm text-muted-foreground">
                 {subscription.currentPeriodEnd === null
@@ -316,33 +263,11 @@ export function BillingPage() {
                     ? `Ends on ${formatDate(subscription.currentPeriodEnd)}.`
                     : `Renews on ${formatDate(subscription.currentPeriodEnd)}.`}
               </p>
-              {subscription.status === 'canceling' ? (
-                <Button
-                  variant="secondary"
-                  disabled={pending !== null}
-                  onClick={() =>
-                    runAction('resume', () =>
-                      billingApi.resume().then(() => ({
-                        title: 'Your plan will renew',
-                        description: `${planName(subscription.plan)} continues as usual.`,
-                        tone: 'default' as const,
-                      })),
-                    )
-                  }
-                >
-                  {pending === 'resume' ? 'Resuming…' : 'Resume plan'}
-                </Button>
-              ) : (
-                <Button
-                  variant="outline"
-                  disabled={pending !== null}
-                  onClick={() => runAction('cancel', () => billingApi.cancel().then(() => null))}
-                >
-                  {pending === 'cancel' ? 'Cancelling…' : 'Cancel plan'}
-                </Button>
-              )}
+              <Button variant="outline" disabled={pending !== null} onClick={openPortal}>
+                {pending === 'portal' ? 'Opening billing…' : 'Manage billing'}
+              </Button>
             </div>
-          ) : null}
+          )}
 
           <div className="space-y-6 px-5 py-6 sm:px-6">
             <UsageMeter

@@ -6,7 +6,7 @@ use App\Account\Controllers\AccountController;
 use App\Account\Controllers\AccountUsageController;
 use App\Auth\Middleware\VerifyCsrfToken;
 use App\Billing\Controllers\CheckoutController;
-use App\Billing\Controllers\SubscriptionController;
+use App\Billing\Controllers\CustomerPortalController;
 use App\DocumentRequests\Controllers\DocumentRequestController;
 use Illuminate\Support\Facades\Route;
 
@@ -22,17 +22,9 @@ Route::post('billing/checkout', CheckoutController::class)
     ->middleware([VerifyCsrfToken::class, 'throttle:billing.checkout'])
     ->name('billing.checkout');
 
-Route::post('billing/subscription/plan', [SubscriptionController::class, 'changePlan'])
-    ->middleware([VerifyCsrfToken::class, 'throttle:billing.subscription'])
-    ->name('billing.subscription.plan');
-
-Route::post('billing/subscription/cancel', [SubscriptionController::class, 'cancel'])
-    ->middleware([VerifyCsrfToken::class, 'throttle:billing.subscription'])
-    ->name('billing.subscription.cancel');
-
-Route::post('billing/subscription/resume', [SubscriptionController::class, 'resume'])
-    ->middleware([VerifyCsrfToken::class, 'throttle:billing.subscription'])
-    ->name('billing.subscription.resume');
+Route::post('billing/portal', CustomerPortalController::class)
+    ->middleware([VerifyCsrfToken::class, 'throttle:billing.portal'])
+    ->name('billing.portal');
 
 Route::get('requests', [DocumentRequestController::class, 'index'])
     ->middleware('throttle:document-requests.read')

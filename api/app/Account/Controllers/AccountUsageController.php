@@ -6,6 +6,7 @@ namespace App\Account\Controllers;
 
 use App\Billing\Services\RequestQuota;
 use App\Billing\Services\StorageUsage;
+use App\Billing\SubscriptionStatus;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -18,11 +19,11 @@ final class AccountUsageController
         StorageUsage $storage,
     ): JsonResponse {
         /** @var User $user */
-        $user = $request->user();
-        $user->loadMissing('subscription');
-
+        $user         = $request->user();
         $plan         = $user->effectivePlan();
-        $subscription = $user->subscription;
+        $subscription = $user->planSubscription();
+        $status       = SubscriptionStatus::of($subscription);
+        $canceling    = $status !== SubscriptionStatus::Free && $subscription?->onGracePeriod() === true;
         $requests     = $quota->usage($user);
 
         return response()->json([
@@ -40,12 +41,14 @@ final class AccountUsageController
             'itemsPerRequestLimit' => $plan->itemsPerRequestLimit(),
             'maxFileSizeBytes'     => $plan->maxFileSizeBytes(),
             'subscription'         => [
-                // The plan paid for; `plan` above is what applies right now.
-                'plan'              => $user->plan,
-                'status'            => $subscription->status->value,
-                'cancelAtPeriodEnd' => $subscription->cancel_at_period_end,
-                'currentPeriodEnd'  => $subscription->current_period_end?->toIso8601String(),
-                'gracePeriodEndsAt' => $subscription->grace_period_ends_at?->toIso8601String(),
+                'plan'              => $plan->value,
+                'status'            => $status->value,
+                'cancelAtPeriodEnd' => $canceling,
+                'currentPeriodEnd'  => match (true) {
+                    $status === SubscriptionStatus::Free => null,
+                    $canceling                           => $subscription->ends_at?->toIso8601String(),
+                    default                              => $subscription?->current_period_end?->toIso8601String(),
+                },
             ],
         ]);
     }

@@ -700,7 +700,7 @@ Only the guard boundary is noted here; the endpoint itself is defined in secure-
 - Mail is asserted through a faked queue, never a live send.
 - A failed job retries, then logs, and the owner can still resend.
 - Account deletion requires the password and the matching confirmation, then cascades.
-- Account deletion is blocked while a paid subscription is active, past due, scheduled to cancel, or in its grace period; the owner must cancel and wait until the subscription ends.
+- Account deletion is blocked while a paid subscription is active, past due, or scheduled to cancel; the owner must cancel and wait until the subscription ends.
 - Expired, revoked, tampered, and malformed portal links each return 410
 - portal link byte-identical body, and a malformed token never reaches the database.
 - A token paired with another request's itemId returns 404.

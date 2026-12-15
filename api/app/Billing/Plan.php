@@ -18,6 +18,20 @@ enum Plan: string
     private const int GIGABYTE = 1024 * self::MEGABYTE;
 
     /**
+     * The paid plan a Stripe price bills for, or null for an unknown price.
+     */
+    public static function forStripePrice(string $price): ?self
+    {
+        foreach ([self::Pro, self::Max] as $plan) {
+            if ($plan->stripePrice() === $price) {
+                return $plan;
+            }
+        }
+
+        return null;
+    }
+
+    /**
      * Request creations allowed: lifetime for Free, per billing period for paid plans.
      */
     public function requestQuota(): int
@@ -54,6 +68,31 @@ enum Plan: string
             self::Pro  => 10  * self::GIGABYTE,
             self::Max  => 50  * self::GIGABYTE,
         };
+    }
+
+    /**
+     * The configured Stripe price for a paid plan, or null when unset.
+     */
+    public function stripePrice(): ?string
+    {
+        if (! $this->isPaid()) {
+            return null;
+        }
+
+        $price = config('services.stripe.prices.'.$this->value);
+
+        return is_string($price) && $price !== '' ? $price : null;
+    }
+
+    /**
+     * Whether the plan can be bought now: it is paid, has a Stripe price,
+     * and Cashier has a Stripe secret to call the API with.
+     */
+    public function isPurchasable(): bool
+    {
+        $secret = config('cashier.secret');
+
+        return $this->stripePrice() !== null && is_string($secret) && $secret !== '';
     }
 
     public function isPaid(): bool

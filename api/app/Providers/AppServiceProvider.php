@@ -5,18 +5,14 @@ declare(strict_types=1);
 namespace App\Providers;
 
 use App\Auth\Services\SessionService;
-use App\Billing\Contracts\BillingProvider;
-use App\Billing\Stripe\StripeBillingProvider;
-use App\Billing\Stripe\StripeErrorBoundary;
-use App\Billing\Webhooks\SubscriptionEventHandler;
-use App\Billing\Webhooks\WebhookEventHandler;
+use App\Models\Subscription;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
-use Stripe\StripeClient;
+use Laravel\Cashier\Cashier;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -24,26 +20,20 @@ class AppServiceProvider extends ServiceProvider
      * Register any application services.
      *
      * The session service is scoped so the guard and the controller share one
-     * instance, and therefore one lookup of the session cookie. The billing
-     * provider is built per resolve so configuration is read at call time.
+     * instance, and therefore one lookup of the session cookie.
+     *
+     * Cashier's own routes are not loaded: its webhook is served under /api
+     * by App\Billing\Controllers\StripeWebhookController. A past-due
+     * subscription keeps its plan while Stripe retries the payment; Stripe
+     * cancels it once retries run out.
      */
     public function register(): void
     {
         $this->app->scoped(SessionService::class);
 
-        $this->app->bind(WebhookEventHandler::class, SubscriptionEventHandler::class);
-
-        $this->app->bind(BillingProvider::class, static function (): StripeErrorBoundary {
-            $secret = config('services.stripe.secret');
-            $secret = is_string($secret) && $secret !== '' ? $secret : null;
-
-            /** @var array<string, string|null> $prices */
-            $prices = (array) config('services.stripe.prices', []);
-
-            return new StripeErrorBoundary(
-                new StripeBillingProvider(new StripeClient(['api_key' => $secret]), $secret, $prices),
-            );
-        });
+        Cashier::ignoreRoutes();
+        Cashier::useSubscriptionModel(Subscription::class);
+        Cashier::keepPastDueSubscriptionsActive();
     }
 
     /**
@@ -114,7 +104,7 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('billing.checkout', fn (Request $request) => Limit::perMinute(10)
             ->by($request->user()?->getKey() ?? $request->ip()));
 
-        RateLimiter::for('billing.subscription', fn (Request $request) => Limit::perMinute(10)
+        RateLimiter::for('billing.portal', fn (Request $request) => Limit::perMinute(10)
             ->by($request->user()?->getKey() ?? $request->ip()));
 
         RateLimiter::for('account.usage', fn (Request $request) => Limit::perMinute(120)
