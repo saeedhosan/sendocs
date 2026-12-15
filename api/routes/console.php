@@ -34,7 +34,7 @@ Artisan::command('app:setup {--check : Check billing setup without making change
     if ($mode === null) {
         $this->error('STRIPE_SECRET must be a standard Stripe secret key beginning with sk_test_ or sk_live_.');
 
-        return self::FAILURE;
+        return Command::FAILURE;
     }
 
     $checkOnly = (bool) $this->option('check');
@@ -54,17 +54,17 @@ Artisan::command('app:setup {--check : Check billing setup without making change
     } catch (RuntimeException $exception) {
         $this->error($exception->getMessage());
 
-        return self::FAILURE;
+        return Command::FAILURE;
     } catch (ExceptionInterface $exception) {
         report($exception);
         $this->error('Stripe setup failed. Check the API key permissions and application logs.');
 
-        return self::FAILURE;
+        return Command::FAILURE;
     } catch (Throwable $exception) {
         report($exception);
         $this->error('Stripe setup failed. Check the application logs.');
 
-        return self::FAILURE;
+        return Command::FAILURE;
     }
 
     $allReady = true;
@@ -90,12 +90,12 @@ Artisan::command('app:setup {--check : Check billing setup without making change
         if (! $allReady) {
             $this->warn('Billing is not ready. Run php artisan app:setup, then configure the reported STRIPE_PRICE_* values.');
 
-            return self::FAILURE;
+            return Command::FAILURE;
         }
 
         $this->components->info('Stripe products, prices, and application configuration are ready.');
 
-        return self::SUCCESS;
+        return Command::SUCCESS;
     }
 
     $this->newLine();
@@ -112,5 +112,5 @@ Artisan::command('app:setup {--check : Check billing setup without making change
         $this->warn('Billing will remain unavailable until the matching price IDs are configured in the API environment.');
     }
 
-    return self::SUCCESS;
+    return Command::SUCCESS;
 })->purpose('Create or synchronize Sendocs Stripe products and monthly prices');
