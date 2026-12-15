@@ -384,7 +384,7 @@ it('fetches the published keys once and reuses them', function (): void {
 });
 
 it('fails the sign-in when google cannot be reached', function (): void {
-    Http::fake(fn () => throw new ConnectionException('Connection timed out'));
+    Http::fake(fn (): never => throw new ConnectionException('Connection timed out'));
 
     $state = googleStart()['state'];
 
