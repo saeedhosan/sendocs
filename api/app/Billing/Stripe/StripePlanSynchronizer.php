@@ -60,7 +60,13 @@ final class StripePlanSynchronizer
                 $changed = true;
             }
 
-            $price = $this->matchingPrice($stripe, $product->id, $plan);
+            $configuredPrice = config('services.stripe.prices.'.$plan->value);
+            $price = $this->matchingPrice(
+                $stripe,
+                $product->id,
+                $plan,
+                is_string($configuredPrice) ? $configuredPrice : null,
+            );
 
             if ($price === null && $write) {
                 $price = $stripe->prices->create([
@@ -77,7 +83,7 @@ final class StripePlanSynchronizer
                 'plan'       => $plan->value,
                 'product_id' => $product->id,
                 'price_id'   => $price?->id,
-                'ready'      => $price !== null,
+                'ready'      => $price !== null && $product->active === true,
                 'changed'    => $changed,
             ];
         }
@@ -102,8 +108,10 @@ final class StripePlanSynchronizer
         return $matches[0] ?? null;
     }
 
-    private function matchingPrice(StripeClient $stripe, string $productId, Plan $plan): ?StripeObject
+    private function matchingPrice(StripeClient $stripe, string $productId, Plan $plan, ?string $configuredPriceId): ?StripeObject
     {
+        $matching = null;
+
         foreach ($stripe->prices->all(['product' => $productId, 'active' => true, 'limit' => 100])->autoPagingIterator() as $price) {
             if (
                 $price->currency === 'usd'
@@ -111,11 +119,15 @@ final class StripePlanSynchronizer
                 && ($price->recurring->interval ?? null) === 'month'
                 && ($price->recurring->interval_count ?? null) === 1
             ) {
-                return $price;
+                if ($price->id === $configuredPriceId) {
+                    return $price;
+                }
+
+                $matching ??= $price;
             }
         }
 
-        return null;
+        return $matching;
     }
 
     private function amount(Plan $plan): int
