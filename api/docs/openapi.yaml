@@ -521,7 +521,7 @@ paths:
         "403":
           $ref: "#/components/responses/CsrfFailed"
         "409":
-          description: The owner already has a paid subscription.
+          description: The owner already has a paid subscription (`subscription_exists`), or another billing change is running (`billing_in_progress`).
           content:
             application/json:
               schema:
@@ -582,7 +582,7 @@ paths:
         "403":
           $ref: "#/components/responses/CsrfFailed"
         "409":
-          description: No paid subscription, or it is past due, canceling, or disputed.
+          description: No paid subscription (`no_subscription`), it is past due, canceling, or disputed (`subscription_not_active`), or another billing change is running (`billing_in_progress`).
           content:
             application/json:
               schema:
@@ -1203,7 +1203,7 @@ components:
               code: rate_limited
               message: Too many requests. Try again shortly.
     NoSubscription:
-      description: The owner has no paid subscription, or it has already ended.
+      description: The owner has no paid subscription, or it has already ended (`no_subscription`), or another billing change is running (`billing_in_progress`).
       content:
         application/json:
           schema:

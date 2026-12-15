@@ -92,6 +92,14 @@ final readonly class StripeBillingProvider implements BillingProvider
             'plan'    => $plan->value,
         ];
 
+        // Paying in two open Checkout tabs would create two subscriptions, so
+        // only the newest session can be completed.
+        $open = $this->stripe->checkout->sessions->all(['customer' => $customerId, 'status' => 'open', 'limit' => 100]);
+
+        foreach ($open->data as $stale) {
+            $this->stripe->checkout->sessions->expire($stale->id);
+        }
+
         $session = $this->stripe->checkout->sessions->create([
             'mode'                => 'subscription',
             'customer'            => $customerId,
