@@ -24,7 +24,7 @@ final class StripePlanSynchronizer
         foreach ([Plan::Pro, Plan::Max] as $plan) {
             $product = $this->product($stripe, $plan);
 
-            if ($product === null && $write) {
+            if (! $product instanceof StripeObject && $write) {
                 $product = $stripe->products->create([
                     'name'        => $this->productName($plan),
                     'description' => $this->productDescription($plan),
@@ -48,9 +48,9 @@ final class StripePlanSynchronizer
             }
 
             if ($write && (
-                $product->active !== true
-                || $product->name !== $this->productName($plan)
-                || $product->description !== $this->productDescription($plan)
+                $product->active                                !== true
+                || $product->name                               !== $this->productName($plan)
+                || $product->description                        !== $this->productDescription($plan)
                 || ($product->metadata['sendocs_plan'] ?? null) !== $plan->value
             )) {
                 $product = $stripe->products->update($product->id, [
@@ -63,14 +63,14 @@ final class StripePlanSynchronizer
             }
 
             $configuredPrice = config('services.stripe.prices.'.$plan->value);
-            $price = $this->matchingPrice(
+            $price           = $this->matchingPrice(
                 $stripe,
                 $product->id,
                 $plan,
                 is_string($configuredPrice) ? $configuredPrice : null,
             );
 
-            if ($price === null && $write) {
+            if (! $price instanceof StripeObject && $write) {
                 $price = $stripe->prices->create([
                     'product'     => $product->id,
                     'currency'    => 'usd',
@@ -116,9 +116,9 @@ final class StripePlanSynchronizer
 
         foreach ($stripe->prices->all(['product' => $productId, 'active' => true, 'limit' => 100])->autoPagingIterator() as $price) {
             if (
-                $price->currency === 'usd'
-                && $price->unit_amount === $this->amount($plan)
-                && ($price->recurring->interval ?? null) === 'month'
+                $price->currency                               === 'usd'
+                && $price->unit_amount                         === $this->amount($plan)
+                && ($price->recurring->interval ?? null)       === 'month'
                 && ($price->recurring->interval_count ?? null) === 1
             ) {
                 if ($price->id === $configuredPriceId) {
@@ -135,8 +135,8 @@ final class StripePlanSynchronizer
     private function amount(Plan $plan): int
     {
         return match ($plan) {
-            Plan::Pro => 1000,
-            Plan::Max => 2000,
+            Plan::Pro  => 1000,
+            Plan::Max  => 2000,
             Plan::Free => throw new InvalidArgumentException('The Free plan has no Stripe price.'),
         };
     }
@@ -149,8 +149,8 @@ final class StripePlanSynchronizer
     private function productDescription(Plan $plan): string
     {
         return match ($plan) {
-            Plan::Pro => 'Sendocs Pro monthly subscription.',
-            Plan::Max => 'Sendocs Max monthly subscription.',
+            Plan::Pro  => 'Sendocs Pro monthly subscription.',
+            Plan::Max  => 'Sendocs Max monthly subscription.',
             Plan::Free => throw new InvalidArgumentException('The Free plan has no Stripe product.'),
         };
     }
