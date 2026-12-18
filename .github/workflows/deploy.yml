@@ -55,6 +55,8 @@ jobs:
                   host: ${{ env.SSH_HOST }}
                   port: ${{ env.SSH_PORT }}
                   username: ${{ env.SSH_USER }}
+                  timeout: 2m
+                  command_timeout: 20m
                   source: api
                   target: ${{ env.API_PATH }}
                   strip_components: 1
@@ -69,6 +71,8 @@ jobs:
                   host: ${{ env.SSH_HOST }}
                   port: ${{ env.SSH_PORT }}
                   username: ${{ env.SSH_USER }}
+                  timeout: 2m
+                  command_timeout: 20m
                   envs: API_PATH
                   script: |
                       set -eu
