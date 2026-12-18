@@ -2,5 +2,5 @@
 
 React frontend for Sendocs, built with Vite, React Router, and shadcn/ui.
 
-- See [UI structure](docs/structure.md) for details.
+- See [CLAUDE.md](CLAUDE.md) for layout and conventions.
 - See [Frontend.md](../docs/frontend.md) for details.

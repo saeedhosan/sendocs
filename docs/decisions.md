@@ -13,6 +13,7 @@ Feature-specific implementation details belong in their respective feature docum
 - [TD-005 - Frontend Framework](#td-005---frontend-framework)
 - [TD-006 - Production Deployment](#td-006---production-deployment)
 - [TD-007 - Cookie-baed API access](#td-007---cookie-based-api-access)
+- [TD-010 - Stripe Billing Integration](#td-010---stripe-billing-integration)
 
 ## TD-001 - Database
 
@@ -72,7 +73,7 @@ One managed instance is enough for this load.
 ### Context
 
 - Files are stored apart from the application's data.
-- A file can be up to 25 MB. Expect about 75 GB a month.
+- A file can be up to 50 MB, subject to the owner's plan limit. Expect about 75 GB a month.
 - Files stay private. Only an authorized request may read one.
 
 ### Decision
@@ -321,7 +322,7 @@ Migrations run before the new version takes traffic.
 
 ## TD-007 - Cookie-Based API Access
 
-**Status:** Accepted
+**Status:** Accepted  
 **Date:** 2026-10-05
 
 ### Context
@@ -400,3 +401,96 @@ The API does not wait for object deletion. Account deletion, request deletion, d
 - Objects may remain in private storage briefly after metadata is deleted.
 - The scheduler and outbox table must be monitored.
 - Persistent failures require operational follow-up; retries do not make a permanently unavailable bucket recover.
+
+## TD-009 - Laravel HTTP Runtime
+
+**Status:** Accepted  
+**Date:** 2026-11-21
+
+### Context
+
+The API needs a consistent HTTP runtime in development, production, and load tests. PHP-FPM adds a separate FastCGI process model and configuration that is not needed when the API is served by a persistent application server.
+
+### Decision
+
+Run the Laravel HTTP API through **Laravel Octane on FrankenPHP** in both development and production.
+
+- Nginx serves the production React bundle and reverse-proxies API and health requests to FrankenPHP over HTTP.
+- Nginx logs requests taking at least five seconds to container stderr with request and upstream timings; sensitive magic-link paths remain redacted.
+- The development Compose API service runs the same Octane/FrankenPHP server.
+- Queue workers, the scheduler, and migrations remain separate PHP CLI processes.
+- Octane workers are recycled after a bounded request count; development uses one worker recycled after every request.
+- PHP-FPM and FastCGI are not part of the runtime.
+
+### Alternatives Considered
+
+- **PHP-FPM:** A proven production runtime, but it requires a separate FastCGI process and configuration. It would also leave development and production using different HTTP runtimes if Octane were used only in production.
+- **PHP CLI built-in server:** Simple for local development, but not intended as a production application server and would create a different runtime from production.
+- **RoadRunner:** Supports persistent Laravel workers through Octane, but adds a separate server binary and its own process configuration.
+- **Swoole:** Supports persistent workers through Octane, but requires the Swoole extension and its runtime-specific compatibility considerations.
+
+### Rationale
+
+- One HTTP runtime is used across development, production, and performance tests.
+- Octane keeps the Laravel application bootstrapped between requests.
+- FrankenPHP provides the HTTP server without a separate PHP-FPM process.
+- Nginx remains responsible for serving static frontend assets and same-origin reverse proxying.
+
+### Consequences
+
+**Positive**
+
+- Fewer runtime components and no FastCGI configuration.
+- Development and production exercise the same HTTP server.
+- Persistent workers reduce repeated application bootstrapping.
+
+**Negative**
+
+- Long-lived workers require attention to request-scoped state and worker recycling.
+- Worker count must be tuned against CPU and memory measurements rather than increased blindly.
+- FrankenPHP and Octane become required parts of the API image.
+
+## TD-010 - Stripe Billing Integration
+
+**Status:** Accepted (revised)  
+**Date:** 2026-12-15 (first accepted 2026-12-14 with `stripe/stripe-php` behind a custom provider interface)
+
+### Context
+
+Pro and Max are paid monthly plans billed through Stripe-hosted Checkout (see [subscription.md](subscription.md)). The first version wrapped `stripe/stripe-php` in a custom provider interface with its own webhook event table, queued processor, retries, and grace-period logic. That was a lot of billing code to own for one provider.
+
+### Decision
+
+Use **Laravel Cashier (Stripe)** for subscriptions, customers, Checkout, and webhook handling, and **Stripe's Customer Portal** for plan changes, cancellation, resuming, payment methods, and invoices.
+
+- Cashier's tables hold billing state; Sendocs adds `requests_used`, `current_period_start`, and `current_period_end` to `subscriptions`. The plan is derived from the subscription's Stripe price.
+- Cashier's routes are not loaded. `App\Billing\Controllers\StripeWebhookController` extends Cashier's webhook controller at `/api/v1/billing/webhooks/stripe`, verifies the signature itself (answering `503` with no secret and `400` on a bad signature), reads each subscription back from Stripe before Cashier applies it, and adds billing-period resets.
+- Past-due subscriptions stay active (`Cashier::keepPastDueSubscriptionsActive()`); Stripe Smart Retries and Stripe's cancellation replace the local grace period.
+- Credentials come from `STRIPE_SECRET` and `STRIPE_WEBHOOK_SECRET`; paid plans use active Stripe prices tagged with `sendocs_plan` metadata.
+- A per-owner lock, Stripe-hosted URL validation (Checkout and portal), a live-subscription check at Stripe before Checkout, and a generic `502` for Stripe and Cashier errors stay in Sendocs code.
+- Refunds and disputes are handled in the Stripe Dashboard; Sendocs has no dispute-specific logic.
+
+### Alternatives Considered
+
+- **`stripe/stripe-php` behind a provider interface:** The first version. Full control of the schema and a seam for another provider, but every lifecycle rule, the webhook queue, and its retries were Sendocs code to maintain.
+- **Raw HTTP calls:** No SDK dependency, but signature verification, retries, and API versioning would be reimplemented by hand.
+
+### Rationale
+
+- Cashier is Laravel's maintained Stripe integration and covers most of the subscription lifecycle.
+- Less custom billing code means fewer places for billing state to drift from Stripe.
+
+### Consequences
+
+**Positive**
+
+- Much less billing code; subscription state follows Cashier's conventions.
+- Stripe's own retries replace the local webhook queue and processor.
+
+**Negative**
+
+- Billing is tied to Stripe; another provider would need its own integration.
+- Every subscription webhook costs one Stripe API read, in exchange for ignoring event order.
+- Plan-change behaviour (proration, downgrade timing) lives in the Stripe Dashboard's portal settings, not in code.
+- An open dispute no longer suspends paid access.
+- Cashier pins the Stripe SDK range (`stripe/stripe-php` 17 to 21), so SDK upgrades follow Cashier releases.

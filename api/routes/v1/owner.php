@@ -2,9 +2,29 @@
 
 declare(strict_types=1);
 
+use App\Account\Controllers\AccountController;
+use App\Account\Controllers\AccountUsageController;
 use App\Auth\Middleware\VerifyCsrfToken;
+use App\Billing\Controllers\CheckoutController;
+use App\Billing\Controllers\CustomerPortalController;
 use App\DocumentRequests\Controllers\DocumentRequestController;
 use Illuminate\Support\Facades\Route;
+
+Route::patch('account', [AccountController::class, 'update'])
+    ->middleware([VerifyCsrfToken::class, 'throttle:account.update'])
+    ->name('account.update');
+
+Route::get('account/usage', AccountUsageController::class)
+    ->middleware('throttle:account.usage')
+    ->name('account.usage');
+
+Route::post('billing/checkout', CheckoutController::class)
+    ->middleware([VerifyCsrfToken::class, 'throttle:billing.checkout'])
+    ->name('billing.checkout');
+
+Route::post('billing/portal', CustomerPortalController::class)
+    ->middleware([VerifyCsrfToken::class, 'throttle:billing.portal'])
+    ->name('billing.portal');
 
 Route::get('requests', [DocumentRequestController::class, 'index'])
     ->middleware('throttle:document-requests.read')

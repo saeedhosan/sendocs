@@ -6,6 +6,7 @@ use App\Auth\Services\CsrfTokenService;
 use App\Auth\Services\SessionService;
 use App\Models\DocumentRequest;
 use App\Models\User;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
 
@@ -57,6 +58,14 @@ test('deletes an uploaded document and returns no content', function (): void {
         ->assertNoContent();
 
     expect($item->fresh()->document)->toBeNull();
+
+    $pendingDeletion = DB::table('storage_deletion_outbox')
+        ->where('storage_key', 'requests/file.pdf')
+        ->first();
+
+    expect($pendingDeletion->owner_id)->toBe($owner->getKey())
+        ->and($pendingDeletion->size_bytes)->toBe(3);
+
     test()->artisan('storage:cleanup')->assertExitCode(0);
     Storage::assertMissing('requests/file.pdf');
 });

@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Billing\Plan;
 use App\Models\AccountToken;
 use App\Models\AuthIdentity;
 use App\Models\DocumentRequest;
@@ -210,7 +211,7 @@ it('validates the payload and keeps the account', function (): void {
 
 it('rate limits deletion to 120 a minute per owner', function (): void {
     // The definition is checked rather than a run of 120 deletions, which would
-    // mean 120 bcrypt verifications and then 120 cascades.
+    // mean 120 Argon2id verifications and then 120 cascades.
     $request = Request::create('/api/v1/auth/account', 'DELETE');
     $request->setUserResolver(fn (): User => $this->owner);
 
@@ -219,4 +220,30 @@ it('rate limits deletion to 120 a minute per owner', function (): void {
     expect($limit->maxAttempts)->toBe(120)
         ->and($limit->decaySeconds)->toBe(60)
         ->and($limit->key)->toBe($this->owner->getKey());
+});
+
+it('refuses to delete an account with a paid subscription', function (array $attributes): void {
+    [$session] = signInAndKeepToken();
+
+    subscribe($this->owner, Plan::Pro, $attributes);
+
+    deleteAccount('analytical-engine', 'ada@example.com', csrfFor($session))
+        ->assertStatus(409)
+        ->assertJsonPath('error.code', 'paid_subscription_active');
+
+    expect(User::query()->whereKey($this->owner->getKey())->exists())->toBeTrue();
+})->with([
+    'active'    => [[]],
+    'past due'  => [['stripe_status' => 'past_due']],
+    'canceling' => [['ends_at' => now()->addWeek()]],
+]);
+
+it('deletes an account whose paid subscription has ended', function (): void {
+    [$session] = signInAndKeepToken();
+
+    subscribe($this->owner, Plan::Pro, ['stripe_status' => 'canceled', 'ends_at' => now()->subDay()]);
+
+    deleteAccount('analytical-engine', 'ada@example.com', csrfFor($session))->assertNoContent();
+
+    expect(User::query()->whereKey($this->owner->getKey())->exists())->toBeFalse();
 });

@@ -11,7 +11,7 @@ This document defines how authentication and authorization work for the owner ac
 - Owner can signup and signin using auth provider google.
 - Owner can look up their current session and logout, delete session.
 - Owner can request and complete password reset when custom register.
-- Owner can delete their account and everything it owns at any time.
+- Owner can delete their account and everything it owns after any paid subscription has ended and the account is on the Free plan.
 - Owner can be authenticated and authorized to access only their own data.
 - Owner can verify their email address when signup with email and password.
 - The system issues secure session cookies with hashed tokens.
@@ -181,7 +181,7 @@ Every Other Session Revoked
 
 **POST /api/v1/auth/login** - Exchange credentials for a session cookie.
 
-- **Payload:** `email`, `password`
+- **Payload:** `email`, `password`, optional `remember` (boolean, "Remember this device for 30 days")
 - **Response:** `200` - user, CSRF token, session cookie set
 - **Failure:** `401` - invalid credentials
 - **Failure:** `422` - malformed email or password shape, with per-field `details`
@@ -255,6 +255,7 @@ Every Other Session Revoked
 - **Response:** `204` - no content, with the session cookie expired
 - **Failure:** `400` - the account has no password (Google-only)
 - **Failure:** `401` - wrong password
+- **Failure:** `409` `paid_subscription_active` - a paid subscription has not ended yet ([subscription.md](../subscription.md))
 - **Failure:** `422` - `confirm` does not match
 - **Failure:** `429` - rate limited (120 per minute per owner)
 
@@ -292,7 +293,9 @@ Only the guard boundary is noted here; the endpoint itself is defined in secure-
 **Google OAuth**
 
 - Google OAuth uses Authorization Code flow with PKCE and state for CSRF protection.
-- state is generated, stored, and consumed on callback, so a replayed redirect finds nothing. The PKCE verifier is stored alongside it and never appears in the authorization URL.
+- Each start creates a short-lived, HttpOnly, SameSite=Lax browser-binding cookie, Secure in production and scoped to the OAuth API path. React cannot read it.
+- The state record stores the SHA-256 hash of that browser binding alongside the PKCE verifier. The callback checks the cookie before consuming the state, so a callback opened in another browser cannot consume the original browser's attempt.
+- The PKCE verifier never appears in the authorization URL.
 - Google ID token is verified using Google's public keys.
 - Google emails are treated as verified if `email_verified` is true.
 - First Google sign-in creates a user and an auth_identities entry and set provider.
@@ -304,7 +307,11 @@ Only the guard boundary is noted here; the endpoint itself is defined in secure-
 
 - 256 bits from a CSPRNG, URL-safe base64.
 - Only SHA-256(token) is stored.
-- Cookie is HttpOnly, Secure in production, SameSite=Lax, Path=/, Max-Age=86400 \* 7.
+- Cookie is HttpOnly, Secure in production, SameSite=Lax, Path=/.
+- Lifetime depends on how the session was issued:
+  - Login with `remember: true`: 30 days (`SESSION_REMEMBER_LIFETIME_DAYS`), persistent cookie.
+  - Login with `remember` false or omitted: 2 hours (`SESSION_BROWSER_LIFETIME_MINUTES`) absolute server-side expiry, and a browser-session cookie with no Max-Age, so closing the browser also ends it.
+  - Registration, password reset, and Google sign-in: 7 days (`SESSION_LIFETIME_DAYS`), persistent cookie.
 - Lax blocks the cross-site POST that CSRF exists to stop.
 - It still allows a deep link from an email client.
 - Every sign-in creates a new session, so a second device does't logout the first.
@@ -315,7 +322,7 @@ Only the guard boundary is noted here; the endpoint itself is defined in secure-
 
 **CSRF Token**
 
-- The value is HMAC-SHA256(session_id, CSRF_SECRET).
+- The value is HMAC-SHA256(session_id, APP_KEY).
 - The check is Auth middleware, not the framework's CSRF middleware, which compares a Laravel session token this application does not have.
 - Returned by register, login, reset, and GET /auth/session.
 - The UI holds it in memory and sends X-CSRF-Token on every state-changing request.
@@ -356,7 +363,7 @@ Only the guard boundary is noted here; the endpoint itself is defined in secure-
 - Unauthenticated buckets key on client IP.
 - Authenticated buckets key on user_id, falling back to IP.
 - Rejections return 429 with Retry-After in whole seconds.
-- A failed login still runs a dummy bcrypt verification.
+- A failed login still runs a dummy password verification.
 - So timing never reveals whether the email exists.
 
 **Token Hygiene**
@@ -502,12 +509,12 @@ Only the guard boundary is noted here; the endpoint itself is defined in secure-
 - Alternative: sliding expiry, rejected because it writes on most requests.
 - It also keeps a stolen cookie alive indefinitely.
 
-**bcrypt**
+**Argon2id**
 
-- In the standard library of every runtime, including Laravel's default driver.
-- Memory-hard rather than CPU-hard, so weaker against GPU attacks than Argon2id.
-- Cost is tunable through the work factor, currently 12.
-- The work factor is encoded in the stored hash, so it can be raised later.
+- Memory-hard, so it resists GPU and offline cracking better than bcrypt.
+- Laravel's supported driver here, through PHP's native password hashing API.
+- Cost is tunable through memory, time, and threads, currently 64 MiB, 4 passes, 1 thread.
+- The parameters are encoded in the stored hash, so they can be raised later.
 
 **HMAC-Derived CSRF Token**
 
@@ -547,7 +554,7 @@ Only the guard boundary is noted here; the endpoint itself is defined in secure-
 **Password Storage**
 
 - Plaintext is never stored, logged, or returned.
-- bcrypt with a per-user salt, cost and parameters encoded in the hash.
+- Argon2id with a per-user salt, cost and parameters encoded in the hash.
 - A query guard fails tests that select password outside the auth repository.
 
 **Token Storage**
@@ -660,7 +667,7 @@ Only the guard boundary is noted here; the endpoint itself is defined in secure-
 **Unit Tests**
 
 - Email normalisation maps case and whitespace variants to one stored value.
-- Hashing stores bcrypt, omits the plaintext, and verifies the same password.
+- Hashing stores Argon2id, omits the plaintext, and verifies the same password.
 - Password policy: 7 rejected, 8 accepted, 200 accepted, 201 rejected.
 - CSRF derivation is stable per session and differs across sessions.
 - A changed secret invalidates every derived token.
@@ -693,6 +700,7 @@ Only the guard boundary is noted here; the endpoint itself is defined in secure-
 - Mail is asserted through a faked queue, never a live send.
 - A failed job retries, then logs, and the owner can still resend.
 - Account deletion requires the password and the matching confirmation, then cascades.
+- Account deletion is blocked while a paid subscription is active, past due, or scheduled to cancel; the owner must cancel and wait until the subscription ends.
 - Expired, revoked, tampered, and malformed portal links each return 410
 - portal link byte-identical body, and a malformed token never reaches the database.
 - A token paired with another request's itemId returns 404.
@@ -713,7 +721,7 @@ Only the guard boundary is noted here; the endpoint itself is defined in secure-
 
 **Secret Rotation**
 
-- Rotating CSRF_SECRET invalidates every outstanding token at once.
+- Rotating APP_KEY invalidates every outstanding CSRF token and encrypted cookie at once.
 - Option: double-buffered overlap, or a coordinated sign-out.
 
 **Session Renewal**
@@ -780,11 +788,10 @@ Only the guard boundary is noted here; the endpoint itself is defined in secure-
 - Stored-object cleanup is handled by the durable outbox documented in `document-requests.md`.
 - Failed cleanup remains queued and is retried by the scheduler; it does not reverse account deletion.
 
-**bcrypt Work Factor**
+**Argon2id Work Factors**
 
-- Cost 12 is a placeholder, not a measured target.
-- Open: calibrate against the production CPU budget.
-- Option: If Argon2id becomes available, rehash on next successful login.
+- Memory, time, and threads are placeholders, not measured targets.
+- Open: calibrate against the production CPU and memory budget.
 
 **OAuth Configuration**
 

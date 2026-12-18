@@ -8,6 +8,7 @@ import { authApi } from "../api";
 
 export type GoogleButtonProps = {
     label: string;
+    redirectTo?: string;
 };
 
 /**
@@ -15,7 +16,7 @@ export type GoogleButtonProps = {
  * Google returns to the frontend callback route, which completes sign-in
  * through the existing API.
  */
-export function GoogleButton({ label }: GoogleButtonProps) {
+export function GoogleButton({ label, redirectTo }: GoogleButtonProps) {
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
@@ -24,6 +25,10 @@ export function GoogleButton({ label }: GoogleButtonProps) {
         setError(null);
 
         try {
+            if (redirectTo) {
+                window.sessionStorage.setItem("sendocs.auth.redirect", redirectTo);
+            }
+
             const { authUrl } = await authApi.googleAuthUrl();
             window.location.assign(authUrl);
         } catch (cause) {

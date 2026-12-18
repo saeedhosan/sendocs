@@ -1,6 +1,7 @@
 import { CtaSection } from '../components/CtaSection'
 import { FeatureGrid } from '../components/FeatureGrid'
 import { HeroSection } from '../components/HeroSection'
+import { PricingSection } from '../components/PricingSection'
 import { WorkflowSection } from '../components/WorkflowSection'
 
 export function LandingPage() {
@@ -9,6 +10,7 @@ export function LandingPage() {
       <HeroSection />
       <FeatureGrid />
       <WorkflowSection />
+      <PricingSection />
       <CtaSection />
     </div>
   )

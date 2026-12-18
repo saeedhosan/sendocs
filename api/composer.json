@@ -10,16 +10,19 @@
     "license": "MIT",
     "require": {
         "php": "^8.3",
+        "laravel/cashier": "^16.12",
         "laravel/framework": "^13.17",
+        "laravel/octane": "*",
         "laravel/tinker": "^3.0",
         "league/flysystem-aws-s3-v3": "^3.29",
+        "stripe/stripe-php": "^21.0",
         "symfony/http-client": "^8.1",
         "symfony/mailgun-mailer": "^8.1"
     },
     "require-dev": {
         "fakerphp/faker": "^1.23",
         "larastan/larastan": "*",
-        "laravel/boost": "^2.2",
+        "laravel/boost": "*",
         "laravel/pail": "^1.2.5",
         "laravel/pao": "^1.0.6",
         "laravel/pint": "^1.27",
@@ -87,7 +90,7 @@
             "rector --dry-run"
         ],
         "test:unit": "pest --parallel",
-        "test:types": "phpstan",
+        "test:types": "phpstan --memory-limit=1G",
         "test": [
             "@test:lint",
             "@test:types",

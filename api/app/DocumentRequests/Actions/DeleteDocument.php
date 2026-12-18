@@ -29,10 +29,14 @@ final readonly class DeleteDocument
             throw new ApiException('not_found', 'Not found.', 404);
         }
 
-        $storageKey = $item->document->storage_key;
+        $document = $item->document;
 
-        DB::transaction(function () use ($item, $storageKey): void {
-            $this->storageDeletionOutbox->enqueue([$storageKey]);
+        DB::transaction(function () use ($item, $document, $request): void {
+            $this->storageDeletionOutbox->enqueue([[
+                'storage_key' => $document->storage_key,
+                'owner_id'    => (string) $request->owner_id,
+                'size_bytes'  => $document->size_bytes,
+            ]]);
 
             $item->document()->delete();
         });

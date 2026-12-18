@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\DocumentRequests\Actions;
 
+use App\Billing\Services\RequestQuota;
 use App\DocumentRequests\Services\MagicLinkService;
 use App\Models\DocumentRequest;
 use App\Models\User;
@@ -13,6 +14,7 @@ final readonly class CreateRequest
 {
     public function __construct(
         private MagicLinkService $links,
+        private RequestQuota $quota,
     ) {}
 
     /** @return array{request: DocumentRequest, token: string} */
@@ -21,8 +23,15 @@ final readonly class CreateRequest
         $token = $this->links->generate();
 
         $request = DB::transaction(function () use ($owner, $attributes, $token): DocumentRequest {
+            $lockedOwner = User::query()
+                ->whereKey($owner->getKey())
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            $this->quota->ensureAvailable($lockedOwner);
+
             $request = new DocumentRequest([
-                'owner_id'   => $owner->getKey(),
+                'owner_id'   => $lockedOwner->getKey(),
                 'title'      => $attributes['title'],
                 'token_hash' => $this->links->hash($token),
                 'expires_at' => $this->links->expiry(),
@@ -35,6 +44,8 @@ final readonly class CreateRequest
                     'position' => $position + 1,
                 ]);
             }
+
+            $this->quota->consume($lockedOwner);
 
             return $request->load('items');
         });

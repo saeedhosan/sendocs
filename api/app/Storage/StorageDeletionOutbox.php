@@ -12,15 +12,17 @@ use Throwable;
 final class StorageDeletionOutbox
 {
     /**
-     * Record object keys in the caller's current database transaction.
+     * Record object keys and their storage usage in the caller's transaction.
      *
-     * @param  list<string>  $storageKeys
+     * @param  list<array{storage_key: string, owner_id: ?string, size_bytes: int}>  $entries
      */
-    public function enqueue(array $storageKeys): void
+    public function enqueue(array $entries): void
     {
-        foreach (array_unique($storageKeys) as $storageKey) {
+        foreach ($entries as $entry) {
             DB::table('storage_deletion_outbox')->insertOrIgnore([
-                'storage_key'  => $storageKey,
+                'storage_key'  => $entry['storage_key'],
+                'owner_id'     => $entry['owner_id'],
+                'size_bytes'   => $entry['size_bytes'],
                 'created_at'   => now(),
                 'available_at' => now(),
             ]);
@@ -43,7 +45,7 @@ final class StorageDeletionOutbox
 
         foreach ($entries as $entry) {
             try {
-                if (! Storage::delete($entry->storage_key)) {
+                if (Storage::delete($entry->storage_key) === false) {
                     throw new RuntimeException('The stored object could not be deleted.');
                 }
 

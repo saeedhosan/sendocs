@@ -17,10 +17,16 @@ info:
 
     | Limit | Value |
     | --- | --- |
-    | Items per request | 1 to 10 |
+    | Free request creations | 5 lifetime |
+    | Pro request creations | 25 per billing period |
+    | Max request creations | 100 per billing period |
+    | Free total storage | 250 MB |
+    | Pro total storage | 10 GB |
+    | Max total storage | 50 GB |
+    | Items per request | 1 to 20 maximum; plan limit applies |
     | Request title | 200 characters |
     | Item label | 200 characters |
-    | File size | 25 MB, enforced while streaming |
+    | File size | 50 MB absolute maximum; plan limit applies |
     | Accepted types | PDF, JPEG, PNG, DOCX, XLSX, CSV, TXT |
     | Page size | `limit` defaults to 20, capped at 100 |
     | Magic-link expiry | 14 days default, 90 days maximum |
@@ -38,6 +44,8 @@ servers:
 tags:
   - name: Health
   - name: Owner Authentication
+  - name: Owner Account
+  - name: Billing
   - name: Document Requests
   - name: Client Portal
 
@@ -325,12 +333,17 @@ paths:
       tags: [Owner Authentication]
       operationId: oauthGoogleStart
       summary: Start Google sign-in.
-      description: Starts OAuth with PKCE and state; returns the Google authorization URL.
+      description: Starts OAuth with PKCE and state; returns the Google authorization URL and sets a short-lived HttpOnly browser-binding cookie.
       security: []
       x-rate-limit: { limit: 10, window: 60, key: ip }
       responses:
         "200":
-          description: Authorization URL.
+          description: Authorization URL; short-lived browser-binding cookie set.
+          headers:
+            Set-Cookie:
+              description: HttpOnly, SameSite=Lax browser-binding cookie, Secure in production, scoped to the Google OAuth API path.
+              schema:
+                type: string
           content:
             application/json:
               schema:
@@ -348,7 +361,7 @@ paths:
       tags: [Owner Authentication]
       operationId: oauthGoogleCallback
       summary: Complete Google sign-in.
-      description: Validates OAuth state and the Google ID token, then creates or links the account and sets a session cookie. Provider conflicts return `409`; invalid state or tokens return `400`.
+      description: Validates OAuth state, the initiating browser's binding cookie, and the Google ID token, then creates or links the account and sets a session cookie. The response may include a verified HTTPS Google-hosted picture URL; it is returned only by this callback and is never persisted. Provider conflicts return `409`; invalid state, browser binding, or tokens return `400`.
       security: []
       x-rate-limit: { limit: 10, window: 60, key: ip }
       parameters:
@@ -381,12 +394,42 @@ paths:
         "429":
           $ref: "#/components/responses/RateLimited"
 
+  /api/v1/account:
+    patch:
+      tags: [Owner Account]
+      operationId: updateOwnerAccount
+      summary: Update the signed-in owner's display name.
+      description: Updates only the application-owned display name. Provider identity data and profile pictures are not modified or stored.
+      security: [{ sessionCookie: [], csrfToken: [] }]
+      x-rate-limit: { limit: 30, window: 60, key: user }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateAccountRequest"
+      responses:
+        "200":
+          description: Updated account and current session payload.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SessionPayload"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/CsrfFailed"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
   /api/v1/auth/account:
     delete:
       tags: [Owner Authentication]
       operationId: deleteAccount
       summary: Delete the owner account and its data.
-      description: Requires the password and email confirmation. Metadata is deleted immediately; stored files are cleaned up afterwards.
+      description: Requires the password and email confirmation. Account deletion is blocked until any paid subscription has ended and the account is on the Free plan. Metadata is deleted immediately; stored files are cleaned up afterwards.
       security: [{ sessionCookie: [] }, { csrfToken: [] }]
       x-rate-limit: { limit: 120, window: 60, key: user }
       requestBody:
@@ -415,10 +458,188 @@ paths:
           $ref: "#/components/responses/InvalidCredentials"
         "403":
           $ref: "#/components/responses/CsrfFailed"
+        "409":
+          description: Account deletion is blocked while a paid subscription has not ended.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error:
+                  code: paid_subscription_active
+                  message: Cancel your paid subscription and wait for it to end before deleting your account.
         "422":
           $ref: "#/components/responses/ValidationFailed"
         "429":
           $ref: "#/components/responses/RateLimited"
+
+  /api/v1/account/usage:
+    get:
+      tags: [Owner Account]
+      operationId: getAccountUsage
+      summary: Get the authenticated owner's plan usage and limits.
+      security: [{ sessionCookie: [] }]
+      x-rate-limit: { limit: 120, window: 60, key: user }
+      responses:
+        "200":
+          description: Current plan, request quota, storage usage, and plan limits.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccountUsage"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /api/v1/billing/checkout:
+    post:
+      tags: [Billing]
+      operationId: startCheckout
+      summary: Start Stripe-hosted Checkout for a paid plan.
+      description: |
+        Returns the hosted Checkout URL. The response grants nothing: the plan
+        changes only after a verified webhook. The first checkout creates the
+        Stripe customer; later ones reuse it.
+      security: [{ sessionCookie: [] }, { csrfToken: [] }]
+      x-rate-limit: { limit: 10, window: 60, key: user }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StartCheckoutInput"
+      responses:
+        "200":
+          description: The hosted Checkout page to redirect to.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CheckoutRedirect"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/CsrfFailed"
+        "409":
+          description: The owner already has a subscription that has not ended, here or at Stripe (`subscription_exists`), or another billing change is running (`billing_in_progress`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error:
+                  code: subscription_exists
+                  message: You already have a paid subscription. Manage it from Billing & usage.
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "502":
+          $ref: "#/components/responses/BillingProviderError"
+        "503":
+          description: Stripe credentials or the plan's price are not configured.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error:
+                  code: billing_unavailable
+                  message: Paid plans are not available right now. Try again later.
+
+  /api/v1/billing/portal:
+    post:
+      tags: [Billing]
+      operationId: openCustomerPortal
+      summary: Open Stripe's Customer Portal.
+      description: |
+        Returns a Stripe Customer Portal URL for the owner's Stripe customer.
+        Plan changes, cancellation, resuming, payment methods, and invoices are
+        handled there; the changes reach Sendocs as verified webhooks. Opening
+        the portal changes nothing.
+      security: [{ sessionCookie: [] }, { csrfToken: [] }]
+      x-rate-limit: { limit: 10, window: 60, key: user }
+      responses:
+        "200":
+          description: The Stripe-hosted portal page (`https://billing.stripe.com/...`) to redirect to.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CheckoutRedirect"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/CsrfFailed"
+        "409":
+          description: The owner has never had a Stripe customer (`no_subscription`), or another billing change is running (`billing_in_progress`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error:
+                  code: no_subscription
+                  message: You do not have a paid subscription.
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "502":
+          $ref: "#/components/responses/BillingProviderError"
+        "503":
+          $ref: "#/components/responses/BillingUnavailable"
+
+  /api/v1/billing/webhooks/stripe:
+    post:
+      tags: [Billing]
+      operationId: receiveStripeWebhook
+      summary: Receive a Stripe webhook event.
+      description: |
+        Called by Stripe, not the browser. The `Stripe-Signature` header is
+        verified before the payload is trusted. For subscription events the
+        subscription is read back from Stripe, so a late or out-of-order event
+        cannot reactivate a cancelled plan. The event is handled in the
+        request by Laravel Cashier and Sendocs's additions; event types with no
+        handler are acknowledged with no change. Repeating an event leaves the
+        same state. Any other failure answers 5xx and Stripe retries.
+      security: []
+      x-rate-limit: { limit: 600, window: 60, key: ip }
+      parameters:
+        - name: Stripe-Signature
+          in: header
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: A Stripe event object.
+      responses:
+        "200":
+          description: The event was verified and handled. The body is not part of the contract.
+        "400":
+          description: The signature is missing, forged, or outside the tolerance.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error:
+                  code: invalid_signature
+                  message: The webhook signature is not valid.
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "503":
+          description: The webhook secret is not configured.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error:
+                  code: billing_unavailable
+                  message: Billing webhooks are not configured.
 
   /api/v1/requests:
     get:
@@ -449,7 +670,7 @@ paths:
       tags: [Document Requests]
       operationId: createRequest
       summary: Create a request and its items.
-      description: The magic link is returned only in this response. Display it once and do not persist it client-side.
+      description: Returns the magic link once. Request quota and item limits depend on the owner's current plan.
       security: [{ sessionCookie: [] }, { csrfToken: [] }]
       x-rate-limit: { limit: 120, window: 60, key: user }
       requestBody:
@@ -469,6 +690,16 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/CsrfFailed"
+        "409":
+          description: The request quota for the current plan is exhausted.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error:
+                  code: request_creation_quota_exhausted
+                  message: You have used all request creations available on your current plan.
         "422":
           $ref: "#/components/responses/ValidationFailed"
         "429":
@@ -624,9 +855,7 @@ paths:
                   type: string
                   format: binary
                   description: |
-                    At most 25 MB. The type is sniffed from the content and must be one
-                    of PDF, JPEG, PNG, DOCX, XLSX, CSV, or TXT, and must agree with the
-                    file extension. The filename is display only and never becomes a path.
+                    50 MB absolute maximum per file; the current plan's lower file-size limit applies. Pending deletions count until cleanup succeeds. Content must match an allowed type and its extension.
       responses:
         "200":
           description: Stored, with the updated portal view.
@@ -637,7 +866,22 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
         "409":
-          $ref: "#/components/responses/DuplicateUpload"
+          description: Duplicate upload or the current plan's storage quota reached.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              examples:
+                duplicateUpload:
+                  value:
+                    error:
+                      code: duplicate_upload
+                      message: A file has already been uploaded for this item.
+                storageLimit:
+                  value:
+                    error:
+                      code: storage_limit_exceeded
+                      message: The request owner has reached the storage limit.
         "410":
           $ref: "#/components/responses/InvalidLink"
         "413":
@@ -836,8 +1080,18 @@ components:
             error:
               code: duplicate_upload
               message: A file has already been uploaded for this item.
+    StorageLimitExceeded:
+      description: The owner has reached the aggregate storage quota for the current plan. Pending object deletions count until cleanup succeeds.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            error:
+              code: storage_limit_exceeded
+              message: The request owner has reached the storage limit.
     FileTooLarge:
-      description: Over the 25 MB cap, rejected before the body was buffered.
+      description: Over the 50 MB absolute per-file cap, rejected before the body was buffered.
       content:
         application/json:
           schema:
@@ -845,7 +1099,7 @@ components:
           example:
             error:
               code: file_too_large
-              message: The file is larger than 25 MB.
+              message: The file exceeds the current plan's file-size limit.
     UnsupportedType:
       description: The sniffed type is not allowed, or it disagrees with the file extension.
       content:
@@ -867,7 +1121,7 @@ components:
               code: validation_failed
               message: Check the highlighted fields.
               details:
-                items: "Between 1 and 10 items are required."
+                items: "The number of items exceeds the current plan's item limit."
     RateLimited:
       description: Rate limit exceeded.
       headers:
@@ -881,6 +1135,26 @@ components:
             error:
               code: rate_limited
               message: Too many requests. Try again shortly.
+    BillingProviderError:
+      description: Stripe returned an error or could not be reached. Details are logged, never returned.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            error:
+              code: billing_provider_error
+              message: We could not reach our payment provider. Nothing has changed; try again in a moment.
+    BillingUnavailable:
+      description: Stripe is not configured.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            error:
+              code: billing_unavailable
+              message: Billing is not available right now. Try again later.
     InternalError:
       description: Unexpected error; internal details are never returned.
       content:
@@ -949,7 +1223,7 @@ components:
 
     User:
       type: object
-      required: [id, name, email]
+      required: [id, name, email, pictureUrl]
       properties:
         id:
           type: string
@@ -959,6 +1233,13 @@ components:
           maxLength: 120
         email:
           $ref: "#/components/schemas/Email"
+        pictureUrl:
+          type: string
+          format: uri
+          nullable: true
+          description: |
+            Optional Google-hosted profile image URL returned only by the successful OAuth callback.
+            All other session responses return null. Sendocs never persists this URL or image data.
         emailVerifiedAt:
           type: string
           format: date-time
@@ -993,6 +1274,16 @@ components:
         password:
           $ref: "#/components/schemas/Password"
 
+    UpdateAccountRequest:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+          description: Trimmed display name.
+
     LoginRequest:
       type: object
       required: [email, password]
@@ -1002,6 +1293,13 @@ components:
         password:
           type: string
           format: password
+        remember:
+          type: boolean
+          default: false
+          description: >-
+            Remember this device. True issues a persistent long-lived session cookie;
+            false or omitted issues a short-lived browser-session cookie. Lifetimes
+            are owned by docs/features/auth-and-access.md.
 
     ProgressStatus:
       type: string
@@ -1027,7 +1325,7 @@ components:
         items:
           type: array
           minItems: 1
-          maxItems: 10
+          maxItems: 20
           description: Labels in display order; duplicates are allowed.
           items:
             type: object
@@ -1054,6 +1352,84 @@ components:
           format: date-time
           description: 14 days after creation, clamped to a 90-day maximum.
 
+    AccountUsage:
+      type: object
+      required: [plan, requests, storage, itemsPerRequestLimit, maxFileSizeBytes, subscription]
+      properties:
+        plan:
+          type: string
+          enum: [free, pro, max]
+        requests:
+          type: object
+          required: [used, limit, remaining, resetsAt]
+          properties:
+            used:
+              type: integer
+              minimum: 0
+            limit:
+              type: integer
+              minimum: 1
+            remaining:
+              type: integer
+              minimum: 0
+            resetsAt:
+              type: string
+              format: date-time
+              nullable: true
+              description: Null for the non-resetting Free lifetime quota.
+        storage:
+          type: object
+          required: [usedBytes, limitBytes]
+          properties:
+            usedBytes:
+              type: integer
+              minimum: 0
+            limitBytes:
+              type: integer
+              minimum: 1
+        itemsPerRequestLimit:
+          type: integer
+          minimum: 1
+          maximum: 20
+        maxFileSizeBytes:
+          type: integer
+          minimum: 1
+
+        subscription:
+          type: object
+          required: [plan, status, cancelAtPeriodEnd, currentPeriodEnd]
+          properties:
+            plan:
+              type: string
+              enum: [free, pro, max]
+              description: The plan that applies now, the same as the top-level `plan`.
+            status:
+              type: string
+              enum: [free, active, past_due, canceling]
+            cancelAtPeriodEnd:
+              type: boolean
+            currentPeriodEnd:
+              type: string
+              format: date-time
+              nullable: true
+              description: Renewal date, or the date access ends when canceling. Null on Free.
+    StartCheckoutInput:
+      type: object
+      required: [plan]
+      properties:
+        plan:
+          type: string
+          enum: [pro, max]
+
+    CheckoutRedirect:
+      type: object
+      required: [url]
+      properties:
+        url:
+          type: string
+          format: uri
+          description: Stripe-hosted Checkout or Customer Portal page.
+
     RequestSummary:
       type: object
       required: [id, title, status, uploaded, total, createdAt, expiresAt]
@@ -1069,11 +1445,11 @@ components:
         uploaded:
           type: integer
           minimum: 0
-          maximum: 10
+          maximum: 20
         total:
           type: integer
           minimum: 1
-          maximum: 10
+          maximum: 20
         lastActivityAt:
           type: string
           format: date-time
@@ -1136,7 +1512,7 @@ components:
         position:
           type: integer
           minimum: 1
-          maximum: 10
+          maximum: 20
         state:
           $ref: "#/components/schemas/ItemState"
         document:
@@ -1160,11 +1536,11 @@ components:
         uploaded:
           type: integer
           minimum: 0
-          maximum: 10
+          maximum: 20
         total:
           type: integer
           minimum: 1
-          maximum: 10
+          maximum: 20
         lastActivityAt:
           type: string
           format: date-time
@@ -1182,7 +1558,7 @@ components:
         items:
           type: array
           minItems: 1
-          maxItems: 10
+          maxItems: 20
           items:
             $ref: "#/components/schemas/RequestItem"
 
@@ -1212,7 +1588,7 @@ components:
     PortalView:
       type: object
       required:
-        [title, status, uploaded, total, lastActivityAt, expiresAt, items]
+        [title, status, uploaded, total, lastActivityAt, expiresAt, maxFileSizeBytes, items]
       properties:
         title:
           type: string
@@ -1223,11 +1599,11 @@ components:
         uploaded:
           type: integer
           minimum: 0
-          maximum: 10
+          maximum: 20
         total:
           type: integer
           minimum: 1
-          maximum: 10
+          maximum: 20
         lastActivityAt:
           type: string
           format: date-time
@@ -1237,10 +1613,14 @@ components:
           type: string
           format: date-time
           description: Time when the link expires.
+        maxFileSizeBytes:
+          type: integer
+          minimum: 1
+          description: Largest file the request owner's current plan accepts.
         items:
           type: array
           minItems: 1
-          maxItems: 10
+          maxItems: 20
           description: Includes all items, whether uploaded or not.
           items:
             $ref: "#/components/schemas/PortalItem"
@@ -1263,7 +1643,7 @@ components:
         position:
           type: integer
           minimum: 1
-          maximum: 10
+          maximum: 20
         state:
           $ref: "#/components/schemas/ItemState"
         file:

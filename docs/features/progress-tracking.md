@@ -320,11 +320,11 @@ No endpoint exists for progress on its own
 
 **Unit Tests**
 
-- forRequest returns 0 of 1, 3 of 7, and 10 of 10.
+- forRequest returns 0 of 1, 3 of 4, and 5 of 5.
 - Status is complete only when uploaded equals total.
 - Total is never zero, so no guard is written and none is needed.
 - The serializer emits integers and no float, and status is one of two values.
-- Percent rounds once: 1 of 3 is 33, 2 of 3 is 67, and 1 of 10 is 10.
+- Percent rounds once: 1 of 3 is 33, 2 of 3 is 67, and 1 of 5 is 20.
 - lastActivityAt is null with no documents and the newest upload otherwise.
 - Deleting a document reduces the count on the very next call.
 

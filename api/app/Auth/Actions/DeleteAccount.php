@@ -7,6 +7,7 @@ namespace App\Auth\Actions;
 use App\Auth\Services\SessionService;
 use App\Exceptions\ApiException;
 use App\Models\RequestItem;
+use App\Models\Subscription;
 use App\Models\User;
 use App\Storage\StorageDeletionOutbox;
 use Illuminate\Support\Facades\DB;
@@ -46,6 +47,21 @@ final readonly class DeleteAccount
                 return;
             }
 
+            // A paid subscription would keep billing a deleted account, so every
+            // subscription must have ended, not just be set to cancel.
+            $billing = Subscription::query()
+                ->where('user_id', $lockedUser->getKey())
+                ->where(static fn ($query) => $query->whereNull('ends_at')->orWhere('ends_at', '>', now()))
+                ->exists();
+
+            if ($billing) {
+                throw new ApiException(
+                    'paid_subscription_active',
+                    'Cancel your paid subscription and wait for it to end before deleting your account.',
+                    409,
+                );
+            }
+
             // Lock every item, including empty ones, so an upload cannot insert
             // metadata after the cleanup keys have been collected.
             $itemIds = RequestItem::query()
@@ -56,12 +72,19 @@ final readonly class DeleteAccount
                 ->pluck('request_items.id')
                 ->all();
 
-            $storageKeys = DB::table('documents')
+            $documents = DB::table('documents')
                 ->whereIn('request_item_id', $itemIds)
-                ->pluck('storage_key')
-                ->all();
+                ->get(['storage_key', 'size_bytes']);
 
-            $this->storageDeletionOutbox->enqueue($storageKeys);
+            $entries = $documents->map(
+                static fn (object $document): array => [
+                    'storage_key' => $document->storage_key,
+                    'owner_id'    => (string) $lockedUser->getKey(),
+                    'size_bytes'  => (int) $document->size_bytes,
+                ],
+            )->all();
+
+            $this->storageDeletionOutbox->enqueue($entries);
 
             $lockedUser->delete();
         });

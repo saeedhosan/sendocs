@@ -6,20 +6,57 @@ namespace App\Models;
 
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
 
+use App\Billing\Plan;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Laravel\Cashier\Billable;
 
 #[Fillable(['name', 'email', 'password', 'provider'])]
-#[Hidden(['password', 'remember_token'])]
+#[Hidden(['password', 'remember_token', 'free_requests_used', 'stripe_id', 'pm_type', 'pm_last_four', 'trial_ends_at'])]
+/**
+ * @property int $free_requests_used
+ * @property string|null $stripe_id
+ */
 class User extends Authenticatable
 {
+    use Billable;
     use HasFactory;
     use HasUuids;
     use Notifiable;
+
+    /** @var array<string, mixed> */
+    protected $attributes = [
+        'free_requests_used' => 0,
+    ];
+
+    /**
+     * The owner's plan subscription, if one has ever been started.
+     */
+    public function planSubscription(): ?Subscription
+    {
+        $subscription = $this->subscription(Subscription::DEFAULT);
+
+        return $subscription instanceof Subscription ? $subscription : null;
+    }
+
+    /**
+     * The plan whose limits apply now: the paid plan of a valid subscription,
+     * otherwise Free.
+     */
+    public function effectivePlan(): Plan
+    {
+        $subscription = $this->planSubscription();
+
+        if (! $subscription instanceof Subscription || ! $subscription->valid()) {
+            return Plan::Free;
+        }
+
+        return $subscription->plan() ?? Plan::Free;
+    }
 
     /**
      * Get the attributes that should be cast.
@@ -29,8 +66,10 @@ class User extends Authenticatable
     protected function casts(): array
     {
         return [
-            'email_verified_at' => 'datetime',
-            'password'          => 'hashed',
+            'email_verified_at'  => 'datetime',
+            'password'           => 'hashed',
+            'free_requests_used' => 'integer',
+            'trial_ends_at'      => 'datetime',
         ];
     }
 }

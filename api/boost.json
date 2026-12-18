@@ -12,8 +12,9 @@
     "skills": [
         "infer-conventions",
         "deploying-to-cloud",
+        "cashier-stripe-development",
         "laravel-best-practices",
         "testing-best-practices",
-        "tailwindcss-development"
+        "octane-development"
     ]
 }

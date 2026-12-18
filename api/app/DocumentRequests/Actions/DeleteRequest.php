@@ -40,12 +40,19 @@ final readonly class DeleteRequest
                 ->lockForUpdate()
                 ->get();
 
-            $storageKeys = Document::query()
+            $documents = Document::query()
                 ->whereIn('request_item_id', $items->modelKeys())
-                ->pluck('storage_key')
-                ->all();
+                ->get(['storage_key', 'size_bytes']);
 
-            $this->storageDeletionOutbox->enqueue($storageKeys);
+            $entries = $documents->map(
+                static fn (Document $document): array => [
+                    'storage_key' => $document->storage_key,
+                    'owner_id'    => (string) $lockedRequest->owner_id,
+                    'size_bytes'  => $document->size_bytes,
+                ],
+            )->all();
+
+            $this->storageDeletionOutbox->enqueue($entries);
 
             $lockedRequest->delete();
         });

@@ -10,7 +10,7 @@ This system does one job, one request, one link, one place for the files, with e
 
 - **Auth and Access:** authentication and access control for owner accounts.
 - **Owner Dashboard:** list requests, view progress, revoke links, download files.
-- **Document Requests:** owners create requests with 1–10 required documents.
+- **Document Requests:** Free users get 5 lifetime request creations; Pro and Max receive monthly request quotas.
 - **Secure Magic Link:** secure, expiring, revocable client access.
 - **Progress Tracking:** derived from uploaded documents, never stored.
 - **Client Portal:** clients view required items and upload files without an account.
@@ -54,12 +54,27 @@ The React (web) app and API are separate parts of the same repository. PostgreSQ
 - **Dev/prod parity:** one Compose file and multi-stage images run the same code everywhere; Vite and nginx proxy the API so sessions and CSRF match.
 - **Automated quality gates:** CI runs Pest, PHPStan, Pint, Rector, Vitest, Playwright, ESLint, and tsc, then builds images and ships production on a version tag.
 
+## Performance
+
+**3,000 concurrent users · 30 minutes · 0% failures** on a single 4 vCPU / 16 GB server.
+
+| Users                                                                | Throughput (min) | p95 latency (max) |
+| -------------------------------------------------------------------- | ---------------: | ----------------: |
+| [1k](https://github.com/saeedhosan/sendocs/actions/runs/45236907950) |        462 req/s |             2.2 s |
+| [2k](https://github.com/saeedhosan/sendocs/actions/runs/45246296425) |        509 req/s |             4.6 s |
+| [3k](https://github.com/saeedhosan/sendocs/actions/runs/46116819350) |        856 req/s |             4.0 s |
+
+Worst result across 4 workloads / 7 routes (landing, login, client portal, owner portal), each a 30-minute k6 run with 0% failures. [Per-workload results](docs/performance.md)
+
+**Before and after:** 500 users caused 30% failed logins; after the fixes, 3,000 users run with 0% failures.
+
 ## Documentation Guide
 
 - [Design](docs/design.md) - system scope, data, architecture, deployment.
 - [Decisions](docs/decisions.md) - architectural choices and their reasoning.
-- [Frontend](docs/frontend.md) - shared React rendering and data handling.
-- [Feature specs](docs/features/) - auth, document requests, magic links, progress, dashboards, portal.
+- [Performance](docs/performance.md) - recorded benchmark measurements.
+- [Subscription](docs/subscription.md) - plans, quotas, billing, and subscription lifecycle.
+- [Feature specs](docs/features/) - auth, account, document requests, magic links, dashboards, etc.
 - [API reference](https://saeedhosan.github.io/sendocs/) - browse endpoints, schemas, and responses.
 - [OpenAPI contract](api/docs/openapi.yaml) - the source specification used to generate the reference.
 
@@ -100,9 +115,13 @@ Full guides:
 ### Testing
 
 ```bash
-docker compose run --rm test              # Run both test suites
+docker compose run --rm test              # Run both tests
 
 # or
 docker compose run --rm api composer test # Run API tests
 docker compose run --rm web bun run test  # Run web tests
 ```
+
+### License
+
+**Sendocs** was created by **[Saeed Hosan](https://www.linkedin.com/in/saeedhosan)** under the **[MIT license](https://opensource.org/licenses/MIT)**.

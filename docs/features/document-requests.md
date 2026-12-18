@@ -4,6 +4,14 @@ This document defines how document requests work for owners. It covers creating 
 
 ## Scope
 
+### Plan Limits
+
+- Plan request quotas, item limits, file-size limits, and storage limits are owned by [subscription.md](../subscription.md).
+- Free allows 5 lifetime request creations; Pro allows 25 and Max allows 100 per billing period.
+- Request quota is consumed only after successful creation and is not restored by completion, deletion, revocation, or expiry.
+- Enforce plan limits atomically; return `409 request_creation_quota_exhausted` or `storage_limit_exceeded` as applicable.
+
+
 ### In Scope
 
 - Owner can create a document request with required items.
@@ -44,7 +52,7 @@ Dashboard
   |
 New Request
   |
-Title and 1-10 Items Entered
+Title and 1-5 Items Entered
   |
 Request and Link Created
   |
@@ -75,7 +83,7 @@ Owner Reads, Downloads, Revokes, or Deletes
 
 - No requests yet
 - Link expired or revoked
-- Item count below 1 or above 10
+- Item count below 1 or above 5
 - Upload rejected (size or type)
 - Document deleted or unavailable at download time
 - Revoke, document-delete, and request-delete confirmations (all destructive)
@@ -103,7 +111,7 @@ Owner Reads, Downloads, Revokes, or Deletes
 | `id`         | `UUID`        | `PK`             | Item identifier.        |
 | `request_id` | `UUID`        | `FK`             | Parent request.         |
 | `label`      | `VARCHAR 200` | `NOT NULL`       | A friendly name.        |
-| `position`   | `INTEGER`     | `NOT NULL`,      | Display order, 1 to 10. |
+| `position`   | `INTEGER`     | `NOT NULL`,      | Display order, 1 to 5. |
 
 **documents**
 
@@ -139,9 +147,12 @@ Owner Reads, Downloads, Revokes, or Deletes
 
 **POST /api/v1/requests** - Create a request with its required items.
 
-- **Payload:** `title`, `items` (1–10 labels, in display order)
+- Request creation is limited by the owner's remaining plan quota; each request has between 1 and the plan's maximum items. Quota rules are defined in [subscription.md](../subscription.md).
+
+- **Payload:** `title`, `items` (1 to the current plan's item limit, in display order)
 - **Response:** `201` - request, items, and the magic link, shown once
 - **Failure:** `401` - no valid session
+- **Failure:** `409` - the owner's request quota is exhausted (`request_creation_quota_exhausted`).
 - **Failure:** `422` - title or item count out of range, with per-field details
 - **Failure:** `429` - rate limited (120 per minute)
 
@@ -241,12 +252,14 @@ Owner Reads, Downloads, Revokes, or Deletes
 
 **StorageDeletionOutbox** - Persist storage cleanup intent in PostgreSQL and retry it outside the request path.
 
-- `enqueue(array $storageKeys): void` - inserts keys in the caller's transaction
-- `processBatch(): int` - attempts up to 100 pending deletions and keeps failures for retry
+- `enqueue(array $entries): void` - records each storage key, owner, and byte size in the caller's transaction
+- Pending deletions count toward storage until cleanup succeeds.
 
 ## Low-Level Design
 
 **Request Creation**
+
+- Lock the owner and relevant subscription row while checking quota. Increment the applicable Free or paid usage counter only after successful request creation.
 
 - The request, its items, and the magic-link hash are inserted in one transaction.
 - title is trimmed, collapsed, and capped at 200 characters.
@@ -256,9 +269,9 @@ Owner Reads, Downloads, Revokes, or Deletes
 
 **Document Items**
 
-- Count must be 1–10, checked in the same transaction.
+- Count must be between 1 and the current plan's item limit, checked in the same transaction.
 - Items are immutable after creation.
-- Database enforces position between 1–10 and uniqueness per position.
+- Database enforces position between 1–20 and uniqueness per position.
 - position comes from array order, renumbered from 1.
 - Labels are trimmed and capped at 200 characters; empties return 422.
 - Duplicate labels are allowed.
@@ -288,7 +301,8 @@ Owner Reads, Downloads, Revokes, or Deletes
 **Upload Validation**
 
 - Size cap enforced while streaming.
-- Over 25 MB returns 413; connection closed.
+- A file exceeding the current plan's file-size limit returns 413; connection closed.
+- Lock the owner row while checking storage usage and persisting uploads. Pending deletions count until cleanup succeeds; failed uploads roll back document metadata.
 - MIME type sniffed from content bytes, not Content-Type header.
 - Sniffed type must be in allowlist and match file extension.
 - Allowed: PDF, JPEG, PNG, DOCX, XLSX, CSV, TXT.
@@ -361,7 +375,7 @@ Owner Reads, Downloads, Revokes, or Deletes
 **One File Per Item**
 
 - Benefit: progress is unambiguous, and a second upload is a clean 409.
-- Cost: a 10-item request means 10 uploads.
+- Cost: a 5-item request means 5 uploads.
 - The portal absorbs this with one screen, any-order uploads, and resumability.
 - Alternative: multiple files per item, rejected because progress stops meaning anything.
 
@@ -436,7 +450,7 @@ Owner Reads, Downloads, Revokes, or Deletes
 
 **Abuse**
 
-- Uploads are capped 30 per-hour-IP, which still covers a 10-item request plus retries.
+- Uploads are capped 30 per-hour-IP, which still covers a 5-item request plus retries.
 - Portal reads are capped at 60 per minute per IP.
 - Owner endpoints are capped 120 per-min, so compromised session cant enumerate.
 - Storage is bounded by upload limits, keeping abuse costs tied to the paid bucket.
@@ -489,8 +503,10 @@ Owner Reads, Downloads, Revokes, or Deletes
 | `401`  | `unauthenticated`   | Missing, malformed, unknown, or expired session.               |
 | `403`  | `csrf_failed`       | Valid session, missing or mismatched token.                    |
 | `404`  | `not_found`         | Request, item, or document missing, or owned by another owner. |
+| `409`  | `request_creation_quota_exhausted` | Current plan request quota exhausted. |
+| `409`  | `storage_limit_exceeded` | Current plan storage quota exhausted. |
 | `409`  | `duplicate_upload`  | The item already has a file.                                   |
-| `413`  | `file_too_large`    | Over 25 MB, rejected before buffering.                         |
+| `413`  | `file_too_large`    | Over the current plan's file-size limit, rejected before buffering. |
 | `415`  | `unsupported_type`  | Sniffed type not allowed, or extension mismatch.               |
 | `422`  | `validation_failed` | Title, item count, or cursor out of range.                     |
 | `429`  | `rate_limited`      | Bucket exhausted; includes Retry-After.                        |
@@ -527,7 +543,7 @@ belong to the portal surface, defined in secure-magic-link.md.
 
 **Unit Tests**
 
-- Item count boundaries: 0 rejected, 1 accepted, 10 accepted, 11 rejected.
+- Item count boundaries: 0 rejected, 1 accepted, 5 accepted, 6 rejected.
 - Positions are renumbered from 1 and survive duplicate labels.
 - Title trimming, whitespace collapse, the 200-character cap, and empty rejection.
 - Progress: zero uploaded, partial, complete, and never a divide by zero.
@@ -539,7 +555,13 @@ belong to the portal surface, defined in secure-magic-link.md.
 
 - Create returns 201 with items in the submitted order and a magic link.
 - The link appears once; a later GET /requests/{id} never returns it.
-- Create with 0 or 11 items returns 422 and writes nothing.
+- Create with 0 items, or more than the plan's item limit, returns 422 and writes nothing.
+- Create with exhausted request quota returns 409 `request_creation_quota_exhausted` and writes nothing.
+- Free usage is lifetime on `users.free_requests_used`; Pro and Max usage is per billing period on `subscriptions.requests_used`. Failed creates do not consume quota.
+- Concurrent creates cannot exceed the applicable plan quota.
+- Completing, deleting, revoking, or expiring a request does not restore consumed request quota.
+- Concurrent creates cannot exceed the applicable request quota.
+- Uploads cannot exceed the current plan's storage limit, including pending deletions; failed uploads release reserved bytes.
 - Create with a duplicate label succeeds.
 - List returns only the caller's requests, newest first.
 - limit defaults to 20, caps at 100, and rejects 101.
@@ -551,14 +573,14 @@ belong to the portal surface, defined in secure-magic-link.md.
 - Delete a document returns 204; a second call is 404; a foreign itemId is 404.
 - Deleting a document removes its object and allows re-upload.
 - A second upload to the same item returns 409 and the stored file is the first one.
-- A 25 MB file is accepted; 25 MB plus one byte is 413.
+- The maximum accepted file size depends on the current plan and is enforced before buffering.
 - A text file renamed to .pdf is 415; a real PDF named .txt is 415.
 - A false Content-Type header is ignored in favor of the sniffed type.
 - An unsupported type, such as a zip, is 415.
 - A download URL works once and is 404 for another owner's document.
 - Deleting a request removes its objects from the bucket.
 - Uploads are capped at 30 per hour per IP, with Retry-After on the rejection.
-- A request with 10 items uploads all 10 within the hourly budget.
+- A request with 5 items uploads all 5 within the hourly budget.
 
 **End-to-End Tests**
 

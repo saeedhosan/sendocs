@@ -28,6 +28,7 @@ class LoginRequest extends FormRequest
         return [
             'email'    => ['required', 'string', Rule::email()->strict(), 'max:254'],
             'password' => ['required', 'string'],
+            'remember' => ['sometimes', 'boolean'],
         ];
     }
 

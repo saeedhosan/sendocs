@@ -5,12 +5,14 @@ declare(strict_types=1);
 namespace App\Providers;
 
 use App\Auth\Services\SessionService;
+use App\Models\Subscription;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
+use Laravel\Cashier\Cashier;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -19,10 +21,19 @@ class AppServiceProvider extends ServiceProvider
      *
      * The session service is scoped so the guard and the controller share one
      * instance, and therefore one lookup of the session cookie.
+     *
+     * Cashier's own routes are not loaded: its webhook is served under /api
+     * by App\Billing\Controllers\StripeWebhookController. A past-due
+     * subscription keeps its plan while Stripe retries the payment; Stripe
+     * cancels it once retries run out.
      */
     public function register(): void
     {
         $this->app->scoped(SessionService::class);
+
+        Cashier::ignoreRoutes();
+        Cashier::useSubscriptionModel(Subscription::class);
+        Cashier::keepPastDueSubscriptionsActive();
     }
 
     /**
@@ -82,6 +93,21 @@ class AppServiceProvider extends ServiceProvider
             ->by($request->user()?->getKey() ?? $request->ip()));
 
         RateLimiter::for('auth.logout', fn (Request $request) => Limit::perMinute(120)
+            ->by($request->user()?->getKey() ?? $request->ip()));
+
+        RateLimiter::for('account.update', fn (Request $request) => Limit::perMinute(30)
+            ->by($request->user()?->getKey() ?? $request->ip()));
+
+        RateLimiter::for('billing.webhooks', fn (Request $request) => Limit::perMinute(600)
+            ->by($request->ip()));
+
+        RateLimiter::for('billing.checkout', fn (Request $request) => Limit::perMinute(10)
+            ->by($request->user()?->getKey() ?? $request->ip()));
+
+        RateLimiter::for('billing.portal', fn (Request $request) => Limit::perMinute(10)
+            ->by($request->user()?->getKey() ?? $request->ip()));
+
+        RateLimiter::for('account.usage', fn (Request $request) => Limit::perMinute(120)
             ->by($request->user()?->getKey() ?? $request->ip()));
 
         RateLimiter::for('portal.read', fn (Request $request) => Limit::perMinute(60)

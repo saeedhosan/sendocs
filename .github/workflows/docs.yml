@@ -16,8 +16,30 @@ concurrency:
     cancel-in-progress: false
 
 jobs:
+    build:
+        name: Build API reference
+        runs-on: ubuntu-latest
+        timeout-minutes: 10
+
+        steps:
+            - name: Check out repository
+              uses: actions/checkout@v7
+
+            - name: Configure GitHub Pages
+              uses: actions/configure-pages@v6
+
+            - name: Upload API documentation
+              uses: actions/upload-pages-artifact@v5
+              with:
+                  name: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
+                  path: api/docs
+
+    # Deploy runs in its own job: in the same job, deploy-pages can list the
+    # run's artifacts before the fresh upload is visible and fail with
+    # "No artifacts named ... were found".
     deploy:
         name: Publish API reference
+        needs: build
         runs-on: ubuntu-latest
         timeout-minutes: 10
         environment:
@@ -25,17 +47,8 @@ jobs:
             url: ${{ steps.deployment.outputs.page_url }}
 
         steps:
-            - name: Check out repository
-              uses: actions/checkout@v4
-
-            - name: Configure GitHub Pages
-              uses: actions/configure-pages@v5
-
-            - name: Upload API documentation
-              uses: actions/upload-pages-artifact@v3
-              with:
-                  path: api/docs
-
             - name: Deploy to GitHub Pages
               id: deployment
-              uses: actions/deploy-pages@v4
+              uses: actions/deploy-pages@v5
+              with:
+                  artifact_name: github-pages-${{ github.run_id }}-${{ github.run_attempt }}

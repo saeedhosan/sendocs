@@ -8,12 +8,15 @@ use App\Models\Session;
 use App\Models\User;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request as ClientRequest;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Testing\TestResponse;
 use Tests\Support\GoogleToken;
 
 beforeEach(function (): void {
+    $this->withCredentials();
+
     config()->set('services.google.client_id', GoogleToken::CLIENT_ID);
     config()->set('services.google.client_secret', 'test-client-secret');
     config()->set('services.google.redirect_uri', 'http://localhost:3000/auth/google/callback');
@@ -39,6 +42,7 @@ function googleStart(): array
     $response = test()->getJson('/api/v1/auth/oauth/google');
 
     $response->assertOk();
+    keepCookiesFrom($response);
 
     parse_str((string) parse_url($response->json('authUrl'), PHP_URL_QUERY), $query);
 
@@ -73,8 +77,47 @@ it('stores the pkce verifier against the state without it appearing in the url',
     expect($stored['verifier'])
         ->not->toBeEmpty()
         ->not->toContain($query['code_challenge'])
+        ->and($stored['browser_binding_hash'])->not->toBeEmpty()
         ->and(hash('sha256', $stored['verifier'], true))
         ->toBe(base64_decode(strtr($query['code_challenge'], '-_', '+/').'==', false));
+});
+
+it('sets a short-lived HttpOnly browser-binding cookie', function (): void {
+    $response = $this->getJson('/api/v1/auth/oauth/google')->assertOk();
+
+    $cookie = collect($response->headers->getCookies())
+        ->first(fn ($cookie): bool => $cookie->getName() === 'sendocs_google_oauth_binding');
+
+    expect($cookie)->not->toBeNull()
+        ->and($cookie->isHttpOnly())->toBeTrue()
+        ->and($cookie->getPath())->toBe('/api/v1/auth/oauth/google')
+        ->and($cookie->getSameSite())->toBe('lax');
+});
+
+it('rejects a callback from another browser without consuming the original state', function (): void {
+    fakeGoogle();
+
+    $originalStart = $this->getJson('/api/v1/auth/oauth/google')->assertOk();
+    parse_str((string) parse_url($originalStart->json('authUrl'), PHP_URL_QUERY), $query);
+    keepCookiesFrom($originalStart);
+
+    $otherStart         = $this->getJson('/api/v1/auth/oauth/google')->assertOk();
+    $otherBrowserCookie = collect($otherStart->headers->getCookies())
+        ->first(fn ($cookie): bool => $cookie->getName() === 'sendocs_google_oauth_binding');
+
+    expect($otherBrowserCookie)->not->toBeNull();
+
+    $this->call(
+        'GET',
+        '/api/v1/auth/oauth/google/callback',
+        ['code' => 'google-authorization-code', 'state' => $query['state']],
+        ['sendocs_google_oauth_binding' => $otherBrowserCookie->getValue()],
+    )
+        ->assertStatus(400)
+        ->assertJsonPath('error.code', 'oauth_failed');
+
+    keepCookiesFrom($originalStart);
+    googleCallback(['state' => $query['state']])->assertOk();
 });
 
 it('signs a new owner in on the first google sign-in', function (): void {
@@ -84,7 +127,9 @@ it('signs a new owner in on the first google sign-in', function (): void {
 
     $response = googleCallback(['state' => $state]);
 
-    $response->assertOk()->assertJsonPath('user.email', 'owner@example.com');
+    $response->assertOk()
+        ->assertJsonPath('user.email', 'owner@example.com')
+        ->assertJsonPath('user.pictureUrl', null);
 
     $user = User::query()->sole();
 
@@ -95,6 +140,46 @@ it('signs a new owner in on the first google sign-in', function (): void {
         ->and(Session::query()->sole()->user_id)->toBe($user->getKey());
 
     expect($response->headers->getCookies())->not->toBeEmpty();
+});
+
+it('persists the verified Google picture URL and returns it after session restoration', function (): void {
+    $pictureUrl = 'https://lh3.googleusercontent.com/a/example';
+    fakeIdToken(GoogleToken::idToken(['picture' => $pictureUrl]));
+
+    $state = googleStart()['state'];
+
+    $response = googleCallback(['state' => $state])
+        ->assertOk()
+        ->assertJsonPath('user.pictureUrl', $pictureUrl);
+
+    expect(AuthIdentity::query()->sole()->picture_url)->toBe($pictureUrl);
+
+    keepCookiesFrom($response);
+    Auth::forgetGuards();
+
+    $this->getJson('/api/v1/auth/session')
+        ->assertOk()
+        ->assertJsonPath('user.pictureUrl', $pictureUrl);
+});
+
+it('omits Google picture URLs that are missing or not HTTPS Google-hosted URLs', function (): void {
+    fakeIdToken(GoogleToken::idToken(['picture' => 'http://lh3.googleusercontent.com/a/example']));
+
+    $state = googleStart()['state'];
+
+    googleCallback(['state' => $state])
+        ->assertOk()
+        ->assertJsonPath('user.pictureUrl', null);
+});
+
+it('rejects Google picture URLs from unsupported hosts', function (): void {
+    fakeIdToken(GoogleToken::idToken(['picture' => 'https://images.attacker.example/avatar.png']));
+
+    $state = googleStart()['state'];
+
+    googleCallback(['state' => $state])
+        ->assertOk()
+        ->assertJsonPath('user.pictureUrl', null);
 });
 
 it('sends the pkce verifier and client secret when exchanging the code', function (): void {
@@ -110,8 +195,9 @@ it('sends the pkce verifier and client secret when exchanging the code', functio
         && $request['grant_type']    === 'authorization_code');
 });
 
-it('signs an existing google identity in without creating another owner', function (): void {
-    fakeGoogle();
+it('refreshes the stored picture URL when an existing Google identity signs in', function (): void {
+    $pictureUrl = 'https://lh3.googleusercontent.com/a/refreshed';
+    fakeIdToken(GoogleToken::idToken(['picture' => $pictureUrl]));
 
     $existing = User::factory()->create(['email' => 'owner@example.com']);
     AuthIdentity::query()->create([
@@ -122,10 +208,14 @@ it('signs an existing google identity in without creating another owner', functi
 
     $state = googleStart()['state'];
 
-    googleCallback(['state' => $state])->assertOk()->assertJsonPath('user.email', 'owner@example.com');
+    googleCallback(['state' => $state])
+        ->assertOk()
+        ->assertJsonPath('user.email', 'owner@example.com')
+        ->assertJsonPath('user.pictureUrl', $pictureUrl);
 
     expect(User::query()->count())->toBe(1)
-        ->and(AuthIdentity::query()->count())->toBe(1);
+        ->and(AuthIdentity::query()->count())->toBe(1)
+        ->and(AuthIdentity::query()->sole()->picture_url)->toBe($pictureUrl);
 });
 
 it('refuses to link a google sign-in to an owner who registered with a password', function (): void {
@@ -294,7 +384,7 @@ it('fetches the published keys once and reuses them', function (): void {
 });
 
 it('fails the sign-in when google cannot be reached', function (): void {
-    Http::fake(fn () => throw new ConnectionException('Connection timed out'));
+    Http::fake(fn (): never => throw new ConnectionException('Connection timed out'));
 
     $state = googleStart()['state'];
 

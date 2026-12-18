@@ -8,6 +8,7 @@ use App\Models\Session;
 use App\Models\User;
 use DateTimeInterface;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cookie;
 use Symfony\Component\HttpFoundation\Cookie as SymfonyCookie;
 use Throwable;
@@ -25,18 +26,26 @@ final class SessionService
 
     private ?Session $current = null;
 
-    public function issue(User $user): Session
+    /**
+     * Issue a new session and queue its cookie.
+     *
+     * $remember is the login form's choice: true keeps the device signed in
+     * for the remember lifetime, false issues a browser-session cookie with a
+     * short server-side expiry. Null, for flows with no such choice
+     * (registration, password reset, Google), keeps the default lifetime.
+     */
+    public function issue(User $user, ?bool $remember = null): Session
     {
         $token = SecureToken::generate();
 
         $session = new Session([
             'user_id'    => $user->getKey(),
             'token_hash' => SecureToken::hash($token),
-            'expires_at' => now()->addDays((int) config('session.owner_cookie.lifetime_days')),
+            'expires_at' => $this->expiryFor($remember),
         ]);
         $session->save();
 
-        Cookie::queue($this->makeCookie($token, $session->expires_at));
+        Cookie::queue($this->makeCookie($token, $remember === false ? null : $session->expires_at));
 
         return $session;
     }
@@ -109,17 +118,29 @@ final class SessionService
         }
     }
 
+    private function expiryFor(?bool $remember): Carbon
+    {
+        return match ($remember) {
+            true  => now()->addDays((int) config('session.owner_cookie.remember_lifetime_days')),
+            false => now()->addMinutes((int) config('session.owner_cookie.browser_lifetime_minutes')),
+            null  => now()->addDays((int) config('session.owner_cookie.lifetime_days')),
+        };
+    }
+
     private function cookieName(): string
     {
         return (string) config('session.owner_cookie.name');
     }
 
-    private function makeCookie(string $token, DateTimeInterface $expiresAt): SymfonyCookie
+    /**
+     * A null expiry makes a browser-session cookie, dropped when the browser closes.
+     */
+    private function makeCookie(string $token, ?DateTimeInterface $expiresAt): SymfonyCookie
     {
         return Cookie::make(
             (string) config('session.owner_cookie.name'),
             $token,
-            (int) now()->diffInMinutes($expiresAt),
+            $expiresAt instanceof DateTimeInterface ? (int) now()->diffInMinutes($expiresAt) : 0,
             '/',
             null,
             (bool) config('session.owner_cookie.secure'),

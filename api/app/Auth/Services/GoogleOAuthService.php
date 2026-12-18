@@ -39,15 +39,18 @@ final class GoogleOAuthService
     /**
      * Generate a state-protected authorization URL with a PKCE challenge.
      *
-     * The verifier and the state are stored, so the callback can prove the
-     * redirect belongs to the sign-in that started it.
+     * The verifier, state, and browser-binding hash are stored, so the callback
+     * can prove it belongs to the sign-in started by this browser.
      */
-    public function generateAuthUrl(): string
+    public function generateAuthUrl(string $browserBinding): string
     {
         $state    = Str::random(40);
         $verifier = Str::random(96);
 
-        Cache::put($this->stateKey($state), ['verifier' => $verifier], now()->addMinutes((int) config('services.google.state_lifetime_minutes')));
+        Cache::put($this->stateKey($state), [
+            'verifier'             => $verifier,
+            'browser_binding_hash' => hash('sha256', $browserBinding),
+        ], now()->addMinutes((int) config('services.google.state_lifetime_minutes')));
 
         return self::AUTHORIZE_URL.'?'.http_build_query([
             'client_id'             => $this->clientId(),
@@ -63,24 +66,31 @@ final class GoogleOAuthService
     /**
      * Consume a callback state and return its PKCE verifier.
      *
-     * The state is removed on read, so a replayed callback finds nothing and
-     * the authorization code can only be redeemed once.
+     * The state is removed only after the browser binding matches. A callback
+     * opened in another browser therefore cannot consume the original attempt.
      */
-    public function consumeState(string $state): string
+    public function consumeState(string $state, string $browserBinding): string
     {
-        $stored = Cache::pull($this->stateKey($state));
+        $key    = $this->stateKey($state);
+        $stored = Cache::get($key);
 
-        if (! is_array($stored) || ! isset($stored['verifier'])) {
-            throw ApiException::oauthFailed('That sign-in link has expired. Try signing in again.');
+        if ($this->hasValidState($stored, $browserBinding)) {
+            // Only the initiating browser may consume the state. A callback URL
+            // opened elsewhere must not invalidate the original browser's attempt.
+            $consumed = Cache::pull($key);
+
+            if (is_array($consumed) && isset($consumed['verifier']) && is_string($consumed['verifier'])) {
+                return $consumed['verifier'];
+            }
         }
 
-        return $stored['verifier'];
+        throw ApiException::oauthFailed('That sign-in link has expired. Try signing in again.');
     }
 
     /**
      * Exchange an authorization code for the caller's verified profile.
      *
-     * @return array{sub: string, email: string, name: string}
+     * @return array{sub: string, email: string, name: string, pictureUrl: ?string}
      */
     public function exchangeCode(string $code, string $codeVerifier): array
     {
@@ -109,13 +119,15 @@ final class GoogleOAuthService
      * linked silently, so a stolen provider account cannot take an existing
      * owner over.
      *
-     * @param  array{sub: string, email: string, name: string}  $profile
+     * @param  array{sub: string, email: string, name: string, pictureUrl?: ?string}  $profile
      */
     public function findOrCreateUser(array $profile): User
     {
         $identity = $this->existingIdentity($profile);
 
         if ($identity instanceof AuthIdentity) {
+            $identity->update(['picture_url' => $profile['pictureUrl'] ?? null]);
+
             return $identity->user;
         }
 
@@ -137,6 +149,8 @@ final class GoogleOAuthService
                 throw $queryException;
             }
 
+            $winner->update(['picture_url' => $profile['pictureUrl'] ?? null]);
+
             return $winner->user;
         }
     }
@@ -144,7 +158,7 @@ final class GoogleOAuthService
     /**
      * Create an owner and its Google identity together.
      *
-     * @param  array{sub: string, email: string, name: string}  $profile
+     * @param  array{sub: string, email: string, name: string, pictureUrl?: ?string}  $profile
      */
     private function createGoogleUser(array $profile): User
     {
@@ -163,6 +177,7 @@ final class GoogleOAuthService
                 'user_id'     => $user->getKey(),
                 'provider'    => AuthIdentity::PROVIDER_GOOGLE,
                 'provider_id' => $profile['sub'],
+                'picture_url' => $profile['pictureUrl'] ?? null,
             ]);
 
             return $user;
@@ -185,7 +200,7 @@ final class GoogleOAuthService
     /**
      * Verify an ID token's signature and claims, then read its profile.
      *
-     * @return array{sub: string, email: string, name: string}
+     * @return array{sub: string, email: string, name: string, pictureUrl: ?string}
      */
     private function verifyIdToken(string $idToken): array
     {
@@ -227,11 +242,43 @@ final class GoogleOAuthService
             throw ApiException::oauthFailed('Google did not confirm a verified email address.');
         }
 
+        $picture = $claims['picture'] ?? null;
+
         return [
-            'sub'   => $sub,
-            'email' => mb_strtolower($email),
-            'name'  => Str::limit($name, 120, ''),
+            'sub'        => $sub,
+            'email'      => mb_strtolower($email),
+            'name'       => Str::limit($name, 120, ''),
+            'pictureUrl' => $this->trustedPictureUrl(is_string($picture) ? $picture : null),
         ];
+    }
+
+    /**
+     * Accept only HTTPS Google-hosted profile images from the verified ID token.
+     * Only the URL is stored; image data is never downloaded or stored.
+     */
+    private function trustedPictureUrl(?string $url): ?string
+    {
+        if ($url === null || filter_var($url, FILTER_VALIDATE_URL) === false) {
+            return null;
+        }
+
+        $parts = parse_url($url);
+
+        if (! is_array($parts)) {
+            return null;
+        }
+
+        $host = strtolower((string) ($parts['host'] ?? ''));
+
+        if (($parts['scheme'] ?? null) !== 'https'
+            || ($host !== 'googleusercontent.com' && ! str_ends_with($host, '.googleusercontent.com'))
+            || isset($parts['user'])
+            || isset($parts['pass'])
+            || isset($parts['port'])) {
+            return null;
+        }
+
+        return $url;
     }
 
     /**
@@ -369,5 +416,21 @@ final class GoogleOAuthService
         }
 
         return $redirectUri;
+    }
+
+    /**
+     * Determine whether the stored state belongs to the browser presenting the callback.
+     */
+    private function hasValidState(mixed $stored, string $browserBinding): bool
+    {
+        if (is_array($stored)
+            && isset($stored['verifier'], $stored['browser_binding_hash'])
+            && is_string($stored['verifier'])
+            && is_string($stored['browser_binding_hash'])
+            && $browserBinding) {
+            return hash_equals($stored['browser_binding_hash'], hash('sha256', $browserBinding));
+        }
+
+        return false;
     }
 }

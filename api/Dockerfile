@@ -1,27 +1,16 @@
 # syntax=docker/dockerfile:1
 
-FROM php:8.4-fpm-alpine AS base
+FROM dunglas/frankenphp:1-php8.4-alpine AS base
 
-RUN apk add --no-cache \
-    git \
-    unzip \
-    icu-libs \
-    libpq \
-    libzip \
-    && apk add --no-cache --virtual .build-deps \
-    icu-dev \
-    libzip-dev \
-    oniguruma-dev \
-    postgresql-dev \
-    && docker-php-ext-install -j"$(nproc)" \
+RUN install-php-extensions \
     bcmath \
     intl \
     mbstring \
     opcache \
     pcntl \
     pdo_pgsql \
-    zip \
-    && apk del .build-deps
+    redis \
+    zip
 
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 
@@ -53,22 +42,22 @@ RUN composer dump-autoload \
 
 COPY docker/entrypoint.sh /usr/local/bin/entrypoint
 
-RUN chmod +x /usr/local/bin/entrypoint
+RUN chmod +x /usr/local/bin/entrypoint \
+    && mkdir -p bootstrap/cache storage \
+    && chown -R www-data:www-data bootstrap/cache storage
 
-RUN chown -R www-data:www-data bootstrap/cache storage
-
-USER www-data
-
-EXPOSE 9000
+EXPOSE 8000
 
 ENTRYPOINT ["entrypoint"]
+CMD ["php", "artisan", "octane:frankenphp", "--host=0.0.0.0", "--port=8000", "--workers=auto", "--max-requests=500"]
 
 FROM base AS dev
 
 COPY . .
 
-RUN composer install --prefer-dist
+RUN --mount=type=cache,target=/root/.cache/composer \
+    composer install --prefer-dist
 
 EXPOSE 8000
 
-CMD ["php", "artisan", "serve", "--host=0.0.0.0", "--port=8000", "--no-reload"]
+CMD ["php", "artisan", "octane:frankenphp", "--host=0.0.0.0", "--port=8000", "--workers=1", "--max-requests=1"]

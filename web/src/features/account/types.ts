@@ -1,0 +1,31 @@
+export type PlanId = 'free' | 'pro' | 'max'
+
+export type PaidPlanId = Exclude<PlanId, 'free'>
+
+export type SubscriptionStatus = 'free' | 'active' | 'past_due' | 'canceling'
+
+/** `GET /api/v1/account/usage`; the API is authoritative for every value. */
+export type AccountUsage = {
+  plan: PlanId
+  requests: {
+    used: number
+    limit: number
+    remaining: number
+    /** Null for the non-resetting Free lifetime quota. */
+    resetsAt: string | null
+  }
+  storage: {
+    usedBytes: number
+    limitBytes: number
+  }
+  itemsPerRequestLimit: number
+  maxFileSizeBytes: number
+  subscription: {
+    plan: PlanId
+    status: SubscriptionStatus
+    cancelAtPeriodEnd: boolean
+    /** Renewal date, or when access ends while canceling. Null on Free. */
+    currentPeriodEnd: string | null
+    /** Set while a renewal payment is failing. */
+  }
+}
