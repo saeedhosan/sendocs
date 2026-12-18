@@ -26,7 +26,7 @@ This system does one job, one request, one link, one place for the files, with e
 
 ## Live Preview
 
-Try the live Sendocs preview at [sendocs.saeedhosan.com](https://sendocs.saeedhosan.com/).
+Try the live Sendocs preview at [sendocs.app](https://sendocs.app).
 
 _This is a demo environment. Please avoid uploading sensitive or real client documents._
 
