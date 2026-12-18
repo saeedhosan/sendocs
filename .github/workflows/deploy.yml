@@ -46,7 +46,7 @@ jobs:
 
             - name: Install dependencies
               working-directory: api
-              run: composer install --optimize-autoloader --no-interaction --no-progress
+              run: composer install --no-dev --optimize-autoloader --no-interaction --no-progress
 
             - name: Deploy
               uses: appleboy/scp-action@v1.0.0
@@ -84,7 +84,7 @@ jobs:
         needs: api
         runs-on: ubuntu-latest
         timeout-minutes: 30
-        environment: stage
+        environment: deploy
 
         steps:
             - name: Check out repository
@@ -102,7 +102,7 @@ jobs:
             - name: Build assets
               working-directory: web
               env:
-                  VITE_API_URL: ${{ secrets.API_URL }}
+                  VITE_API_URL: ${{ secrets.LIVE_API_URL }}
               run: bun run build
 
             - name: Deploy
