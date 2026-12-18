@@ -102,7 +102,7 @@ jobs:
             - name: Build assets
               working-directory: web
               env:
-                  VITE_API_URL: ${{ secrets.LIVE_API_URL }}
+                  VITE_API_URL: ${{ env.API_URL }}
               run: bun run build
 
             - name: Deploy
