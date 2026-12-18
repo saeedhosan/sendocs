@@ -1,60 +1,45 @@
-name: Deploy production
+name: Deploy
 
 on:
+    workflow_dispatch:
     push:
         tags:
             - "v*"
+        branches:
+            - deploy
 
 permissions:
     contents: read
 
 concurrency:
-    group: deploy-production
+    group: deploy
     cancel-in-progress: false
 
 env:
-    API_URL: ${{ secrets.API_URL }}
-    WEB_URL: ${{ secrets.WEB_URL }}
+    API_URL: ${{ secrets.LIVE_API_URL }}
+    WEB_URL: "https://sendocs.app"
     SSH_KEY: ${{ secrets.SSH_KEY }}
     SSH_HOST: ${{ secrets.SSH_HOST }}
     SSH_USER: ${{ secrets.SSH_USER }}
     SSH_PORT: ${{ secrets.SSH_PORT }}
-    WEB_PATH: ${{ secrets.WEB_PATH }}
-    API_PATH: ${{ secrets.API_PATH }}
+    WEB_PATH: ${{ secrets.LIVE_WEB_PATH }}
+    API_PATH: ${{ secrets.LIVE_API_PATH }}
 
 jobs:
-    verify:
-        name: Verify release
-        runs-on: ubuntu-latest
-        timeout-minutes: 5
-
-        steps:
-            - name: Checkout tagged release
-              uses: actions/checkout@v7
-              with:
-                  fetch-depth: 0
-                  ref: ${{ github.ref }}
-
-            - name: Verify release is on main
-              run: |
-                  git fetch origin main --no-tags
-                  git merge-base --is-ancestor "$GITHUB_SHA" origin/main || {
-                    echo "::error::Production tags must point to a commit already merged into main."
-                    exit 1
-                  }
+    tests:
+        name: Tests
+        uses: ./.github/workflows/ci.yml
 
     api:
         name: API deployment
-        needs: verify
+        needs: tests
         runs-on: ubuntu-latest
         timeout-minutes: 30
-        environment: production
+        environment: deploy
 
         steps:
-            - name: Checkout tagged release
+            - name: Check out repository
               uses: actions/checkout@v7
-              with:
-                  ref: ${{ github.ref }}
 
             - name: Set up PHP
               uses: shivammathur/setup-php@v2
@@ -75,6 +60,8 @@ jobs:
                   host: ${{ env.SSH_HOST }}
                   port: ${{ env.SSH_PORT }}
                   username: ${{ env.SSH_USER }}
+                  timeout: 2m
+                  command_timeout: 20m
                   source: api
                   target: ${{ env.API_PATH }}
                   strip_components: 1
@@ -104,13 +91,11 @@ jobs:
         needs: api
         runs-on: ubuntu-latest
         timeout-minutes: 30
-        environment: production
+        environment: deploy
 
         steps:
-            - name: Checkout tagged release
+            - name: Check out repository
               uses: actions/checkout@v7
-              with:
-                  ref: ${{ github.ref }}
 
             - name: Set up Bun
               uses: oven-sh/setup-bun@v2
@@ -124,7 +109,7 @@ jobs:
             - name: Build assets
               working-directory: web
               env:
-                  VITE_API_URL: ${{ secrets.API_URL }}
+                  VITE_API_URL: ${{ env.API_URL }}
               run: bun run build
 
             - name: Deploy
