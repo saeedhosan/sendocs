@@ -46,7 +46,7 @@ jobs:
 
             - name: Install dependencies
               working-directory: api
-              run: composer install --no-dev --optimize-autoloader --no-interaction --no-progress
+              run: composer install --optimize-autoloader --no-interaction --no-progress
 
             - name: Deploy
               uses: appleboy/scp-action@v1.0.0
