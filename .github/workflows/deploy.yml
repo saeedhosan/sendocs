@@ -26,8 +26,13 @@ env:
     API_PATH: ${{ secrets.LIVE_API_PATH }}
 
 jobs:
+    tests:
+        name: Tests
+        uses: ./.github/workflows/ci.yml
+
     api:
         name: API deployment
+        needs: tests
         runs-on: ubuntu-latest
         timeout-minutes: 30
         environment: deploy
