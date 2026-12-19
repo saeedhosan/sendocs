@@ -48,7 +48,7 @@ afterEach(function (): void {
     File::deleteDirectory($this->envDir);
 });
 
-test('the Sendocs command replaces Cashier\'s cashier:webhook', function (): void {
+test('the Sendocs command replaces the Cashier cashier:webhook command', function (): void {
     expect(Artisan::all()['cashier:webhook'])->toBeInstanceOf(StripeWebhookCommand::class);
 });
 
