@@ -34,6 +34,16 @@ function createRequestAsOwner(array $attributes = [], ?User $owner = null): arra
     ];
 }
 
+test('builds the magic link on the web app URL, not the API URL', function (): void {
+    config(['app.url' => 'https://api.example.test', 'app.web_url' => 'https://example.test']);
+
+    $response = createRequestAsOwner()['response'];
+
+    $response->assertCreated();
+
+    expect($response->json('link.url'))->toStartWith('https://example.test/portal/');
+});
+
 test('creates a request with ordered items and returns the magic link once', function (): void {
     $result = createRequestAsOwner([
         'title' => '  Tax   Documents  ',
@@ -66,7 +76,7 @@ test('creates a request with ordered items and returns the magic link once', fun
 
     expect($token)
         ->toMatch('/^[A-Za-z0-9_-]{43}$/')
-        ->and($response->json('link.url'))->toStartWith(rtrim((string) config('app.url'), '/').'/portal/');
+        ->and($response->json('link.url'))->toStartWith(config('app.web_url').'/portal/');
 
     $request = DocumentRequest::query()->sole();
     expect($request->owner_id)->toBe($result['owner']->getKey())

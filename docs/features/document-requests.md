@@ -264,7 +264,7 @@ Owner Reads, Downloads, Revokes, or Deletes
 - The request, its items, and the magic-link hash are inserted in one transaction.
 - title is trimmed, collapsed, and capped at 200 characters.
 - An empty or whitespace-only title is 422, not silently replaced.
-- The magic link is built only after the commit succeeds, from app url and raw token.
+- The magic link is built only after the commit succeeds, from the web app url (`app.web_url`, first `WEB_URL` origin) and raw token.
 - The raw token is returned exactly once and is never recoverable afterward.
 
 **Document Items**
