@@ -139,7 +139,7 @@ export function FaqSection() {
   const [openIndex, setOpenIndex] = useState<number | null>(0)
 
   return (
-    <section id="faq" className="mx-auto flex w-full max-w-3xl scroll-mt-24 flex-col gap-8">
+    <section id="faq" className="flex scroll-mt-24 flex-col gap-8">
       <div className="flex flex-col items-center gap-2 text-center">
         <h2 className="text-[24px] leading-[1.5] font-semibold tracking-tight text-ink sm:text-[1.625rem]">
           Frequently asked questions
