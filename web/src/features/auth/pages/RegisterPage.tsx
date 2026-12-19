@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { ChangeEvent, FormEvent } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../../../app/providers/useAuth'
 import { FormField } from '../../../components/forms/FormField'
 import { PasswordInput } from "@/components/PasswordInput"
@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
 import { AuthLayout } from '../../../layouts/AuthLayout'
 import { errorMessage, validationErrors } from '../../../lib/api/errors'
+import { postAuthRedirect } from '../../../lib/redirect'
 import { passwordRequirements } from '../../../lib/password'
 import { AuthDivider } from '../components/AuthDivider'
 import { GoogleButton } from '../components/GoogleButton'
@@ -35,15 +36,8 @@ export function RegisterPage() {
   const { register } = useAuth()
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
-  const requestedPlan = searchParams.get('plan')
-  const paidPlan = requestedPlan === 'pro' || requestedPlan === 'max' ? requestedPlan : null
-  const requestedRedirect = searchParams.get('redirect')
-  const redirectTo =
-    requestedRedirect?.startsWith('/') && !requestedRedirect.startsWith('//')
-      ? requestedRedirect
-      : paidPlan === null
-        ? '/dashboard'
-        : `/upgrade/${paidPlan}`
+  const location = useLocation()
+  const redirectTo = postAuthRedirect(searchParams, location.state)
 
   const [values, setValues] = useState<RegisterValues>(emptyValues)
   const [errors, setErrors] = useState<Record<string, string>>({})

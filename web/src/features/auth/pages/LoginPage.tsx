@@ -13,6 +13,7 @@ import { FormField } from "../../../components/forms/FormField";
 import { ArrowForwardIcon } from "../../../components/icons";
 import { AuthLayout } from "../../../layouts/AuthLayout";
 import { errorMessage, validationErrors } from "../../../lib/api/errors";
+import { postAuthRedirect } from "../../../lib/redirect";
 import { AuthDivider } from "../components/AuthDivider";
 import { GoogleButton } from "../components/GoogleButton";
 import { fieldErrors, loginSchema } from "../schemas";
@@ -21,10 +22,6 @@ type LoginValues = {
     email: string;
     password: string;
     remember?: boolean;
-};
-
-type LocationState = {
-    from?: { pathname?: string; search?: string; hash?: string };
 };
 
 export function LoginPage() {
@@ -38,13 +35,7 @@ export function LoginPage() {
     const [formError, setFormError] = useState<string | null>(null);
     const [submitting, setSubmitting] = useState(false);
 
-    const state = location.state as LocationState | null;
-    const requestedRedirect = searchParams.get("redirect");
-    const redirectTo = requestedRedirect?.startsWith("/") && !requestedRedirect.startsWith("//")
-        ? requestedRedirect
-    : state?.from
-      ? `${state.from.pathname}${state.from.search}${state.from.hash}`
-      : "/dashboard";
+    const redirectTo = postAuthRedirect(searchParams, location.state);
 
     function update(field: keyof LoginValues) {
         return (event: ChangeEvent<HTMLInputElement>) => {
