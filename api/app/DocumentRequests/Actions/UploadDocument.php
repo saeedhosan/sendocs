@@ -141,10 +141,13 @@ final readonly class UploadDocument
 
                 // Keep the owner lock while writing the object and committing
                 // metadata so concurrent uploads cannot overspend the quota.
+                // Storage keys have no extension, so send the sniffed MIME type:
+                // some S3-compatible stores reject application/octet-stream.
                 $storedKey = Storage::putFileAs(
                     $portalRequest->getKey(),
                     $file,
                     basename($storageKey),
+                    ['ContentType' => $detected['mimeType']],
                 );
 
                 if (! is_string($storedKey) || $storedKey === '') {
