@@ -139,28 +139,18 @@ export function FaqSection() {
   const [openIndex, setOpenIndex] = useState<number | null>(0)
 
   return (
-    <section
-      id="faq"
-      className="grid scroll-mt-24 grid-cols-1 gap-8 lg:grid-cols-12 lg:gap-12"
-    >
-      <div className="flex flex-col gap-3 lg:col-span-4 lg:sticky lg:top-24 lg:self-start">
+    <section id="faq" className="mx-auto flex w-full max-w-3xl scroll-mt-24 flex-col gap-8">
+      <div className="flex flex-col items-center gap-2 text-center">
         <h2 className="text-[24px] leading-[1.5] font-semibold tracking-tight text-ink sm:text-[1.625rem]">
           Frequently asked questions
         </h2>
-        <p className="text-sm leading-[1.625] text-marketing-text-secondary">
+        <p className="max-w-[36rem] text-sm leading-[1.625] text-marketing-text-secondary">
           Everything you need to know about sending requests, keeping files secure, and what
           your clients see.
         </p>
-        <p className="text-sm leading-[1.625] text-marketing-text-secondary">
-          Still have a question?{' '}
-          <Link to="/contact" className={INLINE_LINK}>
-            Contact us
-          </Link>
-          .
-        </p>
       </div>
 
-      <div className="rounded-[10px] border border-border bg-surface shadow-[0_1px_2px_rgba(0,0,0,0.02)] lg:col-span-8">
+      <div className="rounded-[10px] border border-border bg-surface shadow-[0_1px_2px_rgba(0,0,0,0.02)]">
         {faqs.map((faq, index) => (
           <FaqItem
             key={faq.question}
@@ -170,6 +160,14 @@ export function FaqSection() {
           />
         ))}
       </div>
+
+      <p className="text-center text-sm leading-[1.625] text-marketing-text-secondary">
+        Still have a question?{' '}
+        <Link to="/contact" className={INLINE_LINK}>
+          Contact us
+        </Link>
+        .
+      </p>
     </section>
   )
 }
