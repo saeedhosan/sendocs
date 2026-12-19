@@ -40,8 +40,8 @@ it('delivers the message to the team inbox with the sender as reply-to', functio
             $mail = $sent->toMail($notifiable);
 
             return $notifiable->routes['mail'] === 'team@sendocs.test'
-                && $sent->topic === ContactTopic::Billing
-                && $mail->replyTo === [['ada@example.com', 'Ada Lovelace']]
+                && $sent->topic                === ContactTopic::Billing
+                && $mail->replyTo              === [['ada@example.com', 'Ada Lovelace']]
                 && str_contains((string) $mail->subject, '[Billing]')
                 && in_array('How do I change my plan before renewal?', $mail->introLines, true);
         },
@@ -89,11 +89,11 @@ it('rejects invalid fields with the validation envelope', function (array $overr
 
     Notification::assertNothingSent();
 })->with([
-    'missing name'    => [['name' => ''], 'name'],
-    'bad email'       => [['email' => 'not-an-email'], 'email'],
-    'unknown topic'   => [['topic' => 'jobs'], 'topic'],
-    'short message'   => [['message' => 'Hi'], 'message'],
-    'long message'    => [['message' => str_repeat('a', 5001)], 'message'],
+    'missing name'  => [['name' => ''], 'name'],
+    'bad email'     => [['email' => 'not-an-email'], 'email'],
+    'unknown topic' => [['topic' => 'jobs'], 'topic'],
+    'short message' => [['message' => 'Hi'], 'message'],
+    'long message'  => [['message' => str_repeat('a', 5001)], 'message'],
 ]);
 
 it('limits each address to five messages an hour', function (): void {
