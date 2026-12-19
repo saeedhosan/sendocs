@@ -84,6 +84,15 @@ describe('ContactPage', () => {
     expect(link).toHaveAttribute('rel', 'noopener noreferrer')
   })
 
+  it('links to the booking page', () => {
+    renderContact()
+
+    const card = screen.getByRole('heading', { name: 'Book a call' }).closest('article')!
+    const link = within(card).getByRole('link', { name: 'Schedule a call' })
+    expect(link).toHaveAttribute('href', app.social.booking)
+    expect(link).toHaveAttribute('target', '_blank')
+  })
+
   it('offers an Other topic', () => {
     renderContact()
 

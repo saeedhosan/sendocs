@@ -1,10 +1,10 @@
 import type { ComponentType } from 'react'
+import { CalendarDays } from 'lucide-react'
 import { LinkedInIcon, MailIcon, WhatsAppIcon } from '@/components/icons'
-import type { IconProps } from '@/components/icons'
 import { app } from '@/config/app'
 
 type Channel = {
-  icon: ComponentType<IconProps>
+  icon: ComponentType<{ size?: number; 'aria-hidden'?: boolean | 'true' | 'false' }>
   title: string
   body: string
   label: string
@@ -31,6 +31,18 @@ const channels: Channel[] = [
           body: 'Quick questions? Send us a message on WhatsApp.',
           label: 'Chat on WhatsApp',
           href: `https://wa.me/${whatsappNumber}`,
+          external: true,
+        },
+      ]
+    : []),
+  ...(app.social.booking
+    ? [
+        {
+          icon: CalendarDays,
+          title: 'Book a call',
+          body: 'Prefer to talk? Pick a time for a short call about Sendocs.',
+          label: 'Schedule a call',
+          href: app.social.booking,
           external: true,
         },
       ]
