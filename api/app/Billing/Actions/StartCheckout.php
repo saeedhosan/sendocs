@@ -83,7 +83,7 @@ final readonly class StartCheckout
             $owner->stripe()->checkout->sessions->expire($stale->id);
         }
 
-        $checkoutUrl = (string) config('app.web_url').'/checkout';
+        $checkoutUrl = config('app.web_url').'/checkout';
 
         /** @var Checkout $checkout */
         $checkout = $owner->newSubscription(Subscription::DEFAULT, $price)

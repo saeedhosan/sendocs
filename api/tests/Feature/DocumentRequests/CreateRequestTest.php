@@ -76,7 +76,7 @@ test('creates a request with ordered items and returns the magic link once', fun
 
     expect($token)
         ->toMatch('/^[A-Za-z0-9_-]{43}$/')
-        ->and($response->json('link.url'))->toStartWith((string) config('app.web_url').'/portal/');
+        ->and($response->json('link.url'))->toStartWith(config('app.web_url').'/portal/');
 
     $request = DocumentRequest::query()->sole();
     expect($request->owner_id)->toBe($result['owner']->getKey())

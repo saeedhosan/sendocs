@@ -39,7 +39,7 @@ class VerifyEmailNotification extends Notification implements ShouldQueue
      */
     public function toMail(object $notifiable): MailMessage
     {
-        $url = (string) config('app.web_url').'/verify-email?token='.$this->token;
+        $url = config('app.web_url').'/verify-email?token='.$this->token;
 
         return (new MailMessage)
             ->subject('Verify your email address')

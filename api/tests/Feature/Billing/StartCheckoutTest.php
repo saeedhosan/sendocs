@@ -14,7 +14,7 @@ test('returns a Stripe-hosted Checkout url and stores the Stripe customer', func
         ->assertOk()
         ->assertExactJson(['url' => 'https://checkout.stripe.com/c/pay/cs_test_1']);
 
-    $checkoutUrl = (string) config('app.web_url').'/checkout';
+    $checkoutUrl = config('app.web_url').'/checkout';
     $customer    = fakeStripe()->sent('POST /v1/customers')[0];
     $session     = fakeStripe()->sent('POST /v1/checkout/sessions')[0];
 

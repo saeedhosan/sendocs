@@ -26,6 +26,6 @@ final readonly class MagicLinkService
 
     public function link(string $token): string
     {
-        return (string) config('app.web_url').'/portal/'.$token;
+        return config('app.web_url').'/portal/'.$token;
     }
 }

@@ -42,7 +42,7 @@ final readonly class OpenCustomerPortal
             throw new ApiException('no_subscription', 'You do not have a paid subscription.', 409);
         }
 
-        $returnUrl = (string) config('app.web_url').'/account/billing';
+        $returnUrl = config('app.web_url').'/account/billing';
         $url       = $this->stripe->run(fn (): string => $owner->billingPortalUrl($returnUrl));
 
         if (! StripeHostedPage::CustomerPortal->isValidUrl($url)) {
