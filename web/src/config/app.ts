@@ -19,7 +19,11 @@ export const app = {
     emails: {
         contact: getEnv("VITE_EMAIL_CONTACT", "saeedhosansh@gmail.com"),
         privacy: getEnv("VITE_EMAIL_PRIVACY", "saeedhosansh@gmail.com"),
-        billing: getEnv("VITE_EMAIL_BILLING", getEnv("VITE_EMAIL_CONTACT", "saeedhosansh@gmail.com")),
     },
     address: getEnv("VITE_CONTACT_ADDRESS", "Uttara, Dhaka, Bangladesh"),
+    social: {
+        linkedin: getEnv("VITE_CONTACT_LINKEDIN", "https://www.linkedin.com/in/saeedhosan"),
+        /** WhatsApp number in international format, digits only (e.g. 8801XXXXXXXXX). Empty hides it. */
+        whatsapp: getEnv("VITE_CONTACT_WHATSAPP", ""),
+    },
 } as const;

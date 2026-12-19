@@ -1,35 +1,51 @@
-import { CreditCard, LifeBuoy, ShieldCheck, type LucideIcon } from 'lucide-react'
+import type { ComponentType } from 'react'
+import { LinkedInIcon, MailIcon, WhatsAppIcon } from '@/components/icons'
+import type { IconProps } from '@/components/icons'
 import { app } from '@/config/app'
 
 type Channel = {
-  icon: LucideIcon
+  icon: ComponentType<IconProps>
   title: string
   body: string
-  email: string
+  label: string
+  href: string
+  external?: boolean
 }
+
+/** Digits only, as wa.me expects. Empty when no number is configured. */
+const whatsappNumber = app.social.whatsapp.replace(/\D/g, '')
 
 const channels: Channel[] = [
   {
-    icon: LifeBuoy,
-    title: 'Support',
-    body: 'Help with your account, requests, links, or uploads.',
-    email: app.emails.contact,
+    icon: MailIcon,
+    title: 'Email',
+    body: 'Account, requests, billing, or privacy. One inbox for everything.',
+    label: app.emails.contact,
+    href: `mailto:${app.emails.contact}`,
   },
+  ...(whatsappNumber
+    ? [
+        {
+          icon: WhatsAppIcon,
+          title: 'WhatsApp',
+          body: 'Quick questions? Send us a message on WhatsApp.',
+          label: 'Chat on WhatsApp',
+          href: `https://wa.me/${whatsappNumber}`,
+          external: true,
+        },
+      ]
+    : []),
   {
-    icon: CreditCard,
-    title: 'Billing',
-    body: 'Plans, invoices, payments, and subscription changes.',
-    email: app.emails.billing,
-  },
-  {
-    icon: ShieldCheck,
-    title: 'Privacy',
-    body: 'Data requests and questions about how files are handled.',
-    email: app.emails.privacy,
+    icon: LinkedInIcon,
+    title: 'LinkedIn',
+    body: 'Follow along or reach out on LinkedIn.',
+    label: 'Connect on LinkedIn',
+    href: app.social.linkedin,
+    external: true,
   },
 ]
 
-/** Direct email routes, for people who would rather not use the form. */
+/** Direct routes to the team, for people who would rather not use the form. */
 export function ContactChannels() {
   return (
     <div className="flex flex-col gap-4">
@@ -49,10 +65,11 @@ export function ContactChannels() {
                 {channel.body}
               </p>
               <a
-                href={`mailto:${channel.email}`}
+                href={channel.href}
+                {...(channel.external ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
                 className="truncate text-[0.8125rem] font-medium text-primary hover:underline"
               >
-                {channel.email}
+                {channel.label}
               </a>
             </div>
           </article>

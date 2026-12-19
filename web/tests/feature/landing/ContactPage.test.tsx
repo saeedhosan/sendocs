@@ -66,22 +66,28 @@ async function fillForm(user: ReturnType<typeof userEvent.setup>) {
 }
 
 describe('ContactPage', () => {
-  it('shows the support, billing, and privacy routes', () => {
+  it('shows one email inbox and the LinkedIn route', () => {
     renderContact()
 
     expect(screen.getByRole('heading', { level: 1, name: 'Contact us' })).toBeInTheDocument()
 
-    for (const [title, email] of [
-      ['Support', app.emails.contact],
-      ['Billing', app.emails.billing],
-      ['Privacy', app.emails.privacy],
-    ]) {
-      const card = screen.getByRole('heading', { name: title }).closest('article')!
-      expect(within(card).getByRole('link', { name: email })).toHaveAttribute(
-        'href',
-        `mailto:${email}`,
-      )
-    }
+    const email = screen.getByRole('heading', { name: 'Email' }).closest('article')!
+    expect(within(email).getByRole('link', { name: app.emails.contact })).toHaveAttribute(
+      'href',
+      `mailto:${app.emails.contact}`,
+    )
+
+    const linkedin = screen.getByRole('heading', { name: 'LinkedIn' }).closest('article')!
+    const link = within(linkedin).getByRole('link', { name: 'Connect on LinkedIn' })
+    expect(link).toHaveAttribute('href', app.social.linkedin)
+    expect(link).toHaveAttribute('target', '_blank')
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer')
+  })
+
+  it('offers an Other topic', () => {
+    renderContact()
+
+    expect(screen.getByRole('option', { name: 'Other' })).toHaveValue('other')
   })
 
   it('checks the form before sending', async () => {

@@ -105,3 +105,13 @@ it('limits each address to five messages an hour', function (): void {
         ->assertStatus(429)
         ->assertJsonPath('error.code', 'rate_limited');
 });
+
+it('accepts the other topic', function (): void {
+    $this->postJson('/api/v1/contact', contactMessage(['topic' => 'other']))
+        ->assertStatus(202);
+
+    Notification::assertSentOnDemand(
+        ContactMessageReceived::class,
+        fn (ContactMessageReceived $sent): bool => $sent->topic === ContactTopic::Other,
+    );
+});

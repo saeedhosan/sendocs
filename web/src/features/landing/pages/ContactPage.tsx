@@ -14,7 +14,7 @@ export function ContactPage() {
         </h1>
         <p className="text-[0.9375rem] leading-[1.625] text-marketing-text-secondary">
           Questions about your account, a document request, billing, or how your data is
-          handled? Send us a message or email the right team directly.
+          handled? Send us a message or reach us directly.
         </p>
       </header>
 

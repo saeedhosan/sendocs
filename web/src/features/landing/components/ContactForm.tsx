@@ -140,7 +140,10 @@ export function ContactForm() {
       <FormField label="Topic" error={errors.topic}>
         <select
           name="topic"
-          className={cn(CONTROL, 'h-8 cursor-pointer')}
+          className={cn(
+            CONTROL,
+            'h-8 cursor-pointer bg-surface text-ink dark:scheme-dark [&_option]:bg-surface [&_option]:text-ink',
+          )}
           value={values.topic}
           onChange={(event) => update('topic', event.target.value)}
         >

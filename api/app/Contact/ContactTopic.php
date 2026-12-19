@@ -13,6 +13,7 @@ enum ContactTopic: string
     case Billing = 'billing';
     case Sales   = 'sales';
     case Privacy = 'privacy';
+    case Other   = 'other';
 
     /**
      * The human label used in email subjects and bodies.
@@ -24,6 +25,7 @@ enum ContactTopic: string
             self::Billing => 'Billing',
             self::Sales   => 'Sales',
             self::Privacy => 'Privacy',
+            self::Other   => 'Other',
         };
     }
 }

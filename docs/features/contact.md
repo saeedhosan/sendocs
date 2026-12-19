@@ -1,16 +1,16 @@
 # Contact — Technical Design
 
-Visitors reach the team from the public Contact page: a message form, plus direct email routes for support, billing, and privacy.
+Visitors reach the team from the public Contact page: a message form, plus direct routes by email, WhatsApp, and LinkedIn.
 
 ## Scope
 
 ### In Scope
 
 - A public contact form: name, email, topic, and message. No account or session needed.
-- Topics: `support`, `billing`, `sales`, `privacy`.
+- Topics: `support`, `billing`, `sales`, `privacy`, `other`.
 - The message is emailed to the team inbox with Reply-To set to the sender.
 - The sender gets an automatic "we received your message" email.
-- Contact cards on the page for Support, Billing, and Privacy, each with its email address and the usual reply time.
+- Contact cards on the page: one email inbox, WhatsApp, and LinkedIn, plus the usual reply time.
 
 ### Out of Scope
 
@@ -27,7 +27,7 @@ Visitors reach the team from the public Contact page: a message form, plus direc
 - **Failure:** `422 Unprocessable Entity` — `validation_failed`, with `details` per field.
 - **Failure:** `429 Too Many Requests` — `rate_limited`; 5 messages per hour per IP address.
 
-Field rules: `name` 1–100 characters; `email` a strict address up to 254 characters, lower-cased; `topic` one of the four topics; `message` 10–5000 characters.
+Field rules: `name` 1–100 characters; `email` a strict address up to 254 characters, lower-cased; `topic` one of the five topics; `message` 10–5000 characters.
 
 ## Low-Level Design
 
@@ -41,7 +41,7 @@ Field rules: `name` 1–100 characters; `email` a strict address up to 254 chara
 
 - `ContactMailer` queues two notifications: `ContactMessageReceived` to the inbox and `ContactAutoReply` to the sender. A mail provider outage never fails the request.
 - The inbox is `mail.contact.address` (`MAIL_CONTACT_ADDRESS`), falling back to `MAIL_FROM_ADDRESS`.
-- The web cards read `VITE_EMAIL_CONTACT`, `VITE_EMAIL_BILLING` (falls back to contact), and `VITE_EMAIL_PRIVACY`.
+- The web cards read `VITE_EMAIL_CONTACT`, `VITE_CONTACT_LINKEDIN`, and `VITE_CONTACT_WHATSAPP` (international number, digits only; the WhatsApp card is hidden when it is empty).
 
 ### Core Components
 

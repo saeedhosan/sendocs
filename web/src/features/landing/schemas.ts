@@ -8,6 +8,7 @@ export const CONTACT_TOPICS = [
   { value: 'billing', label: 'Billing' },
   { value: 'sales', label: 'Sales' },
   { value: 'privacy', label: 'Privacy' },
+  { value: 'other', label: 'Other' },
 ] as const
 
 export type ContactTopic = (typeof CONTACT_TOPICS)[number]['value']
@@ -19,7 +20,7 @@ export const contactSchema = z.object({
     .min(1, 'Enter your name.')
     .max(100, 'Name must be 100 characters or fewer.'),
   email: emailSchema,
-  topic: z.enum(['support', 'billing', 'sales', 'privacy'], {
+  topic: z.enum(['support', 'billing', 'sales', 'privacy', 'other'], {
     error: 'Choose a topic.',
   }),
   message: z

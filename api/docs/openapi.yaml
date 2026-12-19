@@ -200,7 +200,7 @@ paths:
                   $ref: "#/components/schemas/Email"
                 topic:
                   type: string
-                  enum: [support, billing, sales, privacy]
+                  enum: [support, billing, sales, privacy, other]
                 message:
                   type: string
                   minLength: 10
