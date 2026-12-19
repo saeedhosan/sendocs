@@ -57,7 +57,7 @@ test.describe("public landing", () => {
 
         await nav.getByRole("link", { name: "Contact" }).click();
         await expect(page).toHaveURL(/\/contact$/);
-        await expect(page.getByRole("heading", { name: "Contact" })).toBeVisible();
+        await expect(page.getByRole("heading", { level: 1, name: "Contact us" })).toBeVisible();
     });
 
     test("a guest can read the legal pages from the footer", async ({ page }) => {
@@ -80,12 +80,30 @@ test.describe("public landing", () => {
         await page.getByRole("link", { name: "Contact" }).first().click();
 
         await expect(page).toHaveURL(/contact$/);
-        await expect(page.getByRole("heading", { name: "Contact" })).toBeVisible();
-        await expect(page.getByRole("link", { name: app.emails.contact })).toHaveAttribute(
+        await expect(page.getByRole("heading", { level: 1, name: "Contact us" })).toBeVisible();
+        await expect(page.getByRole("link", { name: app.emails.contact }).first()).toHaveAttribute(
             "href",
             "mailto:" + app.emails.contact,
         );
     });
+    test("a guest can send a message from the contact page", async ({ page }) => {
+        let sent: unknown = null;
+        await page.route("**/api/v1/contact", async (route) => {
+            sent = route.request().postDataJSON();
+            await route.fulfill({ status: 202, contentType: "application/json", body: "{}" });
+        });
+
+        await page.goto("/contact");
+        await page.getByLabel("Name").fill("Ada Lovelace");
+        await page.getByLabel("Email address").fill("ada@example.com");
+        await page.getByLabel("Topic").selectOption("sales");
+        await page.getByLabel("Message", { exact: true }).fill("Do you offer team accounts?");
+        await page.getByRole("button", { name: "Send message" }).click();
+
+        await expect(page.getByRole("heading", { name: "Message sent" })).toBeVisible();
+        expect(sent).toMatchObject({ topic: "sales", email: "ada@example.com", website: "" });
+    });
+
     test("a signed-in owner can still reach the landing page", async ({ page }) => {
         let signedIn = false
         await page.route("**/api/v1/auth/login", (route) => {

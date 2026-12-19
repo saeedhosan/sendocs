@@ -125,4 +125,18 @@ return [
         'name'    => env('MAIL_FROM_NAME', env('APP_NAME', 'Laravel')),
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Contact Inbox
+    |--------------------------------------------------------------------------
+    |
+    | Where messages from the public contact form are delivered. Falls back
+    | to the "from" address so the form works before a team inbox exists.
+    |
+    */
+
+    'contact' => [
+        'address' => env('MAIL_CONTACT_ADDRESS') ?: env('MAIL_FROM_ADDRESS', 'hello@example.com'),
+    ],
+
 ];

@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\Route;
 Route::prefix('v1')->group(function (): void {
     Route::prefix('auth')->group(base_path('routes/v1/auth.php'));
     Route::group([], base_path('routes/v1/portal.php'));
+    Route::group([], base_path('routes/v1/contact.php'));
     Route::middleware('auth:owner')->group(base_path('routes/v1/owner.php'));
 
     // Called by Stripe, not the browser: no session or CSRF, signature only.

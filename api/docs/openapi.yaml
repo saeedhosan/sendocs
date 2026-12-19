@@ -48,6 +48,7 @@ tags:
   - name: Billing
   - name: Document Requests
   - name: Client Portal
+  - name: Contact
 
 paths:
   /health:
@@ -169,6 +170,50 @@ paths:
                 $ref: "#/components/schemas/SessionPayload"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /api/v1/contact:
+    post:
+      tags: [Contact]
+      operationId: sendContactMessage
+      summary: Send a message from the public contact form.
+      description: >-
+        Emails the team inbox (Reply-To is the sender) and sends the sender an
+        auto-reply that does not repeat their message. `website` is a honeypot:
+        when it is filled the response is the same `202` but nothing is sent.
+      security: []
+      x-rate-limit: { limit: 5, window: 3600, key: ip }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, email, topic, message]
+              properties:
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 100
+                email:
+                  $ref: "#/components/schemas/Email"
+                topic:
+                  type: string
+                  enum: [support, billing, sales, privacy, other]
+                message:
+                  type: string
+                  minLength: 10
+                  maxLength: 5000
+                website:
+                  type: string
+                  maxLength: 255
+                  description: Honeypot. Leave empty.
+      responses:
+        "202":
+          description: Accepted. Both emails are queued.
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
         "429":
           $ref: "#/components/responses/RateLimited"
 
