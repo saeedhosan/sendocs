@@ -1,4 +1,5 @@
-import { screen } from '@testing-library/react'
+import { screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { Route, Routes } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { LandingPage } from '../../../src/features/landing/pages/LandingPage'
@@ -61,18 +62,51 @@ describe('LandingPage', () => {
       ).toBeInTheDocument()
     })
 
-    it('links to the legal pages from the footer', () => {
+    it('shows the site navigation in the header', () => {
       renderHome()
 
-      expect(screen.getByRole('link', { name: 'Terms' })).toHaveAttribute(
+      const nav = screen.getByRole('navigation', { name: 'Main' })
+      expect(within(nav).getByRole('link', { name: 'Features' })).toHaveAttribute('href', '/#features')
+      expect(within(nav).getByRole('link', { name: 'How it works' })).toHaveAttribute('href', '/#how-it-works')
+      expect(within(nav).getByRole('link', { name: 'Pricing' })).toHaveAttribute('href', '/#pricing')
+      expect(within(nav).getByRole('link', { name: 'Contact' })).toHaveAttribute('href', '/contact')
+    })
+
+    it('opens the mobile menu with the site links and log in', async () => {
+      const user = userEvent.setup()
+      renderHome()
+
+      await user.click(screen.getByRole('button', { name: 'Open menu' }))
+
+      const panel = document.getElementById('mobile-site-nav')!
+      expect(within(panel).getByRole('link', { name: 'Pricing' })).toHaveAttribute('href', '/#pricing')
+      expect(within(panel).getByRole('link', { name: 'Log in' })).toHaveAttribute('href', '/login')
+
+      await user.click(screen.getByRole('button', { name: 'Close menu' }))
+      expect(document.getElementById('mobile-site-nav')).toBeNull()
+    })
+
+    it('gives the header links a section to land on', () => {
+      renderHome()
+
+      expect(document.getElementById('features')).not.toBeNull()
+      expect(document.getElementById('how-it-works')).not.toBeNull()
+      expect(document.getElementById('pricing')).not.toBeNull()
+    })
+
+    it('links to the legal pages from the footer', () => {
+      renderHome()
+      const footer = within(screen.getByRole('contentinfo'))
+
+      expect(footer.getByRole('link', { name: 'Terms' })).toHaveAttribute(
         'href',
         '/terms',
       )
-      expect(screen.getByRole('link', { name: 'Privacy' })).toHaveAttribute(
+      expect(footer.getByRole('link', { name: 'Privacy' })).toHaveAttribute(
         'href',
         '/privacy',
       )
-      expect(screen.getByRole('link', { name: 'Contact' })).toHaveAttribute(
+      expect(footer.getByRole('link', { name: 'Contact' })).toHaveAttribute(
         'href',
         '/contact',
       )

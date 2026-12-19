@@ -18,7 +18,7 @@ const steps = [
 
 export function WorkflowSection() {
   return (
-    <section className="flex flex-col gap-8">
+    <section id="how-it-works" className="flex scroll-mt-24 flex-col gap-8">
       <div className="flex flex-col gap-2 max-w-[36rem]">
         <h2 className="text-[24px] leading-[1.5] font-semibold tracking-tight text-ink sm:text-[1.625rem]">
           How it works

@@ -46,6 +46,20 @@ test.describe("public landing", () => {
         await expect(page.getByRole("heading", { name: "Create your account" })).toBeVisible();
     });
 
+    test("the header menu jumps to landing sections and the contact page", async ({ page }) => {
+        await page.goto("/contact");
+
+        const nav = page.getByRole("navigation", { name: "Main" });
+        await nav.getByRole("link", { name: "Pricing" }).click();
+
+        await expect(page).toHaveURL(/\/#pricing$/);
+        await expect(page.getByRole("heading", { name: "Pricing" })).toBeInViewport();
+
+        await nav.getByRole("link", { name: "Contact" }).click();
+        await expect(page).toHaveURL(/\/contact$/);
+        await expect(page.getByRole("heading", { name: "Contact" })).toBeVisible();
+    });
+
     test("a guest can read the legal pages from the footer", async ({ page }) => {
         await page.goto("/");
 
