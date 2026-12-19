@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\File;
 
 function stripeProductFixture(string $id, string $plan): array
 {
@@ -80,6 +81,15 @@ beforeEach(function (): void {
     config([
         'cashier.secret' => 'sk_test_sendocs',
     ]);
+
+    // Never touch the real .env: point the app at an empty temporary folder.
+    $this->envDir = sys_get_temp_dir().'/sendocs-env-'.bin2hex(random_bytes(6));
+    mkdir($this->envDir);
+    app()->useEnvironmentPath($this->envDir);
+});
+
+afterEach(function (): void {
+    File::deleteDirectory($this->envDir);
 });
 
 test('creates the Sendocs paid products and monthly prices in Stripe', function (): void {
@@ -179,6 +189,24 @@ test('creates the Stripe webhook endpoint and prints its signing secret when a U
         'invoice.payment_succeeded',
         'invoice.payment_action_required',
     ]);
+});
+
+test('saves a new webhook signing secret to the .env file when one exists', function (): void {
+    $url = 'https://example.com/api/v1/billing/webhooks/stripe';
+    file_put_contents($this->envDir.'/.env', "APP_NAME=Sendocs\nSTRIPE_WEBHOOK_SECRET=\n");
+
+    stubWebhookSetupCatalog();
+    fakeStripe()
+        ->on('GET /v1/webhook_endpoints', stripeListFixture([]))
+        ->on('POST /v1/webhook_endpoints', stripeWebhookEndpointFixture('we_1', $url, secret: 'whsec_new'));
+
+    test()->artisan('app:setup --webhook-url='.$url)
+        ->assertExitCode(Command::SUCCESS)
+        ->expectsOutputToContain('Saved the new signing secret')
+        ->doesntExpectOutputToContain('whsec_new');
+
+    expect(file_get_contents($this->envDir.'/.env'))->toBe("APP_NAME=Sendocs\nSTRIPE_WEBHOOK_SECRET=whsec_new\n")
+        ->and(config('cashier.webhook.secret'))->toBe('whsec_new');
 });
 
 test('reuses and reconciles an existing Stripe webhook endpoint without a secret', function (): void {
