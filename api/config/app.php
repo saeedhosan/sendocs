@@ -58,6 +58,19 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Web Application URL
+    |--------------------------------------------------------------------------
+    |
+    | The public React app. Every link a person opens (magic links, email
+    | links, Stripe return URLs) uses this so the API host is never shown.
+    | WEB_URL may list several origins for CORS; the first one is used here.
+    |
+    */
+
+    'web_url' => rtrim(explode(',', (string) env('WEB_URL', env('APP_URL', 'http://localhost')))[0], '/'),
+
+    /*
+    |--------------------------------------------------------------------------
     | Application Timezone
     |--------------------------------------------------------------------------
     |

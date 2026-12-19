@@ -39,7 +39,7 @@ class ResetPasswordNotification extends Notification implements ShouldQueue
      */
     public function toMail(object $notifiable): MailMessage
     {
-        $url = url('/reset-password?token='.$this->token);
+        $url = config('app.web_url').'/reset-password?token='.$this->token;
 
         return (new MailMessage)
             ->subject('Reset your password')
