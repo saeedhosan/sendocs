@@ -10,14 +10,8 @@ use Stripe\WebhookEndpoint;
 
 final class StripeWebhookSynchronizer
 {
-    private const string DESCRIPTION = 'Sendocs billing webhooks';
-
-    private const string METADATA_KEY = 'sendocs';
-
-    private const string METADATA_VALUE = 'billing';
-
     /** @var list<string> */
-    private const array EVENTS = [
+    public const array EVENTS = [
         'customer.subscription.created',
         'customer.subscription.updated',
         'customer.subscription.deleted',
@@ -26,6 +20,12 @@ final class StripeWebhookSynchronizer
         'invoice.payment_succeeded',
         'invoice.payment_action_required',
     ];
+
+    private const string DESCRIPTION = 'Sendocs billing webhooks';
+
+    private const string METADATA_KEY = 'sendocs';
+
+    private const string METADATA_VALUE = 'billing';
 
     /**
      * @return array{status: 'skipped'|'ready'|'created', url: string, endpoint_id: ?string, secret: ?string}

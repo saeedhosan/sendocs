@@ -6,6 +6,7 @@ namespace App\Console\Commands;
 
 use App\Billing\Stripe\StripePlanSynchronizer;
 use App\Billing\Stripe\StripeWebhookSynchronizer;
+use App\Billing\Stripe\WebhookSecretStore;
 use Illuminate\Console\Command;
 use RuntimeException;
 use Stripe\Exception\ExceptionInterface;
@@ -21,7 +22,7 @@ final class SetupCommand extends Command
 
     protected $description = 'Create or synchronize Sendocs Stripe billing setup';
 
-    public function handle(StripePlanSynchronizer $synchronizer, StripeWebhookSynchronizer $webhooks): int
+    public function handle(StripePlanSynchronizer $synchronizer, StripeWebhookSynchronizer $webhooks, WebhookSecretStore $store): int
     {
         $secret = config('cashier.secret');
 
@@ -144,7 +145,9 @@ final class SetupCommand extends Command
                 $this->line("Stripe webhook endpoint: {$webhook['url']}");
                 $this->line("Stripe webhook endpoint ID: {$webhook['endpoint_id']}");
 
-                if ($webhook['secret'] !== null) {
+                if ($webhook['secret'] !== null && ($path = $store->save($webhook['secret'])) !== null) {
+                    $this->info("Saved the new signing secret as STRIPE_WEBHOOK_SECRET in {$path}.");
+                } elseif ($webhook['secret'] !== null) {
                     $this->warn('New signing secret. Copy it now; Stripe will not show it again. Set it as STRIPE_WEBHOOK_SECRET:');
                     $this->line('STRIPE_WEBHOOK_SECRET='.$webhook['secret']);
                 } else {
