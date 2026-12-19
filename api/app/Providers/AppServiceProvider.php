@@ -98,6 +98,11 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('account.update', fn (Request $request) => Limit::perMinute(30)
             ->by($request->user()?->getKey() ?? $request->ip()));
 
+        // The contact form is public and sends an auto-reply, so a tight
+        // per-address ceiling keeps it from being used to flood inboxes.
+        RateLimiter::for('contact', fn (Request $request) => Limit::perHour(5)
+            ->by($request->ip()));
+
         RateLimiter::for('billing.webhooks', fn (Request $request) => Limit::perMinute(600)
             ->by($request->ip()));
 

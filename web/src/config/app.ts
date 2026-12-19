@@ -21,4 +21,11 @@ export const app = {
         privacy: getEnv("VITE_EMAIL_PRIVACY", "saeedhosansh@gmail.com"),
     },
     address: getEnv("VITE_CONTACT_ADDRESS", "Uttara, Dhaka, Bangladesh"),
+    social: {
+        linkedin: getEnv("VITE_CONTACT_LINKEDIN", "https://www.linkedin.com/in/saeedhosan"),
+        /** WhatsApp number in international format, digits only (e.g. 8801XXXXXXXXX). Empty hides it. */
+        whatsapp: getEnv("VITE_CONTACT_WHATSAPP", ""),
+        /** Scheduling link for the "Book a call" card. Empty hides it. */
+        booking: getEnv("VITE_CONTACT_BOOKING_URL", "https://calendly.com/saeedhosan/sendocs"),
+    },
 } as const;
