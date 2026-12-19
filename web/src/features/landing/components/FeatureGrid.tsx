@@ -20,33 +20,33 @@ type Feature = {
 const features: Feature[] = [
   {
     icon: ShieldPersonIcon,
-    title: 'Authentication and access',
-    body: 'Secure owner accounts to manage document requests.',
+    title: 'Your requests stay private',
+    body: 'Sign in to your own owner account to create and manage every request.',
   },
   {
     icon: RuleIcon,
-    title: 'Document requests',
-    body: 'Request 1–10 specific documents from each client.',
+    title: 'Ask for exactly what you need',
+    body: 'List each document you need, with clear instructions for every item.',
   },
   {
     icon: KeyIcon,
-    title: 'Secure magic links',
-    body: 'Give clients time-limited access through a revocable link.',
+    title: 'Share one secure link',
+    body: 'Clients get time-limited access through a link you can revoke anytime.',
   },
   {
     icon: TrendingUpIcon,
-    title: 'Progress tracking',
-    body: 'See which documents have arrived and which are still missing.',
+    title: "See what's still missing",
+    body: 'Know at a glance which documents have arrived and which are outstanding.',
   },
   {
     icon: TableChartIcon,
-    title: 'Owner dashboard',
+    title: 'Everything in one dashboard',
     body: 'Review requests, manage links, and download collected files.',
   },
   {
     icon: DevicesIcon,
-    title: 'Client portal',
-    body: 'Let clients upload documents without creating an account.',
+    title: 'Easy for your clients',
+    body: 'Clients upload from any device without creating an account.',
   },
 ]
 
