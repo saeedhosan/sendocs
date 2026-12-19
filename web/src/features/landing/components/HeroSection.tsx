@@ -1,4 +1,6 @@
+import { CheckIcon } from "@/components/icons";
 import { buttonVariants } from "@/components/ui/button";
+import { cn } from "@/lib/cn";
 import { Link } from "react-router-dom";
 import { ProductPreview } from "./ProductPreview";
 
@@ -25,7 +27,24 @@ export function HeroSection() {
                     <Link to="/register" className={buttonVariants({ size: "lg" })}>
                         Get started
                     </Link>
+                    <Link
+                        to="/#how-it-works"
+                        className={cn(buttonVariants({ variant: "outline", size: "lg" }))}
+                    >
+                        See how it works
+                    </Link>
                 </div>
+
+                <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] leading-[1.5] text-marketing-text-secondary">
+                    <span className="inline-flex items-center gap-1.5">
+                        <CheckIcon size={14} aria-hidden="true" className="text-marketing-success" />
+                        No credit card required
+                    </span>
+                    <span className="inline-flex items-center gap-1.5">
+                        <CheckIcon size={14} aria-hidden="true" className="text-marketing-success" />
+                        Clients need no account
+                    </span>
+                </p>
             </div>
 
             <div className="lg:col-span-6">

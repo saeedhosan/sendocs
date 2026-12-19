@@ -62,6 +62,38 @@ describe('LandingPage', () => {
       ).toBeInTheDocument()
     })
 
+    it('offers a second hero action and the sign-up reassurances', () => {
+      renderHome()
+
+      expect(screen.getByRole('link', { name: 'See how it works' })).toHaveAttribute(
+        'href',
+        '/#how-it-works',
+      )
+      const hero = within(
+        screen.getByRole('heading', { level: 1 }).closest('section')!,
+      )
+      expect(hero.getByText('No credit card required')).toBeInTheDocument()
+      expect(hero.getByText('Clients need no account')).toBeInTheDocument()
+    })
+
+    it('answers common questions in the FAQ', async () => {
+      const user = userEvent.setup()
+      renderHome()
+
+      expect(
+        screen.getByRole('heading', { name: 'Frequently asked questions' }),
+      ).toBeInTheDocument()
+
+      const question = screen.getByText('Which file types can clients upload?')
+      const details = question.closest('details')!
+      expect(details).not.toHaveAttribute('open')
+
+      await user.click(question)
+
+      expect(details).toHaveAttribute('open')
+      expect(within(details).getByText(/PDF, JPEG, PNG, DOCX, XLSX, CSV, or TXT/)).toBeInTheDocument()
+    })
+
     it('shows the site navigation in the header', () => {
       renderHome()
 
