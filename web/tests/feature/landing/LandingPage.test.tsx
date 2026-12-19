@@ -76,7 +76,7 @@ describe('LandingPage', () => {
       expect(hero.getByText('Clients need no account')).toBeInTheDocument()
     })
 
-    it('answers common questions in the FAQ', async () => {
+    it('answers common questions in the FAQ, one at a time', async () => {
       const user = userEvent.setup()
       renderHome()
 
@@ -84,14 +84,20 @@ describe('LandingPage', () => {
         screen.getByRole('heading', { name: 'Frequently asked questions' }),
       ).toBeInTheDocument()
 
-      const question = screen.getByText('Which file types can clients upload?')
-      const details = question.closest('details')!
-      expect(details).not.toHaveAttribute('open')
+      const first = screen.getByRole('button', { name: 'Who is Sendocs for?' })
+      const files = screen.getByRole('button', { name: 'Which files can clients upload?' })
+      expect(first).toHaveAttribute('aria-expanded', 'true')
+      expect(files).toHaveAttribute('aria-expanded', 'false')
 
-      await user.click(question)
+      await user.click(files)
 
-      expect(details).toHaveAttribute('open')
-      expect(within(details).getByText(/PDF, JPEG, PNG, DOCX, XLSX, CSV, or TXT/)).toBeInTheDocument()
+      expect(files).toHaveAttribute('aria-expanded', 'true')
+      expect(first).toHaveAttribute('aria-expanded', 'false')
+      const answer = screen.getByRole('region', { name: 'Which files can clients upload?' })
+      expect(answer).toHaveTextContent(/PDF, JPEG, PNG, DOCX, XLSX, CSV, or TXT/)
+
+      await user.click(files)
+      expect(files).toHaveAttribute('aria-expanded', 'false')
     })
 
     it('shows the site navigation in the header', () => {
