@@ -21,7 +21,7 @@ test("returns a Stripe Customer Portal url for the owner's customer", function (
 
     expect(fakeStripe()->sent('POST /v1/billing_portal/sessions')[0])->toBe([
         'customer'   => 'cus_1',
-        'return_url' => rtrim((string) config('app.url'), '/').'/account/billing',
+        'return_url' => (string) config('app.web_url').'/account/billing',
     ]);
 });
 

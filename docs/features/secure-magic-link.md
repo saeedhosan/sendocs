@@ -149,7 +149,7 @@ Expired or Revoked by Owner
 
 **Configuration**
 
-- Links are built from app url, never the request host.
+- Links are built from the web app url (`app.web_url`), never the API url or the request host.
 - Validation requires no signing secret because tokens are verified by hash lookup.
 
 ### Core Components
