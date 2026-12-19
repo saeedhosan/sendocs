@@ -1,34 +1,31 @@
-import { app } from '../../../config/app'
+import { ContactChannels } from '../components/ContactChannels'
+import { ContactForm } from '../components/ContactForm'
 
 /**
- * Minimal contact page matching the legal-document shell. It surfaces the
- * address the product already publishes in its legal documents rather than
- * inventing a support channel.
+ * Public contact page: a message form beside direct email routes for
+ * support, billing, and privacy.
  */
 export function ContactPage() {
   return (
-    <article className="py-10">
-      <h1 className="mb-2 text-[1.875rem] font-bold leading-9 tracking-[-0.025em] text-ink">
-        Contact
-      </h1>
-
-      <p className="mb-4 text-sm leading-[1.625] text-ink-body">
-        {app.name} is a document collection service. If you have a question
-        about your account, a document request, or how your data is handled,
-        email us.
-      </p>
-
-      <div className="mt-6 pt-6 border-t border-border">
-        <p className="text-sm text-ink-body">
-          Reach our team at{' '}
-          <a
-            href={`mailto:${app.emails.contact}`}
-            className="font-medium text-primary hover:underline"
-          >
-            {app.emails.contact}
-          </a>
+    <div className="flex flex-col w-full gap-10 py-10 md:py-16">
+      <header className="flex max-w-[40rem] flex-col gap-3">
+        <h1 className="text-[2rem] leading-[1.18] font-semibold tracking-[-0.025em] text-ink sm:text-[2.375rem]">
+          Contact us
+        </h1>
+        <p className="text-[0.9375rem] leading-[1.625] text-marketing-text-secondary">
+          Questions about your account, a document request, billing, or how your data is
+          handled? Send us a message or email the right team directly.
         </p>
+      </header>
+
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:gap-8">
+        <div className="lg:col-span-7">
+          <ContactForm />
+        </div>
+        <div className="lg:col-span-5">
+          <ContactChannels />
+        </div>
       </div>
-    </article>
+    </div>
   )
 }

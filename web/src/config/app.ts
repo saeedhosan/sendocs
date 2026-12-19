@@ -19,6 +19,7 @@ export const app = {
     emails: {
         contact: getEnv("VITE_EMAIL_CONTACT", "saeedhosansh@gmail.com"),
         privacy: getEnv("VITE_EMAIL_PRIVACY", "saeedhosansh@gmail.com"),
+        billing: getEnv("VITE_EMAIL_BILLING", getEnv("VITE_EMAIL_CONTACT", "saeedhosansh@gmail.com")),
     },
     address: getEnv("VITE_CONTACT_ADDRESS", "Uttara, Dhaka, Bangladesh"),
 } as const;
