@@ -12,7 +12,7 @@ export function GuestLayout() {
 
   return (
     <div className={cn("flex flex-col min-h-screen")}>
-      <Header />
+      <Header showNav />
       <main
         className={cn(
           "[view-transition-name:page-content] flex-1 w-full"
