@@ -52,7 +52,7 @@ const features: Feature[] = [
 
 export function FeatureGrid() {
   return (
-    <section className="flex flex-col gap-8">
+    <section id="features" className="flex scroll-mt-24 flex-col gap-8">
       <div className="flex flex-col gap-2 max-w-[36rem]">
         <h2 className="text-[24px] leading-[1.5] font-semibold tracking-tight text-ink sm:text-[1.625rem]">
           Everything you need to collect documents.
