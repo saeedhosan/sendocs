@@ -121,6 +121,7 @@ export function ContactForm() {
           <Input
             name="name"
             autoComplete="name"
+            placeholder="Your name e.g Alex"
             value={values.name}
             onChange={(event) => update('name', event.target.value)}
           />
@@ -130,7 +131,7 @@ export function ContactForm() {
             type="email"
             name="email"
             autoComplete="email"
-            placeholder="name@company.com"
+            placeholder="Your eamil e.g name@company.com"
             value={values.email}
             onChange={(event) => update('email', event.target.value)}
           />
