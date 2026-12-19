@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { LoadingState } from '../../../components/feedback/LoadingState'
 import { AuthLayout } from '../../../layouts/AuthLayout'
 import { errorMessage } from '../../../lib/api/errors'
+import { safeRedirectPath } from '../../../lib/redirect'
 import { authApi } from '../api'
 
 export function GoogleCallbackPage() {
@@ -41,10 +42,7 @@ export function GoogleCallbackPage() {
         setSession(payload)
         const redirectTo = window.sessionStorage.getItem('sendocs.auth.redirect')
         window.sessionStorage.removeItem('sendocs.auth.redirect')
-        const destination =
-          redirectTo?.startsWith('/') && !redirectTo.startsWith('//') ? redirectTo : '/dashboard'
-
-        navigate(destination, { replace: true })
+        navigate(safeRedirectPath(redirectTo) ?? '/dashboard', { replace: true })
       })
       .catch((error: unknown) => {
         setRequestError(errorMessage(error))

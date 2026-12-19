@@ -1,6 +1,7 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { createMemoryRouter, MemoryRouter, Route, RouterProvider, Routes } from 'react-router-dom'
+import { GuestOnly } from '../../../src/app/guards/GuestOnly'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AuthProvider } from '../../../src/app/providers/AuthProvider'
 import { ThemeProvider } from '../../../src/app/providers/ThemeProvider'
@@ -112,6 +113,63 @@ describe('RegisterPage', () => {
     expect(
       await screen.findByRole('heading', { name: 'Dashboard' }),
     ).toBeInTheDocument()
+  })
+
+  it('returns to the chosen plan checkout after registering', async () => {
+    const user = userEvent.setup()
+    // The checkout route is lazy, as in the app, so the session flips while
+    // the navigation is still loading and the guest guard renders again.
+    const router = createMemoryRouter(
+      [
+        {
+          element: <GuestOnly />,
+          children: [{ path: '/register', element: <RegisterPage /> }],
+        },
+        {
+          path: '/upgrade/:plan',
+          lazy: async () => {
+            await new Promise((resolve) => setTimeout(resolve, 20))
+            return { Component: () => <h1>Checkout</h1> }
+          },
+        },
+        { path: '/dashboard', element: <h1>Dashboard</h1> },
+      ],
+      { initialEntries: [`/register?redirect=${encodeURIComponent('/upgrade/pro?from=/')}`] },
+    )
+
+    fetchMock.mockImplementation((input: RequestInfo | URL) => {
+      const url = String(input)
+
+      if (url.endsWith('/auth/register')) {
+        return Promise.resolve(
+          new Response(JSON.stringify(sessionPayload), {
+            status: 201,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+        )
+      }
+
+      return Promise.resolve(errorEnvelope(401, 'unauthenticated', 'Sign in.'))
+    })
+
+    render(
+      <ThemeProvider>
+        <AuthProvider>
+          <RouterProvider router={router} />
+        </AuthProvider>
+      </ThemeProvider>,
+    )
+
+    await screen.findByRole('heading', { name: 'Create your account' })
+    await user.type(screen.getByLabelText('Full name'), 'Alex Morgan')
+    await user.type(screen.getByLabelText('Work email address'), 'alex@example.com')
+    await user.type(screen.getByLabelText('Password'), 'correcthorsebattery')
+    await user.type(screen.getByLabelText('Confirm password'), 'correcthorsebattery')
+    await user.click(screen.getByRole('button', { name: /create account/i }))
+
+    expect(await screen.findByRole('heading', { name: 'Checkout' })).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/upgrade/pro')
+    expect(router.state.location.search).toBe('?from=/')
   })
 
   it('shows a server-side field error returned by the API', async () => {
