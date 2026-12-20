@@ -604,8 +604,9 @@ The bridge between the UI and the AI service; it keeps the public API in one pla
 /
 ├── ai/                         # AI service (Node.js + TypeScript, Fastify)
 │   ├── app/
+│   │   ├── actions/            # One use case each: ingest-document, answer-question, delete-chunks
 │   │   ├── http/
-│   │   │   ├── controllers/    # Ingest, answer, and delete controllers
+│   │   │   ├── controllers/    # Validate input, call one action, shape the response
 │   │   │   └── middleware/     # Service-token check
 │   │   ├── models/             # Drizzle tables: document-chunk, usage-event
 │   │   ├── providers/          # AI SDK models, database, and HTTP providers
