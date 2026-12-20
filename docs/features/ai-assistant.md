@@ -1,14 +1,14 @@
 # AI Assistant - Technical Design
 
-The AI assistant lets an owner ask a question about one request's uploaded files and get a streamed answer that cites the file and page it came from. 
+The AI assistant lets an owner ask a question about one request's uploaded files and get a streamed answer that cites the file and page it came from.
 It answers only from that request's files and says so when they do not hold the answer. In the UI, it is the "Ask AI" panel.
 
-References: 
-  docs/features/document-requests.md, 
-  docs/features/owner-dashboard.md, 
-  docs/features/auth-and-access.md, 
-  docs/subscription.md, docs/decisions.md (TD-011), 
-  issue #188
+References:
+docs/features/document-requests.md,
+docs/features/owner-dashboard.md,
+docs/features/auth-and-access.md,
+docs/subscription.md, docs/decisions.md (TD-011),
+issue #188
 
 ## Scope
 
@@ -106,7 +106,7 @@ Owner Opens a Cited File Through Its Signed URL
 
 | Column           | Type          | Key / Constraint   | Purpose                                       |
 | ---------------- | ------------- | ------------------ | --------------------------------------------- |
-| `id`             | `UUID`        | `PK`               | The provider call's `call_id`.                |
+| `id`             | `UUID`        | `PK`               | One id per provider call.                     |
 | `owner_id`       | `UUID`        | `NOT NULL`, no FK  | Who it was for.                               |
 | `request_id`     | `UUID`        | `NOT NULL`, no FK  | Which request.                                |
 | `kind`           | `VARCHAR 20`  | `NOT NULL`, check  | `embed_document`, `embed_question`, `answer`. |
@@ -120,25 +120,6 @@ Owner Opens a Cited File Through Its Signed URL
 | `error_code`     | `VARCHAR 50`  | nullable           | Failure reason, if any.                       |
 | `created_at`     | `TIMESTAMPTZ` | `NOT NULL`         | When it happened.                             |
 
-**ai_budget_days**
-
-| Column            | Type          | Key / Constraint              | Purpose                     |
-| ----------------- | ------------- | ----------------------------- | --------------------------- |
-| `day`             | `DATE`        | `PK` (UTC day)                | Budget day.                 |
-| `reserved_micros` | `BIGINT`      | `NOT NULL`, default 0, `>= 0` | Cost held by running calls. |
-| `spent_micros`    | `BIGINT`      | `NOT NULL`, default 0, `>= 0` | Actual cost recorded.       |
-| `updated_at`      | `TIMESTAMPTZ` | `NOT NULL`                    | Last change.                |
-
-**ai_budget_reservations**
-
-| Column          | Type          | Key / Constraint          | Purpose                          |
-| --------------- | ------------- | ------------------------- | -------------------------------- |
-| `call_id`       | `UUID`        | `PK`                      | One id per provider call.        |
-| `day`           | `DATE`        | `FK > ai_budget_days.day` | Day the cost belongs to.         |
-| `max_micros`    | `BIGINT`      | `NOT NULL`, `>= 0`        | Amount reserved.                 |
-| `actual_micros` | `BIGINT`      | nullable, `>= 0`          | Actual cost, set once on settle. |
-| `settled_at`    | `TIMESTAMPTZ` | nullable                  | Set once; null means still open. |
-
 **Indexes:**
 
 - `document_chunks (document_id, position)` unique - idempotent re-ingestion
@@ -150,7 +131,6 @@ Owner Opens a Cited File Through Its Signed URL
 
 - `documents` **1:N** `document_chunks`
 - `documents` **1:1** `document_ingestions`
-- `ai_budget_days` **1:N** `ai_budget_reservations`
 
 **Rules:**
 
@@ -298,45 +278,12 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 - Citation numbers with no matching excerpt are dropped.
 - Answers are capped at 800 output tokens.
 
-**Daily Budget**
+**Cost Limits**
 
-- `AI_DAILY_BUDGET_USD` caps global spend per UTC day. Every paid call (document embedding, question embedding, answer) reserves before and settles after.
-- **Max cost:** input tokens are counted first; `:max = (input tokens x input price + max output tokens x output price) x 1.1`. Embeddings have no output tokens, and the 10% covers tokenizer drift.
-- **Reserve:** one statement that enforces the cap on both the insert and the update path, plus an `ai_budget_reservations` row in the same transaction. Concurrent callers serialize on the day row; no row returned means the budget is full.
-
-```sql
-INSERT INTO ai_budget_days (day, reserved_micros, spent_micros, updated_at)
-SELECT :day, :max, 0, now()
-WHERE :max <= :cap - :headroom
-ON CONFLICT (day) DO UPDATE
-   SET reserved_micros = ai_budget_days.reserved_micros + EXCLUDED.reserved_micros,
-       updated_at = now()
- WHERE ai_budget_days.spent_micros + ai_budget_days.reserved_micros
-       + EXCLUDED.reserved_micros <= :cap - :headroom
-RETURNING day;
-```
-
-- **Settle:** idempotent by `call_id`; a repeated settle finds `settled_at` set and changes nothing. The same `call_id` is the `ai_usage_events` id, so usage is written once too.
-
-```sql
-WITH r AS (
-  UPDATE ai_budget_reservations
-     SET actual_micros = :actual, settled_at = now()
-   WHERE call_id = :call_id AND settled_at IS NULL
-  RETURNING day, max_micros, actual_micros
-)
-UPDATE ai_budget_days d
-   SET reserved_micros = d.reserved_micros - r.max_micros,
-       spent_micros = d.spent_micros + r.actual_micros,
-       updated_at = now()
-  FROM r
- WHERE d.day = r.day;
-```
-
-- Failed calls that used tokens still settle at their actual cost. The scheduler settles reservations open over one hour at `max_micros`.
-- **Overruns:** the actual cost is always recorded, never trimmed. `AI_BUDGET_HEADROOM_USD` (default 5% of the cap) absorbs in-flight overruns; any overrun is logged with its `call_id` and alerts.
-- **Budget full:** a question returns `503 ai_unavailable`; an ingestion job is released with a delay and resumes the next day.
-- Per-owner limits are the plan quotas.
+- Plan quotas are the only spend limit: monthly questions per owner (subscription.md), with no global daily cap.
+- Each question makes at most one question embedding and one answer capped at 800 output tokens, so its worst cost is known.
+- Embedding cost is bounded by the plan's request and file-size limits, and only for requests where Ask AI was opened.
+- The rate limit stops bursts; a spending limit in the provider's billing dashboard is the last safety net.
 
 **Streaming**
 
@@ -367,11 +314,11 @@ UPDATE ai_budget_days d
 - Alternative: ingest on every upload, rejected as cost and data sent for unused files.
 - Alternative: ingest on the first question, rejected because that answer could wait up to a minute.
 
-**Global Daily Budget**
+**Plan Quotas Only, No Global Budget**
 
-- Benefit: a bug, retry loop, or many free accounts can never exceed the daily AI spend; plan quotas only limit each owner.
-- Cost: two small tables and a reserve-then-settle step on every paid call.
-- Alternative: a provider billing limit plus a soft sum over `ai_usage_events`, simpler but can overshoot under parallel calls.
+- Benefit: no extra tables or reserve step; cost follows each owner's plan.
+- Cost: many free accounts together are not capped by the app.
+- Alternative: a global daily budget with reserve-then-settle tables, dropped as too heavy for the MVP; the provider billing limit covers the worst case.
 
 **Stateless Questions**
 
@@ -398,7 +345,7 @@ UPDATE ai_budget_days d
 - The AI service is internal only: no published port and no proxy route.
 - Every endpoint except `GET /health` checks `AI_SERVICE_TOKEN` with a constant-time compare.
 - The provider key lives only in the AI service env.
-- The AI database role can write only the five AI tables, and read only the key columns of `documents`, `request_items`, and `document_requests`. It cannot read users, sessions, tokens, storage keys, or file names.
+- The AI database role can write only the three AI tables, and read only the key columns of `documents`, `request_items`, and `document_requests`. It cannot read users, sessions, tokens, storage keys, or file names.
 
 **Provider and Logging**
 
@@ -441,7 +388,7 @@ Every AI call is measured, never its content.
 - Cost comes from a per-model price table in the AI service config.
 - Usage per owner and per request is a grouped query over the same table, which also feeds question quotas.
 - Structured logs carry the same fields plus a correlation id shared by the API and the AI service.
-- Alerts: AI failure rate, p95 first-token time, daily cost near the budget, and any budget overrun.
+- Alerts: AI failure rate, p95 first-token time, and daily cost.
 
 ## Error Handling
 
@@ -455,11 +402,11 @@ Every AI call is measured, never its content.
 | `422`  | `validation_failed`                     | Question empty or over 500 characters.                 |
 | `429`  | `rate_limited`                          | Over 10 questions per minute; Retry-After.             |
 | `200`  | `answer_blocked` (stream `error` event) | Output leaked the prompt canary; answer withheld.      |
-| `503`  | `ai_unavailable`                        | AI service or provider down, or daily budget full.     |
+| `503`  | `ai_unavailable`                        | AI service or provider down.                           |
 | `500`  | `internal_error`                        | Unexpected failure, with a correlation id.             |
 
 - A mid-stream failure keeps the partial answer, marked incomplete.
-- A question uses quota only when the answer completes (`ok` or `not_found`). A failed call uses no quota, but its cost is still recorded and settled; the rate limit and budget bound abuse.
+- A question uses quota only when the answer completes (`ok` or `not_found`). A failed call uses no quota, but its cost is still recorded; the rate limit bounds abuse.
 - A failed ingestion never fails the upload; other files stay searchable.
 
 ## Testing
@@ -542,7 +489,7 @@ A fixed dataset measures retrieval and answer quality, so every prompt, model, o
 
 - **Project Setup** - Create `ai/` with Fastify, strict TypeScript, ESLint, Vitest, Dockerfile, and `GET /health`.
 - **Compose and CI** - Add the internal `ai` service, env keys, and an `ai` CI job.
-- **Schema** - Add the five AI tables and `assistant_enabled_at` as Laravel migrations, the repo's single migration tool.
+- **Schema** - Add the three AI tables and `assistant_enabled_at` as Laravel migrations, the repo's single migration tool.
 - **AI SDK** - Add the Vercel AI SDK with the OpenAI and Google providers, picked by `AI_PROVIDER`.
 - **Ingestion** - Serve `/v1/ingest`: extract, chunk, embed, store chunks, and update the ingestion status.
 - **Retrieval** - Load chunks scoped by request and owner, rank by cosine similarity, apply a floor.
@@ -597,7 +544,7 @@ The bridge between the UI and the AI service; it keeps the public API in one pla
 │   │   ├── Controllers/        # AssistantController, QuestionController
 │   │   ├── Services/           # QuestionService, AiServiceClient, CitationMapper
 │   │   └── Jobs/               # IngestDocumentJob
-│   ├── database/migrations/    # assistant_enabled_at and the five AI tables
+│   ├── database/migrations/    # assistant_enabled_at and the three AI tables
 │   └── tests/                  # Feature/Assistant and Unit/Assistant
 ├── web/src/features/assistant/ # Ask AI panel, stream client, and citation list
 ├── compose.yaml                # Internal ai service and ai queue worker
