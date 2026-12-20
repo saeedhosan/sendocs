@@ -1,23 +1,50 @@
 import { env } from '../app/support/env.js'
 
+function connectionName(name: string): 'pgsql' | 'pglite' {
+  if (name !== 'pgsql' && name !== 'pglite') {
+    throw new Error(`AI_DB_CONNECTION must be pgsql or pglite, got "${name}"`)
+  }
+
+  return name
+}
+
 export default {
   /*
   |--------------------------------------------------------------------------
-  | Database Connection
+  | Default Database Connection
   |--------------------------------------------------------------------------
   |
-  | The AI service's own PostgreSQL database. It is separate from the API's
-  | database, with its own credentials: the two services never read each
-  | other's tables and talk only over HTTP.
+  | The connection the service uses. "pgsql" is the real database. "pglite"
+  | is PostgreSQL compiled to WebAssembly, running in memory inside the
+  | process; the tests use it, like Laravel tests use in-memory SQLite.
   |
   */
 
-  connection: {
-    host: env('AI_DB_HOST', '127.0.0.1'),
-    port: env('AI_DB_PORT', 5432),
-    database: env('AI_DB_DATABASE', 'sendocs_ai'),
-    username: env('AI_DB_USERNAME', 'sendocs_ai'),
-    password: env('AI_DB_PASSWORD', ''),
+  default: connectionName(env('AI_DB_CONNECTION', 'pgsql')),
+
+  /*
+  |--------------------------------------------------------------------------
+  | Database Connections
+  |--------------------------------------------------------------------------
+  |
+  | The AI service's own PostgreSQL database is separate from the API's,
+  | with its own credentials: the two services never read each other's
+  | tables and talk only over HTTP.
+  |
+  */
+
+  connections: {
+    pgsql: {
+      host: env('AI_DB_HOST', '127.0.0.1'),
+      port: env('AI_DB_PORT', 5432),
+      database: env('AI_DB_DATABASE', 'sendocs_ai'),
+      username: env('AI_DB_USERNAME', 'sendocs_ai'),
+      password: env('AI_DB_PASSWORD', ''),
+    },
+
+    pglite: {
+      dataDir: env('AI_DB_PGLITE_DATA_DIR', 'memory://'),
+    },
   },
 
   /*

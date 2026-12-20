@@ -4,7 +4,10 @@ export default defineConfig({
   test: {
     include: ['tests/**/*.test.ts'],
     environment: 'node',
-    // Feature tests share one database; run files one at a time.
-    fileParallelism: false,
+    setupFiles: ['tests/setup.ts'],
+    // Like Laravel's phpunit.xml: tests use the in-memory database.
+    env: {
+      AI_DB_CONNECTION: 'pglite',
+    },
   },
 })

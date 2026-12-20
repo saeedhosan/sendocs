@@ -4,7 +4,7 @@ import { eq } from 'drizzle-orm'
 import { afterAll, describe, expect, it } from 'vitest'
 
 import { documentChunks, type NewDocumentChunk } from '../../../app/models/document-chunk.js'
-import { closeDatabase, db } from '../../../app/providers/database.js'
+import { db } from '../../../app/providers/database.js'
 
 const ownerId = randomUUID()
 
@@ -28,7 +28,6 @@ function chunk(overrides: Partial<NewDocumentChunk> = {}): NewDocumentChunk {
 describe('document_chunks', () => {
   afterAll(async () => {
     await db().delete(documentChunks).where(eq(documentChunks.ownerId, ownerId))
-    await closeDatabase()
   })
 
   it('stores a chunk with its embedding as a real array', async () => {

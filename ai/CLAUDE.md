@@ -25,7 +25,7 @@ Internal service for the AI assistant (Ask AI). Fastify 5, strict TypeScript 6. 
 ## Tests
 
 - `tests/unit/` - pure logic. `tests/feature/` - routes through `app.inject()` and the AI database.
-- Feature tests need the AI database: `docker compose run --rm ai-migrate` first.
+- Tests use the in-memory `pglite` connection (`AI_DB_CONNECTION` in `vitest.config.ts`), like Laravel's in-memory SQLite; no database server needed.
 
 ```bash
 bun run dev                              # tsx watch

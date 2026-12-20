@@ -2,7 +2,8 @@ import { defineConfig } from 'drizzle-kit'
 
 import config from './config/database.js'
 
-const { connection, migrations } = config
+const { connections, migrations } = config
+const connection = connections.pgsql
 
 export default defineConfig({
   dialect: 'postgresql',

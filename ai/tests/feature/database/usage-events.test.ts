@@ -4,7 +4,7 @@ import { eq } from 'drizzle-orm'
 import { afterAll, describe, expect, it } from 'vitest'
 
 import { type NewUsageEvent, usageEvents } from '../../../app/models/usage-event.js'
-import { closeDatabase, db } from '../../../app/providers/database.js'
+import { db } from '../../../app/providers/database.js'
 
 const ownerId = randomUUID()
 
@@ -27,7 +27,6 @@ function event(overrides: Partial<NewUsageEvent> = {}): NewUsageEvent {
 describe('ai_usage_events', () => {
   afterAll(async () => {
     await db().delete(usageEvents).where(eq(usageEvents.ownerId, ownerId))
-    await closeDatabase()
   })
 
   it('stores a usage event', async () => {

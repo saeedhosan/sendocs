@@ -12,7 +12,6 @@ services:
               set -e
               docker compose run --rm api composer test
               docker compose run --rm web bun run test
-              docker compose run --rm ai-migrate
               docker compose run --rm ai bun run test
 
     migrate:
