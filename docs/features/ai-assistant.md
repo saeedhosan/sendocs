@@ -458,6 +458,32 @@ Reachable only on the internal Docker network at `AI_SERVICE_URL`. Every call ca
 - A small fixed set of files and questions with known answers checks retrieval and grounding.
 - It runs on demand against the real provider, not in CI.
 
+## Development
+
+Each phase ships as its own small PR that references issue #188. A phase is ticked here in the same PR that finishes it.
+
+**Implementation**
+
+- [ ] **A. Service skeleton** - `ai/` with Fastify, strict TypeScript, ESLint, and Vitest; `GET /health`; Dockerfile and internal `ai` service in `compose.yaml`; `AI_SERVICE_URL` and `AI_SERVICE_TOKEN` in `.env.example`; CI runs its checks; `ai/CLAUDE.md` and the root repo map updated.
+- [x] **B. Design doc and decision** - this document and TD-011 in decisions.md.
+- [ ] **C. Ingestion** - `pgvector` image and extension, `document_chunks` and `document_ingestions` migrations, `IngestDocumentJob` on the `ai` queue, `/v1/ingest` with extraction, chunking, and embeddings, and `qaStatus` on the request detail.
+- [ ] **D. Question API** - `POST /api/v1/requests/{id}/questions`, `/v1/answer` with scoped retrieval, citations, and the "not found" answer, stream relay, and `openapi.yaml` updated.
+- [ ] **E. Web UI** - the "Ask AI" panel on `/requests/{id}`, streamed answer, citation list, and per-item ingestion badges.
+- [ ] **F. Limits and quality** - question quotas in subscription.md, the rate limit, and the quality set of known questions.
+
+**Order**
+
+- A, then C, then D, then E; F can start once D is merged.
+- C ships before any UI, so files are ingested before the panel appears.
+- Every phase keeps the API, web, and ai suites green in CI.
+
+**Rules for Each Phase**
+
+- An API change updates this document and `openapi.yaml` in the same PR.
+- A decision made during a phase moves out of Open Questions into the section that owns it.
+- New env keys go in `.env.example` with a comment; secrets never go in the web bundle.
+- Isolation tests (two owners, identical files) land with C and D, not later.
+
 ## Open Questions
 
 **OCR**
