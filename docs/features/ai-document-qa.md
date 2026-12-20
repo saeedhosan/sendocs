@@ -1,4 +1,4 @@
-# Document Q&A - Technical Design
+# AI Document Q&A - Technical Design
 
 An owner asks a question about one request's uploaded files and gets a streamed answer that cites the file and page it came from. Answers come only from that request's files, and when the files do not hold the answer, the answer says so. This document covers ingestion, retrieval, answering, the internal AI service, and its limits. Plan quotas live in subscription.md.
 
