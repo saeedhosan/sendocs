@@ -8,7 +8,7 @@ The AI assistant lets an owner ask a question about one request's uploaded files
 
 ### In Scope
 
-- Ingesting uploaded files: extract text, chunk, embed, store.
+- Ingesting a request's files once the owner opens Ask AI: extract text, chunk, embed, store.
 - Per-document ingestion status.
 - Asking a question about one request, with a streamed, cited answer.
 - A fixed "not found" answer instead of a guess.
@@ -35,15 +35,15 @@ The AI assistant lets an owner ask a question about one request's uploaded files
 **User Flow**
 
 ```text
-Client Uploads a File
+Owner Opens "Ask AI" on a Request (First Time)
   |
-API Queues Ingestion
+API Enables the Assistant and Queues Ingestion for Uploaded Files
   |
 AI Service Extracts, Chunks, and Embeds
   |
-Item Shows "Ready for questions"
+Items Show "Ready for questions"
   |
-Owner Asks in "Ask AI"
+Owner Asks a Question
   |
 Answer Streams In with Citations
   |
@@ -59,6 +59,7 @@ Owner Opens a Cited File Through Its Signed URL
 **Discovery Screens**
 
 - Nothing uploaded: panel disabled.
+- First open: "Preparing your files" while ingestion runs.
 - Some files processing: panel open, with a note that they are not searched yet.
 - Not in the files: "I couldn't find this in the uploaded files".
 - Quota used up: message linking to `/account/billing`.
@@ -98,7 +99,8 @@ Owner Opens a Cited File Through Its Signed URL
 
 **Rules:**
 
-- Laravel migrations own both tables; no PostgreSQL extension is needed.
+- `document_requests` gains `assistant_enabled_at` (`TIMESTAMPTZ`, nullable), set the first time the owner opens Ask AI.
+- Laravel migrations own all three changes; no PostgreSQL extension is needed.
 - Embeddings are plain `REAL[]`; similarity is computed in the AI service.
 - Cascading foreign keys delete chunks with their document or request.
 - The AI service's database role can read and write `document_chunks` only.
@@ -108,13 +110,20 @@ Owner Opens a Cited File Through Its Signed URL
 
 ### Owner Endpoints
 
+**POST /api/v1/requests/{id}/assistant** - Enable Ask AI and start ingestion.
+
+- **Payload:** none; session cookie plus CSRF header
+- **Response:** `200` - `assistantEnabledAt` and each item's `qaStatus`
+- **Behavior:** idempotent; the first call queues ingestion for every uploaded file
+- **Failure:** `401`, `403`, `404`, `409` (quota), `429` - see Error Handling
+
 **POST /api/v1/requests/{id}/questions** - Ask a question and stream the answer.
 
 - **Payload:** `question` (1 to 500 characters); session cookie plus CSRF header
 - **Response:** `200` - `text/event-stream`
 - **Failure:** `401`, `403`, `404`, `409`, `422`, `429`, `503` - see Error Handling
 
-**GET /api/v1/requests/{id}** - Existing; each item with a document gains `qaStatus`.
+**GET /api/v1/requests/{id}** - Existing; gains `assistantEnabledAt`, and each item with a document gains `qaStatus`.
 
 **Stream Events**
 
@@ -156,6 +165,7 @@ Called only by the API gateway, at `AI_SERVICE_URL`, with `Authorization: Bearer
 
 **API (Laravel)**
 
+- **AssistantController** - `enable(Request $r, string $id): JsonResponse`
 - **QuestionController** - `store(Request $r, string $id): StreamedResponse`
 - **QuestionService** - authorize, check readiness and quota, relay the stream.
 - **AiServiceClient** - `ingest(Document $d, string $url)`, `answer(DocumentRequest $r, string $q)`
@@ -174,7 +184,10 @@ Called only by the API gateway, at `AI_SERVICE_URL`, with `Authorization: Bearer
 
 **Ingestion**
 
-- The upload transaction inserts a `pending` ingestion row; the job is dispatched after commit.
+- Nothing is embedded until the owner opens Ask AI on that request.
+- Enabling inserts a `pending` ingestion row per uploaded file and dispatches jobs after commit.
+- After that, each new upload to the same request is ingested the same way.
+- Requests never opened in Ask AI send no file text to the provider.
 - The job sends a fresh signed URL, never a storage key or credential.
 - Extraction: PDF text by page; DOCX and TXT as plain text; XLSX and CSV as rows.
 - Images and PDFs with no text layer are `unsupported`; empty text is `unsupported` (`no_text`).
@@ -224,11 +237,12 @@ Called only by the API gateway, at `AI_SERVICE_URL`, with `Authorization: Bearer
 - Alternative: `pgvector`, deferred until search spans requests or requests grow large.
 - Alternative: a hosted vector database, rejected because isolation and deletion would span two systems.
 
-**Ingest on Upload**
+**Ingest When Ask AI Opens**
 
-- Benefit: fast first answers.
-- Cost: embedding files no one asks about.
-- Alternative: lazy ingestion, rejected as too slow.
+- Benefit: no embedding cost or provider exposure for requests that never use AI.
+- Cost: the first answer on a request may wait a few seconds for ingestion.
+- Alternative: ingest on every upload, rejected as cost and data sent for unused files.
+- Alternative: ingest on the first question, rejected because that answer could wait up to a minute.
 
 **Stateless Questions**
 
@@ -249,7 +263,7 @@ Called only by the API gateway, at `AI_SERVICE_URL`, with `Authorization: Bearer
 
 ## Performance
 
-- **Ingestion** - off the request path on its own `ai` queue.
+- **Ingestion** - off the request path on its own `ai` queue, only for enabled requests.
 - **Embeddings** - batched per document.
 - **Search** - one filtered query over one request's chunks.
 - **Context** - at most 8 excerpts.
@@ -285,7 +299,9 @@ Called only by the API gateway, at `AI_SERVICE_URL`, with `Authorization: Bearer
 
 **Feature Tests (Pest)**
 
-- Upload creates a `pending` ingestion and dispatches the job after commit.
+- Uploads to a request without Ask AI enabled create no ingestion.
+- Enabling creates a `pending` ingestion per uploaded file and dispatches jobs after commit; a second call queues nothing new.
+- Uploads after enabling are ingested.
 - The job records `ready`, `unsupported`, or `failed`.
 - Another owner's request returns 404.
 - No ready document returns 409; a bad question returns 422; the 11th per minute returns 429.
@@ -296,7 +312,7 @@ Called only by the API gateway, at `AI_SERVICE_URL`, with `Authorization: Bearer
 
 **End-to-End Tests (Playwright)**
 
-- Upload a PDF, wait for ready, ask a known question, open the cited file.
+- Upload a PDF, open Ask AI, wait for ready, ask a known question, open the cited file.
 - A question with no answer shows "not found".
 - The portal shows no trace of the feature.
 
@@ -312,7 +328,8 @@ Called only by the API gateway, at `AI_SERVICE_URL`, with `Authorization: Bearer
 - **Compose and CI** - Add the internal `ai` service, env keys, and an `ai` CI job.
 - **Schema** - Add `document_chunks` and `document_ingestions` migrations.
 - **Providers** - Define embedding and chat interfaces, with OpenAI as the first driver.
-- **Ingestion** - Queue `IngestDocumentJob` after upload, then extract, chunk, embed, and store.
+- **Enable Ask AI** - Add `assistant_enabled_at` and `POST /api/v1/requests/{id}/assistant`.
+- **Ingestion** - Queue `IngestDocumentJob` for enabled requests, then extract, chunk, embed, and store.
 - **Ingestion Status** - Track each document's state and expose `qaStatus` on the request detail.
 - **Retrieval** - Load chunks scoped by request and owner, rank by cosine similarity, apply a floor.
 - **Answering** - Stream a cited answer, or the fixed "not found" answer.
@@ -345,10 +362,10 @@ Called only by the API gateway, at `AI_SERVICE_URL`, with `Authorization: Bearer
 │   └── package.json
 ├── api/
 │   ├── app/Assistant/
-│   │   ├── Controllers/        # QuestionController
+│   │   ├── Controllers/        # AssistantController, QuestionController
 │   │   ├── Services/           # QuestionService, AiServiceClient, CitationMapper
 │   │   └── Jobs/               # IngestDocumentJob
-│   ├── database/migrations/    # document_chunks, document_ingestions
+│   ├── database/migrations/    # assistant_enabled_at, document_chunks, document_ingestions
 │   └── tests/                  # Feature/Assistant and Unit/Assistant
 ├── web/src/features/assistant/ # Ask AI panel, stream client, and citation list
 ├── compose.yaml                # Internal ai service
