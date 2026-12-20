@@ -17,7 +17,7 @@ The AI assistant lets an owner ask a question about one request's uploaded files
 
 ### Out of Scope
 
-- Question quotas per plan covered by subscription.md.
+- Question quotas per plan; they will be added to subscription.md in the Limits step and do not exist yet.
 - Upload validation, storage, and signed URLs covered by document-requests.md.
 - Request detail layout outside the panel covered by owner-dashboard.md.
 - Sessions and CSRF covered by auth-and-access.md.
@@ -90,6 +90,8 @@ Owner Opens a Cited File Through Its Signed URL
 | `status`      | `VARCHAR 20`  | `NOT NULL`                         | `pending`, `processing`, `ready`, `failed`, `unsupported`, `stale`. |
 | `error_code`  | `VARCHAR 50`  | nullable                           | Why it failed or is unsupported.                                    |
 | `attempts`    | `SMALLINT`    | `NOT NULL`                         | Job attempts.                                                       |
+| `generation`  | `INTEGER`     | `NOT NULL`, default 0              | Bumped on every dispatch; a job may only write its own generation.  |
+| `lease_until` | `TIMESTAMPTZ` | nullable                           | When the running job's claim expires.                               |
 | `updated_at`  | `TIMESTAMPTZ` | `NOT NULL`                         | Last change.                                                        |
 
 **Indexes:**
@@ -99,7 +101,8 @@ Owner Opens a Cited File Through Its Signed URL
 **Rules:**
 
 - `document_requests` gains `assistant_enabled_at` (`TIMESTAMPTZ`, nullable), set the first time the owner opens Ask AI.
-- Laravel migrations own all three changes; no PostgreSQL extension is needed.
+- Laravel migrations own every AI schema change: the `assistant_enabled_at` column and the `document_chunks`, `document_ingestions`, `ai_usage_events`, and `ai_budget_days` tables. No PostgreSQL extension is needed.
+- `ai_usage_events` and `ai_budget_days` are fully defined under Observability and Answering.
 - Embeddings are plain `REAL[]`; similarity is computed in the AI service.
 - Cascading foreign keys delete chunks with their document or request.
 - **Tenant integrity:** chunks store only `document_id`; request and owner are never copied. They are reached through the existing foreign keys `documents > request_items > document_requests`, so they cannot disagree.
@@ -191,7 +194,11 @@ Called only by the API gateway, at `AI_SERVICE_URL`, with `Authorization: Bearer
 - After that, each new upload to the same request is ingested the same way.
 - Requests never opened in Ask AI send no file text to the provider.
 - The job sends a fresh signed URL, never a storage key or credential.
-- A `processing` row older than 10 minutes is reset to `pending` by the scheduler; after 3 attempts it is `failed`.
+- **Claim:** a job starts with `UPDATE ... SET status = 'processing', lease_until = now() + 15 min WHERE document_id = ? AND generation = ? AND status IN ('pending', 'stale')`; no row means another job owns it, and this one exits.
+- **Write:** chunks are replaced and the row set to `ready` in one transaction that first checks `generation` still matches; if not, it rolls back, so an old job can never overwrite a newer result.
+- **Self-stop:** a job aborts itself when its lease passes (the lease is longer than the parse and embed timeouts).
+- **Reset:** the scheduler resets only rows whose `lease_until` has passed, bumping `generation` and redispatching; after 3 attempts the row is `failed`.
+- A model change also bumps `generation`, so in-flight jobs for the old model cannot write.
 - Extraction: PDF text by page; DOCX and TXT as plain text; XLSX and CSV as rows.
 - Images and PDFs with no text layer are `unsupported`; empty text is `unsupported` (`no_text`).
 - Chunks are about 800 tokens with 100 overlap and never cross a page.
@@ -236,9 +243,18 @@ Called only by the API gateway, at `AI_SERVICE_URL`, with `Authorization: Bearer
 - Excerpts are passed as quoted data; the model has no tools.
 - Citation numbers with no matching excerpt are dropped.
 - Answers are capped at 800 output tokens.
-- A daily global spend cap (`AI_DAILY_BUDGET_USD`) is enforced by reservation in `ai_budget_days (day, reserved_micros, spent_micros)`.
-- Before a model call, one atomic `UPDATE ... WHERE spent + reserved + :max <= cap RETURNING` reserves the call's maximum cost; no row returned means `503 ai_unavailable`.
-- After the call, the reservation is replaced by the actual cost; a crashed call's reservation expires with the day.
+- A daily global spend cap (`AI_DAILY_BUDGET_USD`) is enforced by reservation in `ai_budget_days`:
+
+| Column            | Type          | Key / Constraint              | Purpose                     |
+| ----------------- | ------------- | ----------------------------- | --------------------------- |
+| `day`             | `DATE`        | `PK` (UTC day)                | Budget day.                 |
+| `reserved_micros` | `BIGINT`      | `NOT NULL`, default 0, `>= 0` | Cost held by running calls. |
+| `spent_micros`    | `BIGINT`      | `NOT NULL`, default 0, `>= 0` | Actual cost recorded.       |
+| `updated_at`      | `TIMESTAMPTZ` | `NOT NULL`                    | Last change.                |
+
+- **Reserve:** one statement creates or updates the day atomically: `INSERT (day, reserved) VALUES (today, :max) ON CONFLICT (day) DO UPDATE SET reserved = reserved + :max WHERE spent + reserved + :max <= :cap RETURNING day`. Concurrent callers serialize on the row; no row returned means `503 ai_unavailable`.
+- **Settle:** after the call, `reserved -= :max, spent += :actual` in one update, even when the call failed after using tokens.
+- A crashed call's reservation stays until the day ends, which only errs on the safe side.
 - Per-owner limits are the plan quotas.
 
 **Streaming**
@@ -313,7 +329,7 @@ These controls reduce risk; they do not make the model immune. When an answer fa
 
 ## Performance
 
-- **Ingestion** - off the request path on its own `ai` queue, only for enabled requests.
+- **Ingestion** - off the request path on a separate `ai` queue with its own worker, only for enabled requests.
 - **Embeddings** - batched per document.
 - **Search** - one filtered query over one request's chunks.
 - **Context** - at most 8 excerpts.
@@ -327,7 +343,7 @@ Every AI call is measured, never its content.
 
 | Column           | Type          | Purpose                                       |
 | ---------------- | ------------- | --------------------------------------------- |
-| `id`             | `UUID`        | Event identifier.                             |
+| `id`             | `UUID`        | `PK`.                                         |
 | `owner_id`       | `UUID`        | Who it was for.                               |
 | `request_id`     | `UUID`        | Which request.                                |
 | `kind`           | `VARCHAR 20`  | `embed_document`, `embed_question`, `answer`. |
@@ -341,7 +357,8 @@ Every AI call is measured, never its content.
 | `error_code`     | `VARCHAR 50`  | Failure reason, if any.                       |
 | `created_at`     | `TIMESTAMPTZ` | When it happened.                             |
 
-- The AI SDK reports token usage on every call, and the AI service writes the row.
+- Every column is `NOT NULL` except `first_token_ms` and `error_code`; `kind` and `status` are checked against their value lists; token and cost columns are `>= 0`.
+- The AI SDK reports token usage on every call, and the AI service writes the row, also for failed calls that used tokens.
 - `owner_id` and `request_id` are plain UUIDs with no foreign keys, so deleting a request never fails or cascades into usage history.
 - Account deletion deletes that owner's rows; other rows are purged after 90 days by the scheduler.
 - Indexes: `(owner_id, created_at)` for quotas and usage, `(request_id)` for per-request views, `(created_at)` for purging.
@@ -353,21 +370,21 @@ Every AI call is measured, never its content.
 
 ## Error Handling
 
-| Status | Code                                    | Cause                                             |
-| ------ | --------------------------------------- | ------------------------------------------------- |
-| `401`  | `unauthenticated`                       | Missing or expired session.                       |
-| `403`  | `csrf_failed`                           | Missing or mismatched CSRF token.                 |
-| `404`  | `not_found`                             | Request missing or owned by another owner.        |
-| `409`  | `qa_not_ready`                          | No `ready` document yet.                          |
-| `409`  | `question_quota_exhausted`              | Plan quota used up (subscription.md).             |
-| `422`  | `validation_failed`                     | Question empty or over 500 characters.            |
-| `429`  | `rate_limited`                          | Over 10 questions per minute; Retry-After.        |
-| `200`  | `answer_blocked` (stream `error` event) | Output leaked the prompt canary; answer withheld. |
-| `503`  | `ai_unavailable`                        | AI service or provider down.                      |
-| `500`  | `internal_error`                        | Unexpected failure, with a correlation id.        |
+| Status | Code                                    | Cause                                               |
+| ------ | --------------------------------------- | --------------------------------------------------- |
+| `401`  | `unauthenticated`                       | Missing or expired session.                         |
+| `403`  | `csrf_failed`                           | Missing or mismatched CSRF token.                   |
+| `404`  | `not_found`                             | Request missing or owned by another owner.          |
+| `409`  | `qa_not_ready`                          | No `ready` document yet.                            |
+| `409`  | `question_quota_exhausted`              | Plan quota used up (once added to subscription.md). |
+| `422`  | `validation_failed`                     | Question empty or over 500 characters.              |
+| `429`  | `rate_limited`                          | Over 10 questions per minute; Retry-After.          |
+| `200`  | `answer_blocked` (stream `error` event) | Output leaked the prompt canary; answer withheld.   |
+| `503`  | `ai_unavailable`                        | AI service or provider down.                        |
+| `500`  | `internal_error`                        | Unexpected failure, with a correlation id.          |
 
 - A mid-stream failure keeps the partial answer, marked incomplete.
-- A failed question does not consume quota.
+- **Quota vs cost:** a question uses quota only when the answer completes (`ok` or `not_found`). A provider failure, even after tokens were used, does not use quota, but its actual cost is still recorded in `ai_usage_events` and settled against the daily budget. Abuse of failures is bounded by the rate limit and the budget.
 - A failed ingestion never fails the upload; other files stay searchable.
 
 ## Testing
@@ -464,7 +481,7 @@ A fixed dataset measures retrieval and answer quality, so every prompt, model, o
 The bridge between the UI and the AI service; it keeps the public API in one place and holds no AI logic.
 
 - **Service Client** - Add `AiServiceClient` with the service token, timeouts, and error mapping.
-- **Guards** - Check session, CSRF, ownership, question quota (added to subscription.md), and rate limit before any AI call.
+- **Guards** - Check session, CSRF, ownership, and rate limit before any AI call; add the question quota once it is defined in subscription.md (future dependency).
 - **Enable Ask AI** - Add `assistant_enabled_at` and `POST /api/v1/requests/{id}/assistant`; queue `IngestDocumentJob`, which calls `/v1/ingest`.
 - **Question API** - Add `POST /api/v1/requests/{id}/questions`, relay the stream, map citations, and update `openapi.yaml`.
 - **Status** - Expose `qaStatus` on the request detail from `document_ingestions`.

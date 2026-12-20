@@ -44,7 +44,7 @@ sendocs/
 │   ├── Dockerfile    Development and production images
 │   ├── package.json
 │   └── bun.lock
-├── ai/               AI assistant service (Node.js, internal only); see features/ai-assistant.md
+├── ai/               Planned: AI assistant service (Node.js, internal only); not in the repo yet, see features/ai-assistant.md
 │   ├── src/
 │   ├── tests/
 │   ├── Dockerfile    Development and production images
@@ -63,7 +63,7 @@ sendocs/
 | `.github/` | Continuous integration, delivery               |
 | `api/`     | REST API, business rules, and backend services |
 | `web/`     | Owner dashboard and client portal UI           |
-| `ai/`      | AI assistant: ingestion, retrieval, answers    |
+| `ai/`      | Planned: AI assistant (ingestion, answers)     |
 | `mobile/`  | Future mobile client                           |
 | `desktop/` | Future desktop client                          |
 | `docs/`    | Product, technical, documentation              |
