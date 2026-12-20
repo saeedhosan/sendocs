@@ -21,7 +21,10 @@
     "db:migrate:dist": "node dist/database/migrate.js"
   },
   "dependencies": {
+    "@ai-sdk/google": "^4.0.146",
+    "@ai-sdk/openai": "^4.0.141",
     "@electric-sql/pglite": "^0.6.3",
+    "ai": "^7.1.15",
     "drizzle-orm": "^0.45.4",
     "fastify": "^5.12.10",
     "postgres": "^4.3.0"
