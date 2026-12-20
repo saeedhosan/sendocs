@@ -17,7 +17,7 @@ The AI assistant lets an owner ask a question about one request's uploaded files
 
 ### Out of Scope
 
-- Question quotas per plan; they will be added to subscription.md in the Limits step and do not exist yet.
+- Monthly question quotas per plan, owned by subscription.md.
 - Upload validation, storage, and signed URLs covered by document-requests.md.
 - Request detail layout outside the panel covered by owner-dashboard.md.
 - Sessions and CSRF covered by auth-and-access.md.
@@ -424,18 +424,18 @@ Every AI call is measured, never its content.
 
 ## Error Handling
 
-| Status | Code                                    | Cause                                               |
-| ------ | --------------------------------------- | --------------------------------------------------- |
-| `401`  | `unauthenticated`                       | Missing or expired session.                         |
-| `403`  | `csrf_failed`                           | Missing or mismatched CSRF token.                   |
-| `404`  | `not_found`                             | Request missing or owned by another owner.          |
-| `409`  | `qa_not_ready`                          | No `ready` document yet.                            |
-| `409`  | `question_quota_exhausted`              | Plan quota used up (once added to subscription.md). |
-| `422`  | `validation_failed`                     | Question empty or over 500 characters.              |
-| `429`  | `rate_limited`                          | Over 10 questions per minute; Retry-After.          |
-| `200`  | `answer_blocked` (stream `error` event) | Output leaked the prompt canary; answer withheld.   |
-| `503`  | `ai_unavailable`                        | AI service or provider down.                        |
-| `500`  | `internal_error`                        | Unexpected failure, with a correlation id.          |
+| Status | Code                                    | Cause                                                  |
+| ------ | --------------------------------------- | ------------------------------------------------------ |
+| `401`  | `unauthenticated`                       | Missing or expired session.                            |
+| `403`  | `csrf_failed`                           | Missing or mismatched CSRF token.                      |
+| `404`  | `not_found`                             | Request missing or owned by another owner.             |
+| `409`  | `qa_not_ready`                          | No `ready` document yet.                               |
+| `409`  | `question_quota_exhausted`              | Monthly plan question quota used up (subscription.md). |
+| `422`  | `validation_failed`                     | Question empty or over 500 characters.                 |
+| `429`  | `rate_limited`                          | Over 10 questions per minute; Retry-After.             |
+| `200`  | `answer_blocked` (stream `error` event) | Output leaked the prompt canary; answer withheld.      |
+| `503`  | `ai_unavailable`                        | AI service or provider down.                           |
+| `500`  | `internal_error`                        | Unexpected failure, with a correlation id.             |
 
 - A mid-stream failure keeps the partial answer, marked incomplete.
 - **Quota vs cost:** a question uses quota only when the answer completes (`ok` or `not_found`). A provider failure, even after tokens were used, does not use quota, but its actual cost is still recorded in `ai_usage_events` and settled against the daily budget. Abuse of failures is bounded by the rate limit and the budget.
@@ -536,7 +536,7 @@ A fixed dataset measures retrieval and answer quality, so every prompt, model, o
 The bridge between the UI and the AI service; it keeps the public API in one place and holds no AI logic.
 
 - **Service Client** - Add `AiServiceClient` with the service token, timeouts, and error mapping.
-- **Guards** - Check session, CSRF, ownership, and rate limit before any AI call; add the question quota once it is defined in subscription.md (future dependency).
+- **Guards** - Check session, CSRF, ownership, monthly question quota (subscription.md), and rate limit before any AI call.
 - **Enable Ask AI** - Add `assistant_enabled_at` and `POST /api/v1/requests/{id}/assistant`; queue `IngestDocumentJob`, which calls `/v1/ingest`.
 - **Question API** - Add `POST /api/v1/requests/{id}/questions`, relay the stream, map citations, and update `openapi.yaml`.
 - **Status** - Expose `qaStatus` on the request detail from `document_ingestions`.
@@ -610,12 +610,6 @@ The bridge between the UI and the AI service; it keeps the public API in one pla
 - Open: delete chunks when a request expires?
 - Option: Keep them with the document.
 - Option: Delete at expiry, re-ingest on demand.
-
-**Plan Access**
-
-- Open: is the assistant on Free?
-- Option: Small Free quota.
-- Option: Pro and Max only.
 
 **Conversation History**
 
