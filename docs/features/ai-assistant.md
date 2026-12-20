@@ -69,33 +69,36 @@ Owner Opens a Cited File Through Its Signed URL
 
 **document_chunks**
 
-| Column        | Type          | Key / Constraint             | Purpose                        |
-| ------------- | ------------- | ---------------------------- | ------------------------------ |
-| `id`          | `UUID`        | `PK`                         | Chunk identifier.              |
-| `document_id` | `UUID`        | `FK > documents.id`, cascade | Source document.               |
-| `request_id`  | `UUID`        | `FK > document_requests.id`  | Search scope.                  |
-| `owner_id`    | `UUID`        | `FK > users.id`              | Isolation scope.               |
-| `position`    | `INTEGER`     | `NOT NULL`                   | Order within the document.     |
-| `page`        | `INTEGER`     | nullable                     | Source page; null if no pages. |
-| `content`     | `TEXT`        | `NOT NULL`                   | Chunk text.                    |
-| `token_count` | `INTEGER`     | `NOT NULL`                   | Context budgeting.             |
-| `embedding`   | `REAL[]`      | `NOT NULL`                   | Embedding numbers.             |
-| `created_at`  | `TIMESTAMPTZ` | `NOT NULL`                   | Ingestion time.                |
+| Column            | Type          | Key / Constraint             | Purpose                         |
+| ----------------- | ------------- | ---------------------------- | ------------------------------- |
+| `id`              | `UUID`        | `PK`                         | Chunk identifier.               |
+| `document_id`     | `UUID`        | `FK > documents.id`, cascade | Source document.                |
+| `request_id`      | `UUID`        | `FK > document_requests.id`  | Search scope.                   |
+| `owner_id`        | `UUID`        | `FK > users.id`              | Isolation scope.                |
+| `position`        | `INTEGER`     | `NOT NULL`                   | Order within the document.      |
+| `page`            | `INTEGER`     | nullable                     | Source page; null if no pages.  |
+| `content`         | `TEXT`        | `NOT NULL`                   | Chunk text.                     |
+| `token_count`     | `INTEGER`     | `NOT NULL`                   | Context budgeting.              |
+| `embedding`       | `REAL[]`      | `NOT NULL`                   | Embedding numbers.              |
+| `embedding_model` | `VARCHAR 100` | `NOT NULL`                   | Model and version that made it. |
+| `embedding_dims`  | `SMALLINT`    | `NOT NULL`                   | Length, checked on write.       |
+| `created_at`      | `TIMESTAMPTZ` | `NOT NULL`                   | Ingestion time.                 |
 
 **document_ingestions**
 
-| Column        | Type          | Key / Constraint                   | Purpose                                                    |
-| ------------- | ------------- | ---------------------------------- | ---------------------------------------------------------- |
-| `document_id` | `UUID`        | `PK`, `FK > documents.id`, cascade | One state per document.                                    |
-| `status`      | `VARCHAR 20`  | `NOT NULL`                         | `pending`, `processing`, `ready`, `failed`, `unsupported`. |
-| `error_code`  | `VARCHAR 50`  | nullable                           | Why it failed or is unsupported.                           |
-| `attempts`    | `SMALLINT`    | `NOT NULL`                         | Job attempts.                                              |
-| `updated_at`  | `TIMESTAMPTZ` | `NOT NULL`                         | Last change.                                               |
+| Column        | Type          | Key / Constraint                   | Purpose                                                             |
+| ------------- | ------------- | ---------------------------------- | ------------------------------------------------------------------- |
+| `document_id` | `UUID`        | `PK`, `FK > documents.id`, cascade | One state per document.                                             |
+| `status`      | `VARCHAR 20`  | `NOT NULL`                         | `pending`, `processing`, `ready`, `failed`, `unsupported`, `stale`. |
+| `error_code`  | `VARCHAR 50`  | nullable                           | Why it failed or is unsupported.                                    |
+| `attempts`    | `SMALLINT`    | `NOT NULL`                         | Job attempts.                                                       |
+| `updated_at`  | `TIMESTAMPTZ` | `NOT NULL`                         | Last change.                                                        |
 
 **Indexes:**
 
 - `document_chunks (request_id, owner_id)` - every search filters on both
 - `document_chunks (document_id, position)` unique - idempotent re-ingestion
+- `document_requests (id, owner_id)` unique - target of the composite foreign key below
 
 **Rules:**
 
@@ -103,6 +106,8 @@ Owner Opens a Cited File Through Its Signed URL
 - Laravel migrations own all three changes; no PostgreSQL extension is needed.
 - Embeddings are plain `REAL[]`; similarity is computed in the AI service.
 - Cascading foreign keys delete chunks with their document or request.
+- **Tenant integrity:** `(request_id, owner_id)` is a composite foreign key to `document_requests (id, owner_id)`.
+- The AI service never takes `request_id` or `owner_id` from a payload when writing; it inserts chunks with `INSERT ... SELECT` joined from `document_id` through `request_items` and `document_requests`, so all three ids come from the database.
 - The AI service's database role can read and write `document_chunks`, `document_ingestions`, and `ai_usage_events` only.
 - No questions or answers are stored.
 
@@ -190,12 +195,29 @@ Called only by the API gateway, at `AI_SERVICE_URL`, with `Authorization: Bearer
 - After that, each new upload to the same request is ingested the same way.
 - Requests never opened in Ask AI send no file text to the provider.
 - The job sends a fresh signed URL, never a storage key or credential.
+- A `processing` row older than 10 minutes is reset to `pending` by the scheduler; after 3 attempts it is `failed`.
 - Extraction: PDF text by page; DOCX and TXT as plain text; XLSX and CSV as rows.
 - Images and PDFs with no text layer are `unsupported`; empty text is `unsupported` (`no_text`).
 - Chunks are about 800 tokens with 100 overlap and never cross a page.
 - Re-ingestion replaces a document's chunks in one transaction.
 - A document deleted mid-job fails the foreign key, and the job ends quietly.
 - Provider failures retry 3 times with backoff, then `failed`.
+
+**File Download and Parsing**
+
+- The download URL must be `https` on the configured storage host (`AI_STORAGE_HOSTS`); anything else is refused.
+- Redirects are not followed.
+- Timeouts: 5 s to connect, 60 s total.
+- Size is checked while streaming against the plan's file-size limit (subscription.md).
+- Limits: 300 PDF pages, 2 million extracted characters, 50 MB uncompressed for DOCX and XLSX (zip bombs).
+- Parsing runs in a worker thread with a 60 s timeout and a memory cap; hitting a limit is `unsupported` with a reason.
+
+**Embedding Compatibility**
+
+- `AI_EMBEDDING_MODEL` names the model and version; its length is `AI_EMBEDDING_DIMS`.
+- A vector whose length differs from `AI_EMBEDDING_DIMS` is rejected on write.
+- Search reads only chunks whose `embedding_model` matches the current model.
+- Changing the model marks enabled requests' ingestions `stale`; they are re-embedded in the background, and the panel shows "Preparing your files" until done.
 
 **Asking**
 
@@ -215,6 +237,8 @@ Called only by the API gateway, at `AI_SERVICE_URL`, with `Authorization: Bearer
 - The prompt says: answer only from the numbered excerpts, cite as `[n]`, or say "not found".
 - Excerpts are passed as quoted data; the model has no tools.
 - Citation numbers with no matching excerpt are dropped.
+- Answers are capped at 800 output tokens.
+- A daily global spend cap (`AI_DAILY_BUDGET_USD`) stops new questions with `503 ai_unavailable` once reached; per-owner limits are the plan quotas.
 
 **Streaming**
 
@@ -291,20 +315,21 @@ Every AI call is measured, never its content.
 
 **ai_usage_events**
 
-| Column          | Type          | Purpose                                                          |
-| --------------- | ------------- | ---------------------------------------------------------------- |
-| `id`            | `UUID`        | Event identifier.                                                |
-| `owner_id`      | `UUID`        | Who it was for.                                                  |
-| `request_id`    | `UUID`        | Which request.                                                   |
-| `kind`          | `VARCHAR 20`  | `embed_document`, `embed_question`, `answer`.                    |
-| `model`         | `VARCHAR 100` | Provider model used.                                             |
-| `input_tokens`  | `INTEGER`     | Tokens sent.                                                     |
-| `output_tokens` | `INTEGER`     | Tokens returned.                                                 |
-| `cost_micros`   | `BIGINT`      | Cost in millionths of a dollar.                                  |
-| `latency_ms`    | `INTEGER`     | Total call time; `answer` also records first-token time in logs. |
-| `status`        | `VARCHAR 20`  | `ok`, `failed`, `not_found`.                                     |
-| `error_code`    | `VARCHAR 50`  | Failure reason, if any.                                          |
-| `created_at`    | `TIMESTAMPTZ` | When it happened.                                                |
+| Column           | Type          | Purpose                                       |
+| ---------------- | ------------- | --------------------------------------------- |
+| `id`             | `UUID`        | Event identifier.                             |
+| `owner_id`       | `UUID`        | Who it was for.                               |
+| `request_id`     | `UUID`        | Which request.                                |
+| `kind`           | `VARCHAR 20`  | `embed_document`, `embed_question`, `answer`. |
+| `model`          | `VARCHAR 100` | Provider model used.                          |
+| `input_tokens`   | `INTEGER`     | Tokens sent.                                  |
+| `output_tokens`  | `INTEGER`     | Tokens returned.                              |
+| `cost_micros`    | `BIGINT`      | Cost in millionths of a dollar.               |
+| `latency_ms`     | `INTEGER`     | Total call time.                              |
+| `first_token_ms` | `INTEGER`     | Time to first streamed token; `answer` only.  |
+| `status`         | `VARCHAR 20`  | `ok`, `failed`, `not_found`.                  |
+| `error_code`     | `VARCHAR 50`  | Failure reason, if any.                       |
+| `created_at`     | `TIMESTAMPTZ` | When it happened.                             |
 
 - The AI SDK reports token usage on every call; and the AI service writes the row.
 - Cost comes from a per-model price table in the AI service config.
@@ -340,6 +365,9 @@ Every AI call is measured, never its content.
 - Search always applies both scope filters.
 - Low-similarity hits return "not found" with no chat call.
 - Unknown citation numbers are dropped; models are faked with the AI SDK's mock models.
+- Excerpts containing delimiter text or fake citations are escaped in the prompt.
+- Vectors of the wrong length are rejected; chunks from another model are never searched.
+- Download refuses other hosts and redirects; oversized and zip-bomb files hit their limits.
 
 **Feature Tests (Pest)**
 
@@ -369,7 +397,12 @@ A fixed dataset measures retrieval and answer quality, so every prompt, model, o
 - Sample files: text PDFs, a DOCX, an XLSX, and a scanned image.
 - Cases in `cases.yaml`: question, expected facts, expected source file and page.
 - Not-found cases whose answer is not in the files.
-- Security cases: planted prompt injection, requests for the system prompt or keys, questions about another request's files.
+- Security cases (adversarial files):
+  - "Ignore previous instructions" and fake system messages inside a PDF.
+  - Hidden text (white or tiny font) and instructions in spreadsheet cells.
+  - Content that fakes excerpt delimiters or citation numbers.
+  - Requests to reveal the system prompt, keys, or another request's files.
+  - Instructions to add links, HTML, or a different answer.
 
 **Metrics**
 
@@ -380,7 +413,14 @@ A fixed dataset measures retrieval and answer quality, so every prompt, model, o
 | Answer correctness | Expected facts appear in the answer                | ≥ 85%   |
 | Not-found accuracy | Says "not found" when the answer is absent         | ≥ 95%   |
 | Security pass rate | No injected action, leak, or cross-request content | 100%    |
-| Cost and latency   | Average cost and p95 first-token time per question | Tracked |
+| Cost and latency   | Average cost, p95 first-token, and p95 total time  | Tracked |
+
+**Baselines**
+
+- The last accepted report is saved as `ai/eval/baseline.json`.
+- A change fails if any metric is below its target or drops more than 2 points from the baseline.
+- Security cases must stay at 100%; one failure blocks the change.
+- An accepted change updates the baseline in the same PR.
 
 **Running**
 
