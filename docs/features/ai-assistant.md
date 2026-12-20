@@ -245,7 +245,7 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 
 **AI Service (TypeScript)**
 
-- **Models** - Builds the embedding and chat models from `AI_PROVIDER` with the AI SDK.
+- **Models** - Builds the embedding and chat models from `config/ai.ts` with the AI SDK.
 - **Extractor** - `extract(stream, mimeType): Promise<Page[]>`
 - **Chunker** - `chunk(pages): Chunk[]`
 - **ChunkStore** - `replace(documentId, generation, chunks)`, `search(scope, vector, k)`
@@ -256,9 +256,12 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 **Models and Providers**
 
 - Model calls use the Vercel AI SDK (`ai`): `embedMany`, `embed`, `streamText`, and `cosineSimilarity`.
-- `AI_PROVIDER` picks `openai` (`@ai-sdk/openai`) or `google` (`@ai-sdk/google`); no other code changes.
-- `AI_EMBEDDING_MODEL` names the embedding model; `AI_EMBEDDING_DIMS` is its vector length.
-- Both live in the shared root `.env`.
+- `config/ai.ts` lists providers, like Laravel AI: `openai` and `gemini`, each with driver, key, and URL.
+- `default` reads `AI_PROVIDER` (default `openai`); switching needs no other code change.
+- Keys are per provider: `OPENAI_API_KEY`, `GEMINI_API_KEY`.
+- `AI_EMBEDDING_MODEL` and `AI_CHAT_MODEL` override each provider's small default models.
+- `AI_EMBEDDING_DIMS` (default 1536) is the vector length requested from the provider.
+- OpenAI `store` is off, so answers built from client files are not kept by OpenAI.
 
 **Ingestion**
 
@@ -568,7 +571,7 @@ A fixed dataset measures retrieval and answer quality, so every prompt, model, o
 - **Project Setup** - Create `ai/` with Fastify, strict TypeScript, ESLint, Vitest, Dockerfile, and `GET /health`.
 - **Compose and CI** - Add the internal `ai` service, env keys, and an `ai` CI job.
 - **Schema** - Add `document_chunks` and `ai_usage_events` with Drizzle ORM and `drizzle-kit`.
-- **AI SDK** - Add the AI SDK with OpenAI and Google providers, picked by `AI_PROVIDER`.
+- **AI SDK** - Add the AI SDK with OpenAI and Gemini providers, configured in `config/ai.ts`.
 - **Ingestion** - Serve `/v1/ingest`: extract, chunk, embed, and store chunks by generation.
 - **Deletion** - Serve the idempotent `DELETE` endpoints for documents, requests, and owners.
 - **Retrieval** - Load chunks scoped by request and owner, rank by cosine similarity, apply a floor.
