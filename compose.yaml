@@ -189,24 +189,6 @@ services:
                 condition: service_started
         restart: unless-stopped
 
-    # Creates the AI database and its role on the pgsql server. Safe to rerun.
-    ai-db-setup:
-        profiles: [ "migrate" ]
-        image: postgres:17-alpine
-        env_file:
-            - .env
-        environment:
-            PGHOST: pgsql
-            PGUSER: ${POSTGRES_USER:-sendocs}
-            PGPASSWORD: ${POSTGRES_PASSWORD:-sendocs}
-        command: [ "sh", "/setup.sh" ]
-        volumes:
-            - ./ai/database/setup.sh:/setup.sh:ro
-        depends_on:
-            pgsql:
-                condition: service_healthy
-        restart: "no"
-
     # AI migrations: drizzle-kit in development, the compiled migrator in
     # production (drizzle-kit is a dev dependency). Run through the migrate service.
     ai-migrate:
@@ -225,8 +207,8 @@ services:
             - ./ai:/app
             - /app/node_modules
         depends_on:
-            ai-db-setup:
-                condition: service_completed_successfully
+            pgsql:
+                condition: service_healthy
         restart: "no"
 
     # Internal AI service: only the API calls it, at AI_SERVICE_URL.
@@ -346,6 +328,8 @@ services:
             - "${POSTGRES_BIND:-127.0.0.1}:5432:5432"
         volumes:
             - pgsql-data:/var/lib/postgresql/data
+            # Creates the AI database and its role when the volume is first created.
+            - ./ai/database/setup.sh:/docker-entrypoint-initdb.d/ai-database.sh:ro
         healthcheck:
             test:
                 - CMD-SHELL

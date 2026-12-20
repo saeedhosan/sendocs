@@ -1,9 +1,13 @@
 #!/bin/sh
-# Create the AI database and its role on an existing PostgreSQL server.
-# Safe to run again. Needs a role that can create roles and databases,
+# Create the AI database and its role on a PostgreSQL server. Safe to run again.
+# The pgsql service runs it from /docker-entrypoint-initdb.d when its volume is
+# first created. Elsewhere, run it as a role that can create roles and databases,
 # given through the standard PGHOST, PGPORT, PGUSER, and PGPASSWORD variables.
 # The AI role owns only its own database and has no access to the API's.
 set -eu
+
+# Inside the postgres image, connect as the superuser it created.
+export PGUSER="${PGUSER:-${POSTGRES_USER:-postgres}}"
 
 : "${AI_DB_DATABASE:?}" "${AI_DB_USERNAME:?}" "${AI_DB_PASSWORD:?}"
 

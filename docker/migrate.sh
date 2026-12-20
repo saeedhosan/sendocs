@@ -2,7 +2,7 @@
 # Run database migrations for every service, or only one.
 #   docker compose run --rm migrate          # API, then AI
 #   docker compose run --rm migrate --api    # Laravel only
-#   docker compose run --rm migrate --ai     # AI database only (creates it if missing)
+#   docker compose run --rm migrate --ai     # AI database only
 set -eu
 
 api() { docker compose run --rm api-migrate; }
