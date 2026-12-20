@@ -31,39 +31,6 @@ services:
         entrypoint: [ "/bin/sh", "docker/migrate.sh" ]
         restart: "no"
 
-    # Laravel migrations; run through the migrate service.
-    api-migrate:
-        profiles: [ "migrate" ]
-        image: sendocs-api:${API_TARGET:-dev}
-        build:
-            context: ./api
-            target: ${API_TARGET:-dev}
-        env_file:
-            - .env
-        environment:
-            APP_ENV: ${APP_ENV:-local}
-            APP_DEBUG: ${APP_DEBUG:-true}
-            FILESYSTEM_DISK: ${FILESYSTEM_DISK:-s3}
-            AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-sendocs-local-access}
-            AWS_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-local-secret}
-            AWS_DEFAULT_REGION: ${S3_REGION:-us-east-1}
-            AWS_BUCKET: ${S3_BUCKET:-sendocs-private}
-            AWS_ENDPOINT: http://rustfs:9000
-            AWS_USE_PATH_STYLE_ENDPOINT: "true"
-        command: [ "php", "artisan", "migrate", "--force" ]
-        volumes:
-            - ./api:/var/www/html
-            - ./.env:/var/www/html/.env:rw
-            - /var/www/html/vendor
-        depends_on:
-            pgsql:
-                condition: service_healthy
-            object-storage-init:
-                condition: service_completed_successfully
-            redis:
-                condition: service_healthy
-        restart: "no"
-
     api:
         image: sendocs-api:${API_TARGET:-dev}
         build:
@@ -188,28 +155,6 @@ services:
             api:
                 condition: service_started
         restart: unless-stopped
-
-    # AI migrations: drizzle-kit in development, the compiled migrator in
-    # production (drizzle-kit is a dev dependency). Run through the migrate service.
-    ai-migrate:
-        profiles: [ "migrate" ]
-        image: sendocs-ai:${AI_TARGET:-dev}
-        build:
-            context: ./ai
-            target: ${AI_TARGET:-dev}
-        env_file:
-            - .env
-        command:
-            - sh
-            - -c
-            - if [ "$$NODE_ENV" = production ]; then exec bun dist/database/migrate.js; else exec bun run db:migrate; fi
-        volumes:
-            - ./ai:/app
-            - /app/node_modules
-        depends_on:
-            pgsql:
-                condition: service_healthy
-        restart: "no"
 
     # Internal AI service: only the API calls it, at AI_SERVICE_URL.
     # It publishes no port and has no proxy route.
