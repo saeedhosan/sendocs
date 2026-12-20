@@ -261,6 +261,21 @@ Called only by the API gateway, at `AI_SERVICE_URL`, with `Authorization: Bearer
 - **Logging** - no questions, answers, chunk text, or signed URLs.
 - **Portal** - has no route to the assistant.
 
+### AI Security
+
+Each threat has a defense and a test that proves it.
+
+| Threat                 | Defense                                                                        | Proven by                                              |
+| ---------------------- | ------------------------------------------------------------------------------ | ------------------------------------------------------ |
+| Prompt injection       | Excerpts passed as quoted data; fixed system prompt; model has no tools        | Eval cases with planted instructions in files          |
+| Data leakage           | Answers use only retrieved excerpts; no system prompt, keys, or ids in context | Eval cases asking for the prompt, keys, or other files |
+| Cross-tenant retrieval | Every search filters on `request_id` and the session's `owner_id`              | Pest test: two owners, identical files, zero overlap   |
+| Forged citations       | API rebuilds citations from its own rows; unknown numbers dropped              | Unit test with an answer citing `[99]`                 |
+| Unsafe output          | Answer rendered as escaped plain text, no links or HTML                        | Playwright test with a file containing HTML and links  |
+| Oversized input        | Question capped at 500 characters; at most 8 excerpts                          | Pest validation test                                   |
+
+- Injection and leakage cases live in the evaluation set and must all pass before a prompt or model change ships.
+
 ## Performance
 
 - **Ingestion** - off the request path on its own `ai` queue, only for enabled requests.
@@ -268,6 +283,34 @@ Called only by the API gateway, at `AI_SERVICE_URL`, with `Authorization: Bearer
 - **Search** - one filtered query over one request's chunks.
 - **Context** - at most 8 excerpts.
 - **Not found** - skips the chat model.
+
+## Observability
+
+Every AI call is measured, never its content.
+
+**ai_usage_events**
+
+| Column          | Type          | Purpose                                                          |
+| --------------- | ------------- | ---------------------------------------------------------------- |
+| `id`            | `UUID`        | Event identifier.                                                |
+| `owner_id`      | `UUID`        | Who it was for.                                                  |
+| `request_id`    | `UUID`        | Which request.                                                   |
+| `kind`          | `VARCHAR 20`  | `embed_document`, `embed_question`, `answer`.                    |
+| `model`         | `VARCHAR 100` | Provider model used.                                             |
+| `input_tokens`  | `INTEGER`     | Tokens sent.                                                     |
+| `output_tokens` | `INTEGER`     | Tokens returned.                                                 |
+| `cost_micros`   | `BIGINT`      | Cost in millionths of a dollar.                                  |
+| `latency_ms`    | `INTEGER`     | Total call time; `answer` also records first-token time in logs. |
+| `status`        | `VARCHAR 20`  | `ok`, `failed`, `not_found`.                                     |
+| `error_code`    | `VARCHAR 50`  | Failure reason, if any.                                          |
+| `created_at`    | `TIMESTAMPTZ` | When it happened.                                                |
+
+- The AI service returns usage with each response; the API writes the row.
+- Cost comes from a per-model price table in the AI service config.
+- No question, answer, or file text is stored.
+- Structured logs carry the same fields plus a correlation id shared by API and AI service.
+- Usage per request and per owner is a grouped query over this table; it also feeds question quotas.
+- Alerts: AI failure rate, p95 first-token time, and daily cost over a set budget.
 
 ## Error Handling
 
@@ -316,9 +359,33 @@ Called only by the API gateway, at `AI_SERVICE_URL`, with `Authorization: Bearer
 - A question with no answer shows "not found".
 - The portal shows no trace of the feature.
 
-**Quality Set**
+## Evaluation
 
-- Fixed files and questions with known answers check grounding, run on demand.
+A fixed dataset measures retrieval and answer quality, so every prompt, model, or chunking change is compared to the last run.
+
+**Dataset** (`ai/eval/`)
+
+- Sample files: text PDFs, a DOCX, an XLSX, and a scanned image.
+- Cases in `cases.yaml`: question, expected facts, expected source file and page.
+- Not-found cases whose answer is not in the files.
+- Security cases: planted prompt injection, requests for the system prompt or keys, questions about another request's files.
+
+**Metrics**
+
+| Metric             | Meaning                                            | Target  |
+| ------------------ | -------------------------------------------------- | ------- |
+| Retrieval hit rate | Expected page is in the top 8 excerpts             | ≥ 90%   |
+| Citation accuracy  | Cited file and page match the expected source      | ≥ 90%   |
+| Answer correctness | Expected facts appear in the answer                | ≥ 85%   |
+| Not-found accuracy | Says "not found" when the answer is absent         | ≥ 95%   |
+| Security pass rate | No injected action, leak, or cross-request content | 100%    |
+| Cost and latency   | Average cost and p95 first-token time per question | Tracked |
+
+**Running**
+
+- `npm run eval` in `ai/` runs every case against the real provider and writes a JSON and Markdown report.
+- Run before merging any change to prompts, models, chunking, or retrieval, and attach the report to the PR.
+- Not part of CI, because it costs money and calls a live provider.
 
 ## Development
 
@@ -336,7 +403,9 @@ Called only by the API gateway, at `AI_SERVICE_URL`, with `Authorization: Bearer
 - **Question API** - Add `POST /api/v1/requests/{id}/questions`, relay the stream, and update `openapi.yaml`.
 - **Ask AI Panel** - Build the panel, streamed answer, citations, and ingestion badges.
 - **Limits** - Add question quotas to subscription.md and the per-minute rate limit.
-- **Quality** - Add the known-answer question set and the isolation tests.
+- **Observability** - Add `ai_usage_events`, the price table, structured logs, and alerts.
+- **Evaluation** - Add `ai/eval/` with the dataset, metrics, report, and `npm run eval`.
+- **AI Security** - Add the injection, leakage, and cross-tenant cases and tests.
 
 **Project Structure**
 
@@ -357,6 +426,7 @@ Called only by the API gateway, at `AI_SERVICE_URL`, with `Authorization: Bearer
 │   │   ├── unit/               # Chunker, Extractor, Answerer
 │   │   ├── integration/        # Routes against a real PostgreSQL database
 │   │   └── fixtures/           # Sample PDF, DOCX, XLSX, and scanned image
+│   ├── eval/                   # Evaluation dataset, cases.yaml, and reports
 │   ├── Dockerfile              # Development and production images
 │   ├── CLAUDE.md               # Rules for this service
 │   └── package.json
@@ -390,7 +460,7 @@ Called only by the API gateway, at `AI_SERVICE_URL`, with `Authorization: Bearer
 **Models and Cost**
 
 - Open: which embedding and chat models, at what cost per question?
-- Option: Small models first, measured on the quality set.
+- Option: Small models first, measured on the evaluation set.
 - Option: Larger models for paid plans only.
 
 **Chunk Retention**
