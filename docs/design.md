@@ -415,7 +415,7 @@ Enforced server-side:
 - **API** - auth, authorization, and business rules, exposed as a versioned API.
 - **Relational Database** - users, sessions, requests, items, and file metadata.
 - **Object Storage** - private S3-compatible bucket (RustFS in development).
-- **Queue Worker** - sends account emails.
+- **Queue Worker** - sends account emails; planned: also AI ingestion on the `ai` queue (TD-011).
 - **Cleanup Scheduler** - drains the PostgreSQL storage-deletion outbox on a one-minute schedule.
 
 ### High-Level Design
@@ -585,12 +585,13 @@ Hold no auth state in the app, so instances scale horizontally. Sessions, rate l
 - Sessions and rate-limit counters live in PostgreSQL.
 - So scaling means more app instances against one database.
 
-**Queue for Account Email Only**
+**Queue for Account Email (Plus an AI Queue)**
 
 - Benefit: a provider outage never blocks a request.
 - Cost: a worker to run, and a job that can be lost on restart.
 - The token is stored before dispatch, so a lost job is recoverable by resend.
 - No cache is needed.
+- The planned AI assistant adds an `ai` queue to the same worker, after email.
 
 **Durable Storage Cleanup**
 

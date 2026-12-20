@@ -14,6 +14,7 @@ Feature-specific implementation details belong in their respective feature docum
 - [TD-006 - Production Deployment](#td-006---production-deployment)
 - [TD-007 - Cookie-baed API access](#td-007---cookie-based-api-access)
 - [TD-010 - Stripe Billing Integration](#td-010---stripe-billing-integration)
+- [TD-011 - AI Service and Embedding Storage](#td-011---ai-service-and-embedding-storage)
 
 ## TD-001 - Database
 
@@ -494,3 +495,57 @@ Use **Laravel Cashier (Stripe)** for subscriptions, customers, Checkout, and web
 - Plan-change behaviour (proration, downgrade timing) lives in the Stripe Dashboard's portal settings, not in code.
 - An open dispute no longer suspends paid access.
 - Cashier pins the Stripe SDK range (`stripe/stripe-php` 17 to 21), so SDK upgrades follow Cashier releases.
+
+## TD-011 - AI Service and Embedding Storage
+
+**Status:** Proposed  
+**Date:** 2026-12-20
+
+### Context
+
+Owners will ask questions about one request's files and get cited answers (see [ai-assistant.md](features/ai-assistant.md), issue #188). This needs text extraction, embeddings, vector search, and streamed calls to an LLM provider. Those calls are slow and long-running, and the API runs on Octane workers that should stay free for normal requests.
+
+### Decision
+
+Add a separate **Node.js + TypeScript service (Fastify)** in `ai/`, with **its own PostgreSQL database**. Embeddings are plain **`REAL[]`** arrays, ranked by cosine similarity in the service.
+
+- The service runs internally in `compose.yaml`, with no published port or proxy route.
+- The API calls it with a shared service token; the services talk only over HTTP.
+- Neither service reads the other's database; ids cross the boundary in API calls.
+- The AI database (`document_chunks`, `ai_usage_events`) uses Drizzle ORM and `drizzle-kit` migrations.
+- Laravel keeps ingestion status, question counts, and a deletion outbox in its own database.
+- Model calls use the **Vercel AI SDK** (`ai`) with OpenAI or Google providers.
+- `AI_PROVIDER` picks the provider, so switching needs no code change.
+- Ingestion jobs run on an `ai` queue in the existing worker (`--queue=default,ai`).
+- This extends TD-008: email runs first; an ingestion job may delay email briefly.
+- A dedicated AI worker later is only a config change, since the queue is separate.
+
+### Alternatives Considered
+
+- **AI work inside Laravel:** One codebase, but slow calls tie up Octane workers.
+- **Shared database with column grants:** Simpler deletes, but the services are no longer isolated.
+- **Hosted vector database:** Managed scaling, but another vendor holds client file text.
+- **Python service:** Strong AI ecosystem, but a third language next to PHP and TypeScript.
+- **`pgvector`:** Fast search, but many hosts lack it, and one-request search gains little.
+
+### Rationale
+
+- TypeScript is already used in `web/`, and its AI SDKs and streaming support are mature.
+- Search never crosses requests, so ranking a few hundred rows in memory is fast enough.
+- Plain arrays run on any PostgreSQL; scoped queries and RLS cover owner isolation.
+- Separate databases keep each service's data private and its schema independent.
+
+### Consequences
+
+**Positive**
+
+- AI load and provider failures stay out of the API process.
+- Either service can change its schema without breaking the other.
+- The provider can be swapped without touching the API.
+
+**Negative**
+
+- One more service, image, and CI suite to maintain.
+- Cross-request search or very large requests would need `pgvector` or an index later.
+- Deletes cross the boundary through an outbox instead of foreign-key cascades.
+- One more database to create, migrate, and back up.
