@@ -129,9 +129,42 @@ Owner Opens a Cited File Through Its Signed URL
 - `found: false` means the fixed "not found" text and no citations.
 - No storage key, signed URL, chunk id, or owner id appears in any event.
 
+### API Gateway
+
+The Laravel API is the only way into the AI service. The browser talks to `/api`; the API talks to the AI service on the internal network.
+
+```text
+Browser (web)
+  |  /api/v1/requests/{id}/questions  (session cookie + CSRF, same origin)
+nginx / Vite proxy
+  |
+Laravel API (gateway)
+  |  http://ai:PORT/v1/answer  (Bearer AI_SERVICE_TOKEN, internal network)
+AI Service
+  |
+PostgreSQL (pgvector) and LLM provider
+```
+
+**What the Gateway Does**
+
+- **Authenticate** - session and CSRF, as in auth-and-access.md.
+- **Authorize** - the caller owns the request, else 404.
+- **Limit** - readiness check, plan quota, and rate limit before any AI call.
+- **Scope** - sends `requestId` and the session's `ownerId`; never trusts ids from the browser body.
+- **Sign** - adds `AI_SERVICE_TOKEN`; the browser never holds it.
+- **Relay** - streams events through, mapping `documentId` to item label and file name.
+- **Translate errors** - AI service failures become the standard envelope (`503 ai_unavailable`).
+- **Time out** - caps connect and total stream time, and closes upstream when the browser leaves.
+
+**What the Browser Never Sees**
+
+- The AI service URL, port, or token.
+- The provider key, model names, or raw chunk text beyond the answer.
+- Any route other than `/api`; no proxy rule points at the AI service.
+
 ### Internal AI Service
 
-Internal network only, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SERVICE_TOKEN>`.
+Called only by the API gateway, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SERVICE_TOKEN>`.
 
 | Endpoint          | Payload                                                         | Response                                       |
 | ----------------- | --------------------------------------------------------------- | ---------------------------------------------- |
