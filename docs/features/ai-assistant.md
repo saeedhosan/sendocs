@@ -297,54 +297,60 @@ Internal network only, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SERV
 
 ## Development
 
+**Implementation**
+
+- **Project Setup** - Create `ai/` with Fastify, strict TypeScript, ESLint, Vitest, Dockerfile, and `GET /health`.
+- **Compose and CI** - Add the internal `ai` service, the `pgvector` image, env keys, and an `ai` CI job.
+- **Schema** - Enable `vector` and add `document_chunks` and `document_ingestions` migrations.
+- **Providers** - Define embedding and chat interfaces, with OpenAI as the first driver.
+- **Ingestion** - Queue `IngestDocumentJob` after upload, then extract, chunk, embed, and store.
+- **Ingestion Status** - Track each document's state and expose `qaStatus` on the request detail.
+- **Retrieval** - Search chunks scoped by request and owner, with a similarity floor.
+- **Answering** - Stream a cited answer, or the fixed "not found" answer.
+- **Question API** - Add `POST /api/v1/requests/{id}/questions`, relay the stream, and update `openapi.yaml`.
+- **Ask AI Panel** - Build the panel, streamed answer, citations, and ingestion badges.
+- **Limits** - Add question quotas to subscription.md and the per-minute rate limit.
+- **Quality** - Add the known-answer question set and the isolation tests.
+
 **Project Structure**
 
 ```text
-sendocs/
-├── ai/                         AI service (Node.js + TypeScript, Fastify)
+/
+├── ai/                         # AI service (Node.js + TypeScript, Fastify)
 │   ├── src/
-│   │   ├── server.ts           App, service-token check, routes
-│   │   ├── config.ts           Env validation
-│   │   ├── routes/             health, ingest, answer
-│   │   ├── ingestion/          Extractor, Chunker
-│   │   ├── retrieval/          ChunkStore
-│   │   ├── answering/          Answerer, prompt, citation check
-│   │   └── providers/          Embedding and chat interfaces, OpenAI
-│   ├── tests/                  unit, integration, fixtures
-│   ├── Dockerfile
-│   ├── CLAUDE.md
+│   │   ├── server.ts           # App bootstrap, service-token check, route registration
+│   │   ├── config.ts           # Env loading and validation at startup
+│   │   ├── contracts/          # EmbeddingProvider, ChatProvider, ChunkStore interfaces
+│   │   ├── providers/          # OpenAI implementation of the provider contracts
+│   │   ├── ingestion/          # Extractor and Chunker
+│   │   ├── retrieval/          # pgvector ChunkStore and scoped search
+│   │   ├── answering/          # Answerer, prompt, and citation check
+│   │   ├── routes/             # health, ingest, and answer handlers
+│   │   └── support/            # Shared helpers: logging, SSE writer, errors
+│   ├── tests/
+│   │   ├── unit/               # Chunker, Extractor, Answerer
+│   │   ├── integration/        # Routes against a real pgvector database
+│   │   └── fixtures/           # Sample PDF, DOCX, XLSX, and scanned image
+│   ├── Dockerfile              # Development and production images
+│   ├── CLAUDE.md               # Rules for this service
 │   └── package.json
 ├── api/
-│   ├── app/Assistant/          Controller, services, job, client, mapper
-│   ├── database/migrations/    vector, document_chunks, document_ingestions
-│   └── tests/                  Feature/Assistant, Unit/Assistant
-├── web/src/features/assistant/ "Ask AI" panel, stream client, citations
-├── compose.yaml                Internal ai service; pgsql with pgvector
-└── .env.example                AI_SERVICE_URL, AI_SERVICE_TOKEN
+│   ├── app/Assistant/
+│   │   ├── Controllers/        # QuestionController
+│   │   ├── Services/           # QuestionService, AiServiceClient, CitationMapper
+│   │   └── Jobs/               # IngestDocumentJob
+│   ├── database/migrations/    # vector extension, document_chunks, document_ingestions
+│   └── tests/                  # Feature/Assistant and Unit/Assistant
+├── web/src/features/assistant/ # Ask AI panel, stream client, and citation list
+├── compose.yaml                # Internal ai service; pgsql with pgvector
+└── .env.example                # AI_SERVICE_URL, AI_SERVICE_TOKEN, provider key for ai only
 ```
-
-**Ownership**
-
-- `ai/` - extraction, chunking, embeddings, retrieval, provider calls.
-- `api/` - schema, authorization, quotas, ingestion job, public endpoint.
-- `web/` - the panel only; it calls `/api`, never the AI service.
-
-**Implementation**
-
-Each phase is one PR that references #188 and ticks its line here.
-
-- [ ] **A. Service skeleton** - `ai/` with Fastify, TypeScript, ESLint, Vitest, `/health`, Dockerfile, compose service, env keys, CI job, `ai/CLAUDE.md`.
-- [x] **B. Design** - this document and TD-011.
-- [ ] **C. Ingestion** - pgvector, migrations, `IngestDocumentJob`, `/v1/ingest`, `qaStatus`.
-- [ ] **D. Question API** - question endpoint, `/v1/answer`, citations, "not found", `openapi.yaml`.
-- [ ] **E. Web UI** - "Ask AI" panel, streamed answer, citations, ingestion badges.
-- [ ] **F. Limits and quality** - quotas in subscription.md, rate limit, quality set.
 
 **Rules**
 
-- Order: A, C, D, E; F after D.
+- Each step ships as a small PR that references #188.
+- `web/` calls `/api` only, never the AI service.
 - API changes update this doc and `openapi.yaml` in the same PR.
-- Isolation tests land with C and D.
 - Decided questions move out of Open Questions into their owning section.
 
 ## Open Questions
