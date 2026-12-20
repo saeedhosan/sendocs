@@ -44,6 +44,15 @@ sendocs/
 │   ├── Dockerfile    Development and production images
 │   ├── package.json
 │   └── bun.lock
+├── ai/               Planned: AI assistant service (Node.js, internal only); not in the repo yet, see features/ai-assistant.md
+│   ├── app/
+│   ├── bootstrap/
+│   ├── config/
+│   ├── database/
+│   ├── routes/
+│   ├── tests/
+│   ├── Dockerfile    Development and production images
+│   └── package.json
 ├── mobile/           Mobile client, when scheduled
 ├── desktop/          Desktop client, when scheduled
 ├── docs/             Design documents (OpenAPI contract is in api/docs/)
@@ -58,6 +67,7 @@ sendocs/
 | `.github/` | Continuous integration, delivery               |
 | `api/`     | REST API, business rules, and backend services |
 | `web/`     | Owner dashboard and client portal UI           |
+| `ai/`      | Planned: AI assistant (ingestion, answers)     |
 | `mobile/`  | Future mobile client                           |
 | `desktop/` | Future desktop client                          |
 | `docs/`    | Product, technical, documentation              |
@@ -71,14 +81,16 @@ sendocs/
 | :-------- | :-------------- | :-------------- | :------------------ | :------ |
 | `api/`    | `composer.json` | `composer.lock` | `api/vendor/`       | PHP 8.4 + FrankenPHP / Octane |
 | `web/`    | `package.json`  | `bun.lock`      | `web/node_modules/` | Bun     |
+| `ai/` (planned) | `package.json` | lockfile chosen in Project Setup | `ai/node_modules/` | Node.js |
 
 ## Containers
 
 | Service     | Purpose                                                        |
 | :---------- | :------------------------------------------------------------- |
 | `api`       | Laravel HTTP API served by Octane on FrankenPHP in development and production |
-| `worker`    | Separate Laravel queue worker for account email |
+| `worker`    | Separate Laravel queue worker for account email (planned: also the `ai` queue) |
 | `scheduler` | Separate Laravel scheduler; retries durable object cleanup every minute |
+| `ai` (planned) | Internal AI assistant service (Node.js); no published port; own `sendocs_ai` database in `pgsql`. See features/ai-assistant.md |
 | `web`       | Vite development server, or the built assets behind nginx |
 | `pgsql`     | PostgreSQL database |
 

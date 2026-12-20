@@ -1,0 +1,678 @@
+# AI Assistant - Technical Design
+
+The AI assistant lets an owner ask a question about one request's uploaded files and get a streamed answer that cites the file and page it came from.
+It answers only from that request's files and says so when they do not hold the answer. In the UI, it is the "Ask AI" panel.
+
+References:
+docs/features/document-requests.md,
+docs/features/owner-dashboard.md,
+docs/features/auth-and-access.md,
+docs/subscription.md, docs/decisions.md (TD-011),
+issue #188
+
+## Scope
+
+**In Scope**
+
+- Ingesting a request's files once the owner opens Ask AI.
+- Ask AI: extract text, chunk, embed, store
+- Per-document ingestion status.
+- Asking a question about one request, with a streamed, cited answer.
+- A fixed "not found" answer instead of a guess.
+- Deleting chunks with their document or request.
+- The internal AI service and how the API calls it.
+
+**Out of Scope**
+
+- Monthly question quotas per plan, owned by subscription.md.
+- Upload validation, storage, and signed URLs, owned by document-requests.md.
+- Request detail layout outside the panel, owned by owner-dashboard.md.
+- Questions across several requests, stored history, and follow-ups.
+- OCR for scanned files in the first version.
+- Summaries, form extraction, or any AI write action.
+- Sessions and CSRF, owned by auth-and-access.md.
+- Any AI access from the client portal.
+
+## UX and UI
+
+**Routes**
+
+- None of its own; the Ask AI panel lives on `/requests/{id}`.
+
+**User Flow**
+
+```text
+Owner Opens Ask AI on a Request (First Time)
+  |
+API Enables the Assistant and Queues Ingestion for Uploaded Files
+  |
+AI Service Extracts, Chunks, and Embeds
+  |
+Items Show "Ready for questions"
+  |
+Owner Asks a Question
+  |
+Answer Streams In with Citations
+  |
+Owner Opens a Cited File Through Its Signed URL
+```
+
+**Foundation Screens**
+
+- Ask AI panel: one text field, a send button, and the streamed answer.
+- Citation list: item label, file name, and page.
+- Per-item badge: processing, ready, failed, or not supported.
+
+**Discovery Screens**
+
+- Nothing uploaded: panel disabled.
+- First open: "Preparing your files" while ingestion runs.
+- Some files processing: panel open, with a note that they are not searched yet.
+- Not in the files: "I couldn't find this in the uploaded files".
+- Quota used up: message linking to `/account/billing`.
+- AI unavailable: error with retry; the rest of the page still works.
+
+## Data Design
+
+The two services never share a database. They talk only over HTTP.
+
+- **Laravel database** - `assistant_enabled_at`, `document_ingestions`, `assistant_questions`, `ai_deletion_outbox`.
+- **AI database** (`sendocs_ai`) - `document_chunks`, `ai_usage_events`.
+
+### Laravel Database
+
+**document_ingestions**
+
+| Column            | Type          | Key / Constraint                   | Purpose                                                             |
+| ----------------- | ------------- | ---------------------------------- | ------------------------------------------------------------------- |
+| `document_id`     | `UUID`        | `PK`, `FK > documents.id`, cascade | One state per document.                                             |
+| `status`          | `VARCHAR 20`  | `NOT NULL`                         | `pending`, `processing`, `ready`, `failed`, `unsupported`, `stale`. |
+| `error_code`      | `VARCHAR 50`  | nullable                           | Why it failed or is unsupported.                                    |
+| `attempts`        | `SMALLINT`    | `NOT NULL`                         | Job attempts.                                                       |
+| `generation`      | `INTEGER`     | `NOT NULL`, default 0              | Bumped on every dispatch; sent with each ingest call.               |
+| `lease_until`     | `TIMESTAMPTZ` | nullable                           | When the running job's claim expires.                               |
+| `embedding_model` | `VARCHAR 100` | nullable                           | Model the `ready` chunks were made with.                            |
+| `updated_at`      | `TIMESTAMPTZ` | `NOT NULL`                         | Last change.                                                        |
+
+**assistant_questions**
+
+| Column       | Type          | Key / Constraint                     | Purpose                        |
+| ------------ | ------------- | ------------------------------------ | ------------------------------ |
+| `id`         | `UUID`        | `PK`                                 | Question identifier.           |
+| `owner_id`   | `UUID`        | `FK > users.id`, cascade             | Who asked.                     |
+| `request_id` | `UUID`        | `FK > document_requests.id`, nullify | Which request; kept on delete. |
+| `created_at` | `TIMESTAMPTZ` | `NOT NULL`                           | When the answer completed.     |
+
+**ai_deletion_outbox**
+
+| Column            | Type          | Key / Constraint | Purpose                         |
+| ----------------- | ------------- | ---------------- | ------------------------------- |
+| `id`              | `UUID`        | `PK`             | Outbox row.                     |
+| `scope`           | `VARCHAR 20`  | `NOT NULL`       | `document`, `request`, `owner`. |
+| `target_id`       | `UUID`        | `NOT NULL`       | Id to delete in the AI service. |
+| `attempts`        | `SMALLINT`    | `NOT NULL`       | Delivery attempts.              |
+| `next_attempt_at` | `TIMESTAMPTZ` | `NOT NULL`       | When the scheduler retries.     |
+
+### AI Database
+
+**document_chunks**
+
+| Column            | Type          | Key / Constraint | Purpose                          |
+| ----------------- | ------------- | ---------------- | -------------------------------- |
+| `id`              | `UUID`        | `PK`             | Chunk identifier.                |
+| `document_id`     | `UUID`        | `NOT NULL`       | Source document, from the API.   |
+| `request_id`      | `UUID`        | `NOT NULL`       | Its request, from the API.       |
+| `owner_id`        | `UUID`        | `NOT NULL`       | Its owner, from the API.         |
+| `generation`      | `INTEGER`     | `NOT NULL`       | Ingest generation that wrote it. |
+| `position`        | `INTEGER`     | `NOT NULL`       | Order within the document.       |
+| `page`            | `INTEGER`     | nullable         | Source page; null if no pages.   |
+| `content`         | `TEXT`        | `NOT NULL`       | Chunk text.                      |
+| `token_count`     | `INTEGER`     | `NOT NULL`       | Context budgeting.               |
+| `embedding`       | `REAL[]`      | `NOT NULL`       | Embedding vector.                |
+| `embedding_model` | `VARCHAR 100` | `NOT NULL`       | Model and version that made it.  |
+| `embedding_dims`  | `SMALLINT`    | `NOT NULL`       | Vector length, checked on write. |
+| `created_at`      | `TIMESTAMPTZ` | `NOT NULL`       | Ingestion time.                  |
+
+**ai_usage_events**
+
+| Column           | Type          | Key / Constraint   | Purpose                                       |
+| ---------------- | ------------- | ------------------ | --------------------------------------------- |
+| `id`             | `UUID`        | `PK`               | One id per provider call.                     |
+| `owner_id`       | `UUID`        | `NOT NULL`         | Who it was for.                               |
+| `request_id`     | `UUID`        | `NOT NULL`         | Which request.                                |
+| `kind`           | `VARCHAR 20`  | `NOT NULL`, check  | `embed_document`, `embed_question`, `answer`. |
+| `model`          | `VARCHAR 100` | `NOT NULL`         | Provider model used.                          |
+| `input_tokens`   | `INTEGER`     | `NOT NULL`, `>= 0` | Tokens sent.                                  |
+| `output_tokens`  | `INTEGER`     | `NOT NULL`, `>= 0` | Tokens returned.                              |
+| `cost_micros`    | `BIGINT`      | `NOT NULL`, `>= 0` | Cost in millionths of a dollar.               |
+| `latency_ms`     | `INTEGER`     | `NOT NULL`         | Total call time.                              |
+| `first_token_ms` | `INTEGER`     | nullable           | Time to first streamed token; `answer` only.  |
+| `status`         | `VARCHAR 20`  | `NOT NULL`, check  | `ok`, `failed`, `not_found`.                  |
+| `error_code`     | `VARCHAR 50`  | nullable           | Failure reason, if any.                       |
+| `created_at`     | `TIMESTAMPTZ` | `NOT NULL`         | When it happened.                             |
+
+**Indexes:**
+
+- `assistant_questions (owner_id, created_at)` - monthly quota count
+- `ai_deletion_outbox (next_attempt_at)` - scheduler retries
+- `document_chunks (document_id, position)` unique - one chunk set per document
+- `document_chunks (owner_id, request_id)` - scoped search
+- `ai_usage_events (owner_id, created_at)` - per-owner usage and deletion
+- `ai_usage_events (created_at)` - purging
+
+**Rules:**
+
+- `document_requests` gains `assistant_enabled_at` (`TIMESTAMPTZ`, nullable), set on first Ask AI open.
+- Laravel migrations own the Laravel tables; Drizzle (`drizzle-kit`) owns the AI database.
+- The AI database has no foreign keys to Laravel; ids come from the API.
+- Owner and request ids on chunks are set by the API, never by browser input.
+- Deletes reach the AI database only through the outbox and AI service endpoints.
+- The scheduler purges usage events older than 90 days.
+- No question or answer text is stored anywhere.
+
+## API Design
+
+### Owner Endpoints
+
+**POST /api/v1/requests/{id}/assistant** - Enable Ask AI and start ingestion.
+
+- **Payload:** none; session cookie plus CSRF header
+- **Response:** `200` - `assistantEnabledAt` and each item's `qaStatus`
+- **Behavior:** idempotent; the first call queues ingestion for every uploaded file
+- **Failure:** `401`, `403`, `404`, `409`, `429` - see Error Handling
+
+**POST /api/v1/requests/{id}/questions** - Ask a question and stream the answer.
+
+- **Payload:** `question` (1 to 500 characters); session cookie plus CSRF header
+- **Response:** `200` - `text/event-stream`
+- **Failure:** `401`, `403`, `404`, `409`, `422`, `429`, `503` - see Error Handling
+
+**GET /api/v1/requests/{id}** - Existing; gains `assistantEnabledAt`, and each item with a document gains `qaStatus`.
+
+**Stream Events**
+
+| Event      | Data                                           | When                        |
+| ---------- | ---------------------------------------------- | --------------------------- |
+| `citation` | `{ n, itemId, itemLabel, originalName, page }` | Before the first token.     |
+| `token`    | `{ text }`                                     | As the answer is generated. |
+| `done`     | `{ found, citations }`                         | Once, at the end.           |
+| `error`    | `{ error: { code, message } }`                 | Failure mid-stream.         |
+
+- Errors before the first byte use the normal envelope and status.
+- `found: false` means the fixed "not found" text and no citations.
+- No storage key, signed URL, chunk id, or owner id appears in any event.
+
+### API Gateway
+
+The browser never calls the AI service. The Laravel API is a thin bridge with no AI logic.
+
+```text
+Request:   UI  ->  API (guards, forward)  ->  AI service (does the AI work)
+Response:  AI service  ->  API (relay, map citations)  ->  UI
+```
+
+- Guards: session, CSRF, ownership, readiness, monthly quota, and rate limit, before any AI call.
+- Forward: the owner id from the session plus `AI_SERVICE_TOKEN`.
+- Relay: the stream, with citations mapped to item labels; AI failures become `503 ai_unavailable`.
+
+### Internal AI Service
+
+Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SERVICE_TOKEN>`.
+
+| Endpoint                    | Payload                                                                       | Response                                          |
+| --------------------------- | ----------------------------------------------------------------------------- | ------------------------------------------------- |
+| `POST /v1/ingest`           | `documentId`, `requestId`, `ownerId`, `generation`, `mimeType`, `downloadUrl` | `{ status: ready \| unsupported, chunks, model }` |
+| `POST /v1/answer`           | `requestId`, `ownerId`, `documentIds`, `question`                             | `text/event-stream`, citations by `documentId`    |
+| `DELETE /v1/documents/{id}` | none                                                                          | `204`, idempotent                                 |
+| `DELETE /v1/requests/{id}`  | none                                                                          | `204`, idempotent                                 |
+| `DELETE /v1/owners/{id}`    | none                                                                          | `204`, chunks and usage events                    |
+| `GET /health`               | none                                                                          | `200`                                             |
+
+- `documentIds` lists the request's `ready` documents, resolved by the API.
+
+### Core Components
+
+**API (Laravel)**
+
+- **AssistantController** - `enable(Request $r, string $id): JsonResponse`
+- **QuestionController** - `store(Request $r, string $id): StreamedResponse`
+- **QuestionService** - Authorize, check readiness and quota, relay the stream.
+- **AiServiceClient** - `ingest(...)`, `answer(...)`, and the three `delete` calls.
+- **AiDeletionOutbox** - Records deletes and retries them every minute until `204`.
+- **IngestDocumentJob** - Runs on the `ai` queue; `failed()` marks the ingestion `failed`.
+- **CitationMapper** - Maps `documentId` to item label and file name.
+
+**AI Service (TypeScript)**
+
+- **Models** - Builds the embedding and chat models from `AI_PROVIDER` with the AI SDK.
+- **Extractor** - `extract(stream, mimeType): Promise<Page[]>`
+- **Chunker** - `chunk(pages): Chunk[]`
+- **ChunkStore** - `replace(documentId, generation, chunks)`, `search(scope, vector, k)`
+- **Answerer** - Builds the prompt, streams the answer, checks citations.
+
+## Low-Level Design
+
+**Models and Providers**
+
+- Model calls use the Vercel AI SDK (`ai`): `embedMany`, `embed`, `streamText`, and `cosineSimilarity`.
+- `AI_PROVIDER` picks `openai` (`@ai-sdk/openai`) or `google` (`@ai-sdk/google`); no other code changes.
+- `AI_EMBEDDING_MODEL` names the embedding model; `AI_EMBEDDING_DIMS` is its vector length.
+- Both live in the shared root `.env`.
+
+**Ingestion**
+
+- Nothing is embedded until the owner opens Ask AI on that request.
+- Unused requests send no file text to the provider.
+- Enabling inserts a `pending` row per uploaded file and dispatches jobs after commit.
+- Later uploads to the same request are ingested the same way.
+- The job sends a fresh signed URL, never a storage key or credential.
+- **Claim:** in Laravel, a job sets `processing` and a 15-minute lease for its `generation`.
+- The claim only takes `pending` or `stale` rows; no row means another job owns it.
+- **Write:** the AI service replaces chunks only if no newer `generation` is stored.
+- It locks per document, so an old job never overwrites a newer result.
+- **Finish:** Laravel sets `ready` only if the row still has the job's `generation`.
+- **Self-stop:** a job aborts when its lease passes; leases outlast all timeouts.
+- **Reset:** the scheduler redispatches rows with expired leases, bumping `generation`.
+- After 3 attempts the row is `failed`.
+- Provider failures retry 3 times with backoff, then `failed`.
+
+**Deletion**
+
+- Deleting a document, request, or account writes an `ai_deletion_outbox` row in the same transaction.
+- The scheduler calls the matching AI service `DELETE` endpoint every minute until it returns `204`.
+- Deletes are idempotent, so retries and duplicates are safe.
+- Search only uses `documentIds` from the API, so pending deletes are never searched.
+
+**Extraction and Chunking**
+
+- PDF text by page; DOCX and TXT as plain text; XLSX and CSV as rows.
+- Images, PDFs with no text layer, and empty text are `unsupported`.
+- Chunks are about 800 tokens with 100 overlap and never cross a page.
+
+**File Download and Parsing**
+
+- The URL must be `https` on a host in `AI_STORAGE_HOSTS`; redirects are not followed.
+- Timeouts: 5 s to connect, 60 s total.
+- Size is checked while streaming against the plan's file-size limit (subscription.md).
+- Limits: 300 PDF pages, 2 million extracted characters, 50 MB uncompressed for DOCX and XLSX.
+- Parsing runs in a child process: non-root, no network, no secrets.
+- It has a read-only filesystem except a temp dir, 512 MB memory, 60 s CPU.
+- On timeout or crash the file is `unsupported`; the service keeps running.
+- The `ai` container runs non-root with memory and CPU limits in `compose.yaml`.
+
+**Embedding Model Change**
+
+- A vector whose length differs from `AI_EMBEDDING_DIMS` is rejected on write.
+- Search reads only chunks made by the current `AI_EMBEDDING_MODEL`.
+- Every minute the scheduler marks `ready` rows from another model `stale`.
+- It then dispatches `stale` rows 100 at a time.
+- The panel shows "Preparing your files" until re-embedding is done.
+
+**Asking**
+
+- The API checks session, CSRF, and ownership, then requires one `ready` document, then the quota.
+- Expired or revoked requests can still be asked about.
+- If the browser disconnects, the API closes the upstream stream.
+
+**Retrieval**
+
+- The question is embedded with the current embedding model.
+- The AI service loads chunks matching owner, request, and `documentIds`.
+- It ranks them by cosine similarity and keeps the top 8.
+- Hits below a similarity floor are dropped; none left means "not found" with no chat call.
+
+**Answering**
+
+- The prompt says: answer only from the numbered excerpts, cite as `[n]`, or say "not found".
+- Excerpts are passed as quoted data; the model has no tools.
+- Citation numbers with no matching excerpt are dropped.
+- Answers are capped at 800 output tokens.
+
+**Cost Limits**
+
+- Plan quotas are the only spend limit, with no global daily cap (subscription.md).
+- A question makes one embedding and one answer of at most 800 tokens.
+- Embedding cost is bounded by plan limits and only applies where Ask AI was opened.
+- The rate limit stops bursts; a provider billing limit is the last safety net.
+
+**Streaming**
+
+- Server-Sent Events from the AI service through the API to the browser.
+- The route sends `X-Accel-Buffering: no` and `Cache-Control: no-cache`.
+- The existing `/api` proxy is reused; the AI service gets no proxy route.
+
+## Trade-offs
+
+**Separate Node.js Service**
+
+- Benefit: mature AI tooling, and slow calls stay off API Octane workers.
+- Cost: one more service and CI suite.
+- Alternative: Laravel only, rejected (TD-011).
+
+**Plain Arrays, Similarity in the Service**
+
+- Benefit: runs on any PostgreSQL with no extension.
+- Cost: a request's chunks are loaded and ranked in memory.
+- Fits because search never crosses requests, so it ranks a few hundred rows at most.
+- Alternative: `pgvector`, deferred until search spans requests or requests grow large.
+- Alternative: a hosted vector database, rejected because isolation and deletion would span two systems.
+
+**Ingest When Ask AI Opens**
+
+- Benefit: no embedding cost or provider exposure for requests that never use AI.
+- Cost: the first answer on a request may wait a few seconds for ingestion.
+- Alternative: ingest on every upload, rejected as cost and data sent for unused files.
+- Alternative: ingest on the first question, rejected because that answer could wait up to a minute.
+
+**Plan Quotas Only, No Global Budget**
+
+- Benefit: no extra tables or reserve step; cost follows each owner's plan.
+- Cost: many free accounts together are not capped by the app.
+- Alternative: a global daily budget with reservation tables, dropped as too heavy for the MVP.
+
+**Separate Databases**
+
+- Benefit: each service owns its data; they talk only over HTTP.
+- Cost: no cross-database cascades, so deletes go through an outbox.
+- Alternative: one shared database with column grants, rejected to keep services isolated.
+
+**Stateless Questions**
+
+- Benefit: no sensitive answers at rest.
+- Cost: no history or follow-ups.
+
+## Security
+
+**Owner Isolation**
+
+- Every search filters on owner, request, and the API's `documentIds`.
+- The owner id comes from the session, never from browser input.
+- Another owner's request returns 404, like a missing id.
+- The portal has no route to the assistant.
+
+**Database Isolation**
+
+- Laravel and the AI service use separate databases and separate credentials.
+- Neither can read the other's tables; they talk only over HTTP.
+- The AI database holds no users, sessions, tokens, storage keys, or file names.
+
+**Row-Level Security**
+
+- RLS is enabled and forced on `document_chunks`, matching `owner_id` to `app.owner_id`.
+- The AI service runs `SET LOCAL app.owner_id` in every transaction.
+- The policy reads `current_setting('app.owner_id', true)::uuid`, so unset matches nothing.
+- The runtime role is not the table owner and has no `BYPASSRLS`.
+- RLS catches a query that forgets its filter.
+- It cannot stop a compromised service; the token and network isolation cover that.
+
+**Service Boundary**
+
+- The AI service is internal only: no published port and no proxy route.
+- Every endpoint except `GET /health` checks `AI_SERVICE_TOKEN` with a constant-time compare.
+- The provider key lives only in the AI service env.
+
+**Provider and Logging**
+
+- File text is sent to the provider only to embed and to answer.
+- Retention follows the provider's API terms, stated on the panel.
+- Logs never carry questions, answers, chunk text, or signed URLs.
+
+### AI Security
+
+| Threat                 | Defense                                                                        | Proven by                                              |
+| ---------------------- | ------------------------------------------------------------------------------ | ------------------------------------------------------ |
+| Prompt injection       | Excerpts passed as quoted data; fixed system prompt; model has no tools        | Eval cases with planted instructions in files          |
+| Data leakage           | Answers use only retrieved excerpts; no system prompt, keys, or ids in context | Eval cases asking for the prompt, keys, or other files |
+| Cross-tenant retrieval | Session owner filter, API `documentIds`, and RLS as a backstop                 | Pest test: two owners, identical files, zero overlap   |
+| Forged citations       | API rebuilds citations from its own rows; unknown numbers dropped              | Unit test with an answer citing `[99]`                 |
+| Unsafe output          | Answer rendered as escaped plain text, no links or HTML                        | Playwright test with a file containing HTML and links  |
+| Oversized input        | Question capped at 500 characters; at most 8 excerpts                          | Pest validation test                                   |
+
+**Expected Behavior Under Attack**
+
+These controls reduce risk; they do not make the model immune. When an answer fails a check, the safe result wins:
+
+- **No valid citation** - a `found` answer with no valid citation becomes "not found".
+- **Prompt leak** - a canary string sits in the system prompt.
+- If it appears in the output, the answer is withheld with `answer_blocked`.
+- **Links or markup** - stripped; the answer is plain text only.
+- **Residual risk** - a file can still mislead answers about its own request.
+- The panel says answers come from client files; every claim links to its page.
+
+## Performance
+
+- **Ingestion** - off the request path, on the `ai` queue of the shared worker.
+- **Embeddings** - batched per document.
+- **Search** - one filtered query over one request's chunks.
+- **Context** - at most 8 excerpts.
+- **Not found** - skips the chat model.
+
+## Observability
+
+Every AI call is measured, never its content.
+
+- The AI service writes one `ai_usage_events` row per call, from the AI SDK's usage.
+- Failed calls that used tokens are recorded too.
+- Cost comes from a per-model price table in the AI service config.
+- Per-owner and per-request cost are grouped queries in the AI database.
+- Question quotas count `assistant_questions` in Laravel, never AI service data.
+- Structured logs carry the same fields plus a correlation id shared across services.
+- Alerts: AI failure rate, p95 first-token time, and daily cost.
+
+## Error Handling
+
+| Status | Code                                    | Cause                                                  |
+| ------ | --------------------------------------- | ------------------------------------------------------ |
+| `401`  | `unauthenticated`                       | Missing or expired session.                            |
+| `403`  | `csrf_failed`                           | Missing or mismatched CSRF token.                      |
+| `404`  | `not_found`                             | Request missing or owned by another owner.             |
+| `409`  | `qa_not_ready`                          | No `ready` document yet.                               |
+| `409`  | `question_quota_exhausted`              | Monthly plan question quota used up (subscription.md). |
+| `422`  | `validation_failed`                     | Question empty or over 500 characters.                 |
+| `429`  | `rate_limited`                          | Over 10 questions per minute; Retry-After.             |
+| `200`  | `answer_blocked` (stream `error` event) | Output leaked the prompt canary; answer withheld.      |
+| `503`  | `ai_unavailable`                        | AI service or provider down.                           |
+| `500`  | `internal_error`                        | Unexpected failure, with a correlation id.             |
+
+- A mid-stream failure keeps the partial answer, marked incomplete.
+- A question uses quota only when the answer completes (`ok` or `not_found`).
+- A failed call uses no quota but its cost is still recorded.
+- A failed ingestion never fails the upload; other files stay searchable.
+
+## Testing
+
+**Unit Tests (Vitest)**
+
+- Chunker keeps pages, never crosses one, and renumbers from 1.
+- Extractor handles text PDFs and returns `unsupported` for scans.
+- Search always applies both scope filters.
+- Low-similarity hits return "not found" with no chat call.
+- Unknown citation numbers are dropped; models are faked with the AI SDK's mock models.
+- Excerpts containing delimiter text or fake citations are escaped in the prompt.
+- Vectors of the wrong length are rejected; chunks from another model are never searched.
+- Download refuses other hosts and redirects; oversized and zip-bomb files hit their limits.
+
+**Feature Tests (Pest)**
+
+- Uploads to a request without Ask AI enabled create no ingestion.
+- Enabling creates a `pending` ingestion per uploaded file after commit; a second call queues nothing new.
+- Uploads after enabling are ingested.
+- A job that exhausts its retries marks the ingestion `failed`.
+- Another owner's request returns 404 and never reaches the AI service.
+- No ready document returns 409; a bad question returns 422; the 11th per minute returns 429.
+- AI outage returns 503 in the envelope.
+- Citations carry no storage key or URL.
+- Deleting a document, request, or account writes an outbox row; retries reach `204`.
+- Two owners with identical files never retrieve each other's chunks.
+- A completed answer adds one `assistant_questions` row; a failed one adds none.
+
+**Feature Tests (Vitest, AI database)**
+
+- RLS with owner A set: an unfiltered query returns no owner B rows.
+- RLS with no owner set returns no rows; inserts for another owner are rejected.
+- An older `generation` never replaces newer chunks.
+- Delete endpoints remove the right rows and succeed when repeated.
+
+**End-to-End Tests (Playwright)**
+
+- Upload a PDF, open Ask AI, ask a known question, open the cited file.
+- A question with no answer shows "not found".
+- The portal shows no trace of the feature.
+
+## Evaluation
+
+A fixed dataset measures retrieval and answer quality, so every prompt, model, or chunking change is compared to the last run.
+
+**Dataset** (`ai/eval/`)
+
+- Sample files: text PDFs, a DOCX, an XLSX, and a scanned image.
+- Cases in `cases.yaml`: question, expected facts, expected source file and page.
+- Not-found cases whose answer is not in the files.
+- Security cases with adversarial files:
+  - "Ignore previous instructions" and fake system messages inside a PDF.
+  - Hidden text (white or tiny font) and instructions in spreadsheet cells.
+  - Content that fakes excerpt delimiters or citation numbers.
+  - Requests to reveal the system prompt, keys, or another request's files.
+  - Instructions to add links, HTML, or a different answer.
+
+**Metrics**
+
+| Metric             | Meaning                                            | Target  |
+| ------------------ | -------------------------------------------------- | ------- |
+| Retrieval hit rate | Expected page is in the top 8 excerpts             | ≥ 90%   |
+| Citation accuracy  | Cited file and page match the expected source      | ≥ 90%   |
+| Answer correctness | Expected facts appear in the answer                | ≥ 85%   |
+| Not-found accuracy | Says "not found" when the answer is absent         | ≥ 95%   |
+| Security pass rate | No injected action, leak, or cross-request content | 100%    |
+| Cost and latency   | Average cost, p95 first-token, and p95 total time  | Tracked |
+
+**Baselines**
+
+- The last accepted report is saved as `ai/eval/baseline.json`.
+- A change fails if a metric misses target or drops 2 points from baseline.
+- One security failure blocks the change.
+- An accepted change updates the baseline in the same PR.
+
+**Running**
+
+- `npm run eval` in `ai/` runs every case and writes a JSON and Markdown report.
+- Run it before changing prompts, models, chunking, or retrieval; attach the report to the PR.
+- Not part of CI, because it costs money and calls a live provider.
+
+## Development
+
+**Implementation**
+
+**AI API Service** (`ai/`)
+
+- **Project Setup** - Create `ai/` with Fastify, strict TypeScript, ESLint, Vitest, Dockerfile, and `GET /health`.
+- **Compose and CI** - Add the internal `ai` service, env keys, and an `ai` CI job.
+- **Schema** - Add `document_chunks` and `ai_usage_events` with Drizzle ORM and `drizzle-kit`.
+- **AI SDK** - Add the AI SDK with OpenAI and Google providers, picked by `AI_PROVIDER`.
+- **Ingestion** - Serve `/v1/ingest`: extract, chunk, embed, and store chunks by generation.
+- **Deletion** - Serve the idempotent `DELETE` endpoints for documents, requests, and owners.
+- **Retrieval** - Load chunks scoped by request and owner, rank by cosine similarity, apply a floor.
+- **Answering** - Serve `/v1/answer`: stream a cited answer, or the fixed "not found" answer.
+- **Observability** - Record a usage event per model call, with structured logs and alerts.
+- **Evaluation** - Add `ai/eval/` with the dataset, metrics, report, and `npm run eval`.
+- **AI Security** - Add the injection, leakage, and cross-tenant eval cases and citation checks.
+
+**AI API Gateway** (`api/`)
+
+The bridge between the UI and the AI service; it keeps the public API in one place and holds no AI logic.
+
+- **Schema** - Add `assistant_enabled_at`, `document_ingestions`, `assistant_questions`, and `ai_deletion_outbox`.
+- **Service Client** - Add `AiServiceClient` with the service token, timeouts, and error mapping.
+- **Deletion Outbox** - Record AI deletes with each delete and retry them every minute.
+- **Guards** - Check session, CSRF, ownership, monthly quota, and rate limit before any AI call.
+- **Enable Ask AI** - Add `POST /api/v1/requests/{id}/assistant`; queue `IngestDocumentJob`, which calls `/v1/ingest`.
+- **Question API** - Add `POST /api/v1/requests/{id}/questions`, relay the stream, map citations, and update `openapi.yaml`.
+- **Status** - Expose `qaStatus` on the request detail from `document_ingestions`.
+- **Gateway Tests** - Prove guards, error mapping, and that other owners never reach the service.
+
+**AI UI and UX** (`web/`)
+
+- **Ask AI Panel** - Add the panel on `/requests/{id}` that enables the assistant on first open.
+- **Streamed Answer** - Render tokens as escaped plain text, with an incomplete state on failure.
+- **Citations** - List item label, file name, and page; open the file through its signed URL.
+- **States** - Show ingestion badges, "Preparing your files", "not found", quota, and unavailable states.
+- **End-to-End Tests** - Cover ask, cite, not found, and no trace in the portal.
+
+**Project Structure**
+
+```text
+/
+├── ai/                         # AI service (Node.js + TypeScript, Fastify)
+│   ├── app/
+│   │   ├── actions/            # One use case each: ingest-document, answer-question, delete-chunks
+│   │   ├── http/
+│   │   │   ├── controllers/    # Call one action and shape the response
+│   │   │   ├── middleware/     # Service-token check
+│   │   │   └── validators/     # Request schemas for ingest, answer, and delete
+│   │   ├── models/             # Drizzle tables: document-chunk, usage-event
+│   │   ├── providers/          # AI SDK models, database, and HTTP providers
+│   │   ├── services/           # Extractor, chunker, chunk-store, answerer, usage-recorder
+│   │   └── support/            # Logging, SSE writer, errors, RLS transaction helper
+│   ├── bootstrap/
+│   │   ├── app.ts              # Builds the app, registers providers and routes
+│   │   └── providers.ts        # Provider list
+│   ├── config/                 # app, ai, and database config, validated at startup
+│   ├── database/
+│   │   ├── factories/          # Test data builders for chunks and usage events
+│   │   ├── migrations/         # SQL migrations generated by drizzle-kit
+│   │   └── seeders/            # Local development data
+│   ├── routes/                 # health and v1 routes
+│   ├── tests/
+│   │   ├── unit/               # Chunker, extractor, answerer
+│   │   ├── feature/            # Routes, RLS, and deletes against the AI database
+│   │   └── fixtures/           # Sample PDF, DOCX, XLSX, and scanned image
+│   ├── eval/                   # Evaluation dataset, cases.yaml, and reports
+│   ├── drizzle.config.ts       # drizzle-kit config
+│   ├── Dockerfile              # Development and production images
+│   ├── CLAUDE.md               # Rules for this service
+│   └── package.json
+├── api/
+│   ├── app/Assistant/
+│   │   ├── Controllers/        # AssistantController, QuestionController
+│   │   ├── Services/           # QuestionService, AiServiceClient, CitationMapper, outbox
+│   │   └── Jobs/               # IngestDocumentJob
+│   ├── database/migrations/    # assistant_enabled_at and the three Laravel AI tables
+│   └── tests/                  # Feature/Assistant and Unit/Assistant
+├── web/src/features/assistant/ # Ask AI panel, stream client, and citation list
+├── compose.yaml                # Internal ai service; worker runs default,ai queues
+└── .env.example                # AI_SERVICE_URL, AI_SERVICE_TOKEN; AI_DATABASE_URL and provider key for ai only
+```
+
+**Rules**
+
+- Each step ships as a small PR that references #188.
+- Empty folders in the tree keep a `.gitkeep` until they hold files.
+- `web/` calls `/api` only, never the AI service.
+- API changes update this doc and `openapi.yaml` in the same PR.
+- Decided questions move out of Open Questions into their owning section.
+
+## Open Questions
+
+**OCR**
+
+- Open: add OCR for scans in the first version?
+- Option: Text-only first.
+- Option: OCR now.
+
+**Models and Cost**
+
+- Open: which embedding and chat models, at what cost per question?
+- Option: Small models first, measured on the evaluation set.
+- Option: Larger models for paid plans only.
+
+**Chunk Retention**
+
+- Open: delete chunks when a request expires?
+- Option: Keep them with the document.
+- Option: Delete at expiry, re-ingest on demand.
+
+**Conversation History**
+
+- Open: keep past answers per request?
+- Option: Stay stateless.
+- Option: Store with a retention limit.
