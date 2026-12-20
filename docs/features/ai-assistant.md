@@ -1,6 +1,6 @@
-# AI Document Q&A - Technical Design
+# AI Assistant - Technical Design
 
-An owner asks a question about one request's uploaded files and gets a streamed answer that cites the file and page it came from. Answers come only from that request's files, and when the files do not hold the answer, the answer says so. This document covers ingestion, retrieval, answering, the internal AI service, and its limits. Plan quotas live in subscription.md.
+The AI assistant lets an owner ask a question about one request's uploaded files and get a streamed answer that cites the file and page it came from. Answers come only from that request's files, and when the files do not hold the answer, the answer says so. This document covers ingestion, retrieval, answering, the internal AI service, and its limits. Plan quotas live in subscription.md.
 
 > References: docs/features/document-requests.md, docs/features/owner-dashboard.md, docs/features/auth-and-access.md, docs/subscription.md, docs/decisions.md (TD-011), GitHub issue #188
 
@@ -21,7 +21,7 @@ An owner asks a question about one request's uploaded files and gets a streamed 
 
 - Question quotas per plan covered by subscription.md.
 - Upload validation, storage keys, and signed URLs covered by document-requests.md.
-- Request detail screen layout outside the Q&A panel covered by owner-dashboard.md.
+- Request detail screen layout outside the "Ask AI" panel covered by owner-dashboard.md.
 - Sessions, cookies, and CSRF covered by auth-and-access.md.
 - Any AI access from the client portal; clients never see or call it.
 - Questions across several requests at once.
@@ -54,7 +54,7 @@ Asking a question:
 ```text
 Owner Opens a Request
   |
-Types a Question in "Ask about this request"
+Types a Question in "Ask AI"
   |
 Answer Streams In
   |
@@ -63,14 +63,14 @@ Owner Opens a Cited File Through Its Signed URL
 
 **Foundation Screens**
 
-- Ask panel: one text field, a send button, and the streamed answer below it.
+- "Ask AI" panel: one text field, a send button, and the streamed answer below it.
 - Citation list under each answer: item label, file name, and page.
 - Per-item ingestion badge: processing, ready, failed, or not supported.
 
 **Navigation Screens**
 
 - A citation opens the same signed download the item row already uses.
-- No separate Q&A page; the panel stays on the request detail.
+- No separate AI page; the panel stays on the request detail.
 
 **Discovery Screens**
 
@@ -367,7 +367,7 @@ Reachable only on the internal Docker network at `AI_SERVICE_URL`. Every call ca
 **Data Sent to the Provider**
 
 - File text goes to the provider for embeddings at ingestion, and as excerpts when an owner asks.
-- Retention follows the provider's API terms; this is stated on the Q&A panel.
+- Retention follows the provider's API terms; this is stated on the "Ask AI" panel.
 - No owner email, name, storage key, or signed URL is sent to the provider.
 
 **Logging**
@@ -484,7 +484,7 @@ Reachable only on the internal Docker network at `AI_SERVICE_URL`. Every call ca
 **Plan Access**
 
 - Question quotas belong in subscription.md.
-- Open: is Q&A on Free, or paid plans only?
+- Open: is the AI assistant on Free, or paid plans only?
 - Option: A small quota on Free.
 - Option: Pro and Max only.
 
