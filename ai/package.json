@@ -15,14 +15,19 @@
     "test:types": "tsc --noEmit",
     "test:lint": "eslint .",
     "test:unit": "vitest run",
-    "test": "bun run test:types && bun run test:lint && bun run test:unit"
+    "test": "bun run test:types && bun run test:lint && bun run test:unit",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "tsx database/migrate.ts"
   },
   "dependencies": {
-    "fastify": "^5.12.10"
+    "drizzle-orm": "^0.45.4",
+    "fastify": "^5.12.10",
+    "postgres": "^4.3.0"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@types/node": "^26.6.12",
+    "drizzle-kit": "^0.31.11",
     "eslint": "^10.17.0",
     "globals": "^17.15.0",
     "tsx": "^4.23.16",

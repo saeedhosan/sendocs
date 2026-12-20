@@ -12,6 +12,7 @@ services:
               set -e
               docker compose run --rm api composer test
               docker compose run --rm web bun run test
+              docker compose run --rm ai-migrate
               docker compose run --rm ai bun run test
 
     migrate:
@@ -170,6 +171,43 @@ services:
                 condition: service_started
         restart: unless-stopped
 
+    # Creates the AI database and its two roles on the pgsql server. Safe to rerun.
+    ai-db-setup:
+        image: postgres:17-alpine
+        env_file:
+            - .env
+        environment:
+            PGHOST: pgsql
+            PGUSER: ${POSTGRES_USER:-sendocs}
+            PGPASSWORD: ${POSTGRES_PASSWORD:-sendocs}
+        command: [ "sh", "/setup.sh" ]
+        volumes:
+            - ./ai/database/setup.sh:/setup.sh:ro
+        depends_on:
+            pgsql:
+                condition: service_healthy
+        restart: "no"
+
+    # Applies AI database migrations as the migration role.
+    ai-migrate:
+        image: sendocs-ai:${AI_TARGET:-dev}
+        build:
+            context: ./ai
+            target: ${AI_TARGET:-dev}
+        env_file:
+            - .env
+        command:
+            - sh
+            - -c
+            - if [ "$$NODE_ENV" = production ]; then exec bun dist/database/migrate.js; else exec bun database/migrate.ts; fi
+        volumes:
+            - ./ai:/app
+            - /app/node_modules
+        depends_on:
+            ai-db-setup:
+                condition: service_completed_successfully
+        restart: "no"
+
     # Internal AI service: only the API calls it, at AI_SERVICE_URL.
     # It publishes no port and has no proxy route.
     ai:
@@ -179,9 +217,15 @@ services:
             target: ${AI_TARGET:-dev}
         env_file:
             - .env
+        environment:
+            # The running service never gets the migration role's password.
+            AI_DB_MIGRATION_PASSWORD: ""
         volumes:
             - ./ai:/app
             - /app/node_modules
+        depends_on:
+            pgsql:
+                condition: service_healthy
         healthcheck:
             test:
                 - CMD

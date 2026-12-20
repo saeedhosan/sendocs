@@ -36,11 +36,16 @@ RUN bun install --production
 
 FROM base AS prod
 
+# Not /app: compose bind-mounts the source at /app for development, and that
+# mount must not hide the production build.
+WORKDIR /srv/ai
+
 ENV NODE_ENV=production
 ENV AI_PORT=3001
 
 COPY --from=prod-deps --chown=bun:bun /app/node_modules ./node_modules
 COPY --from=build --chown=bun:bun /app/dist ./dist
+COPY --chown=bun:bun database/migrations ./database/migrations
 COPY --chown=bun:bun package.json ./
 
 USER bun

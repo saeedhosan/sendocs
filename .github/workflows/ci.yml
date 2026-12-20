@@ -23,6 +23,32 @@ jobs:
         runs-on: ubuntu-latest
         timeout-minutes: 10
 
+        services:
+            pgsql:
+                image: postgres:17-alpine
+                env:
+                    POSTGRES_USER: sendocs
+                    POSTGRES_PASSWORD: sendocs
+                    POSTGRES_DB: sendocs
+                ports:
+                    - 5432:5432
+                options: >-
+                    --health-cmd "pg_isready -U sendocs"
+                    --health-interval 5s
+                    --health-timeout 5s
+                    --health-retries 12
+
+        env:
+            PGHOST: 127.0.0.1
+            PGUSER: sendocs
+            PGPASSWORD: sendocs
+            AI_DB_HOST: 127.0.0.1
+            AI_DB_DATABASE: sendocs_ai
+            AI_DB_USERNAME: sendocs_ai
+            AI_DB_PASSWORD: sendocs_ai
+            AI_DB_MIGRATION_USERNAME: sendocs_ai_migrator
+            AI_DB_MIGRATION_PASSWORD: sendocs_ai_migrator
+
         steps:
             - name: Check out repository
               uses: actions/checkout@v7
@@ -43,6 +69,10 @@ jobs:
             - name: Install dependencies
               working-directory: ai
               run: bun install --frozen-lockfile
+
+            - name: Set up the AI database
+              working-directory: ai
+              run: sh database/setup.sh && bun --bun run db:migrate
 
             # --bun runs every tool on Bun, the same runtime as the Docker image.
             - name: Test

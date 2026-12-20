@@ -1,0 +1,20 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1797773638443,
+      "tag": "0000_create_ai_tables",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1797773638841,
+      "tag": "0001_force_document_chunks_rls",
+      "breakpoints": true
+    }
+  ]
+}
