@@ -510,7 +510,7 @@ Owners will ask questions about one request's files and get cited answers (see [
 Add a separate **Node.js + TypeScript service (Fastify)** in `ai/`, and store embeddings as plain **`REAL[]`** arrays in the existing PostgreSQL database, ranked by cosine similarity in the service.
 
 - The service runs as an internal `ai` service in `compose.yaml`, with no published port and no proxy route; the API calls it with a shared service token.
-- Laravel migrations own the AI tables; the service uses a database role limited to `document_chunks`, `document_ingestions`, and `ai_usage_events`.
+- Laravel migrations own the AI tables; the service uses a database role limited to `document_chunks`, `document_ingestions`, `ai_usage_events`, and `ai_budget_days`, plus read access to the key columns of the request join path.
 - Model calls use the **Vercel AI SDK** (`ai` package) with a provider package (OpenAI first), so switching providers is a config and dependency change.
 - Ingestion jobs run on the existing Laravel queue, on a dedicated `ai` queue.
 

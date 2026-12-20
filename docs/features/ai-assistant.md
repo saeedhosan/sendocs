@@ -73,8 +73,6 @@ Owner Opens a Cited File Through Its Signed URL
 | ----------------- | ------------- | ---------------------------- | ------------------------------- |
 | `id`              | `UUID`        | `PK`                         | Chunk identifier.               |
 | `document_id`     | `UUID`        | `FK > documents.id`, cascade | Source document.                |
-| `request_id`      | `UUID`        | `FK > document_requests.id`  | Search scope.                   |
-| `owner_id`        | `UUID`        | `FK > users.id`              | Isolation scope.                |
 | `position`        | `INTEGER`     | `NOT NULL`                   | Order within the document.      |
 | `page`            | `INTEGER`     | nullable                     | Source page; null if no pages.  |
 | `content`         | `TEXT`        | `NOT NULL`                   | Chunk text.                     |
@@ -96,9 +94,7 @@ Owner Opens a Cited File Through Its Signed URL
 
 **Indexes:**
 
-- `document_chunks (request_id, owner_id)` - every search filters on both
 - `document_chunks (document_id, position)` unique - idempotent re-ingestion
-- `document_requests (id, owner_id)` unique - target of the composite foreign key below
 
 **Rules:**
 
@@ -106,9 +102,9 @@ Owner Opens a Cited File Through Its Signed URL
 - Laravel migrations own all three changes; no PostgreSQL extension is needed.
 - Embeddings are plain `REAL[]`; similarity is computed in the AI service.
 - Cascading foreign keys delete chunks with their document or request.
-- **Tenant integrity:** `(request_id, owner_id)` is a composite foreign key to `document_requests (id, owner_id)`.
-- The AI service never takes `request_id` or `owner_id` from a payload when writing; it inserts chunks with `INSERT ... SELECT` joined from `document_id` through `request_items` and `document_requests`, so all three ids come from the database.
-- The AI service's database role can read and write `document_chunks`, `document_ingestions`, and `ai_usage_events` only.
+- **Tenant integrity:** chunks store only `document_id`; request and owner are never copied. They are reached through the existing foreign keys `documents > request_items > document_requests`, so they cannot disagree.
+- Every search joins that path and filters on `document_requests.id` and `document_requests.owner_id`, using the existing indexes.
+- The AI service's database role can read and write `document_chunks`, `document_ingestions`, `ai_usage_events`, and `ai_budget_days`, and read only the key columns of `documents`, `request_items`, and `document_requests` (column grants) for scoping.
 - No questions or answers are stored.
 
 ## API Design
@@ -210,7 +206,9 @@ Called only by the API gateway, at `AI_SERVICE_URL`, with `Authorization: Bearer
 - Timeouts: 5 s to connect, 60 s total.
 - Size is checked while streaming against the plan's file-size limit (subscription.md).
 - Limits: 300 PDF pages, 2 million extracted characters, 50 MB uncompressed for DOCX and XLSX (zip bombs).
-- Parsing runs in a worker thread with a 60 s timeout and a memory cap; hitting a limit is `unsupported` with a reason.
+- Parsing runs in a separate child process, not a thread: non-root, no network, no secrets in its environment, a read-only filesystem except a temp dir, and OS limits on memory (512 MB) and CPU time (60 s).
+- The parent kills it on timeout or crash; the file is `unsupported` with a reason, and the service keeps running.
+- The `ai` container itself runs non-root with memory and CPU limits in `compose.yaml`.
 
 **Embedding Compatibility**
 
@@ -229,7 +227,7 @@ Called only by the API gateway, at `AI_SERVICE_URL`, with `Authorization: Bearer
 **Retrieval**
 
 - The question is embedded with the chunk model.
-- Search loads the chunks for `request_id` and `owner_id`, ranks them with the AI SDK's `cosineSimilarity` in the AI service, and keeps the top 8.
+- Search loads the chunks joined to the request and its owner, ranks them with the AI SDK's `cosineSimilarity` in the AI service, and keeps the top 8.
 - Hits below a similarity floor are dropped; none left means "not found" with no chat call.
 
 **Answering**
@@ -238,7 +236,10 @@ Called only by the API gateway, at `AI_SERVICE_URL`, with `Authorization: Bearer
 - Excerpts are passed as quoted data; the model has no tools.
 - Citation numbers with no matching excerpt are dropped.
 - Answers are capped at 800 output tokens.
-- A daily global spend cap (`AI_DAILY_BUDGET_USD`) stops new questions with `503 ai_unavailable` once reached; per-owner limits are the plan quotas.
+- A daily global spend cap (`AI_DAILY_BUDGET_USD`) is enforced by reservation in `ai_budget_days (day, reserved_micros, spent_micros)`.
+- Before a model call, one atomic `UPDATE ... WHERE spent + reserved + :max <= cap RETURNING` reserves the call's maximum cost; no row returned means `503 ai_unavailable`.
+- After the call, the reservation is replaced by the actual cost; a crashed call's reservation expires with the day.
+- Per-owner limits are the plan quotas.
 
 **Streaming**
 
@@ -276,11 +277,11 @@ Called only by the API gateway, at `AI_SERVICE_URL`, with `Authorization: Bearer
 
 ## Security
 
-- **Isolation** - every search filters on `request_id` and `owner_id`; the owner id comes from the session.
+- **Isolation** - every search joins chunks to the request and filters on its id and owner; the owner id comes from the session.
 - **Not found** - another owner's request returns 404, like a missing id.
 - **Network** - the AI service has no published port or proxy route, and checks `AI_SERVICE_TOKEN`.
 - **Secrets** - the provider key lives only in the AI service env.
-- **Database** - the AI service role cannot read users, sessions, tokens, or documents.
+- **Database** - the AI service role cannot read users, sessions, tokens, storage keys, or file names.
 - **Untrusted files** - client text may contain prompt injection; the model has no tools, the answer renders as escaped plain text, and the API rebuilds citations from its own rows.
 - **Provider** - file text is sent only to embed and to answer; retention follows the provider's API terms, stated on the panel.
 - **Logging** - no questions, answers, chunk text, or signed URLs.
@@ -290,16 +291,25 @@ Called only by the API gateway, at `AI_SERVICE_URL`, with `Authorization: Bearer
 
 Each threat has a defense and a test that proves it.
 
-| Threat                 | Defense                                                                        | Proven by                                              |
-| ---------------------- | ------------------------------------------------------------------------------ | ------------------------------------------------------ |
-| Prompt injection       | Excerpts passed as quoted data; fixed system prompt; model has no tools        | Eval cases with planted instructions in files          |
-| Data leakage           | Answers use only retrieved excerpts; no system prompt, keys, or ids in context | Eval cases asking for the prompt, keys, or other files |
-| Cross-tenant retrieval | Every search filters on `request_id` and the session's `owner_id`              | Pest test: two owners, identical files, zero overlap   |
-| Forged citations       | API rebuilds citations from its own rows; unknown numbers dropped              | Unit test with an answer citing `[99]`                 |
-| Unsafe output          | Answer rendered as escaped plain text, no links or HTML                        | Playwright test with a file containing HTML and links  |
-| Oversized input        | Question capped at 500 characters; at most 8 excerpts                          | Pest validation test                                   |
+| Threat                 | Defense                                                                                   | Proven by                                              |
+| ---------------------- | ----------------------------------------------------------------------------------------- | ------------------------------------------------------ |
+| Prompt injection       | Excerpts passed as quoted data; fixed system prompt; model has no tools                   | Eval cases with planted instructions in files          |
+| Data leakage           | Answers use only retrieved excerpts; no system prompt, keys, or ids in context            | Eval cases asking for the prompt, keys, or other files |
+| Cross-tenant retrieval | Chunks reach their owner only through foreign keys; search filters on the session's owner | Pest test: two owners, identical files, zero overlap   |
+| Forged citations       | API rebuilds citations from its own rows; unknown numbers dropped                         | Unit test with an answer citing `[99]`                 |
+| Unsafe output          | Answer rendered as escaped plain text, no links or HTML                                   | Playwright test with a file containing HTML and links  |
+| Oversized input        | Question capped at 500 characters; at most 8 excerpts                                     | Pest validation test                                   |
 
 - Injection and leakage cases live in the evaluation set and must all pass before a prompt or model change ships.
+
+**Expected Behavior Under Attack**
+
+These controls reduce risk; they do not make the model immune. When an answer fails a check, the safe result wins:
+
+- **No valid citation** - an answer that claims `found` but cites nothing valid is replaced by the "not found" text.
+- **Prompt leak** - a canary string in the system prompt; if it appears in the output, the answer is withheld with `error` code `answer_blocked` and logged.
+- **Links or markup** - stripped before display; the answer is plain text only.
+- **Residual risk** - a file can still mislead answers about its own request. The panel says answers come from client files, and every claim links to its source page for the owner to check.
 
 ## Performance
 
@@ -331,7 +341,10 @@ Every AI call is measured, never its content.
 | `error_code`     | `VARCHAR 50`  | Failure reason, if any.                       |
 | `created_at`     | `TIMESTAMPTZ` | When it happened.                             |
 
-- The AI SDK reports token usage on every call; and the AI service writes the row.
+- The AI SDK reports token usage on every call, and the AI service writes the row.
+- `owner_id` and `request_id` are plain UUIDs with no foreign keys, so deleting a request never fails or cascades into usage history.
+- Account deletion deletes that owner's rows; other rows are purged after 90 days by the scheduler.
+- Indexes: `(owner_id, created_at)` for quotas and usage, `(request_id)` for per-request views, `(created_at)` for purging.
 - Cost comes from a per-model price table in the AI service config.
 - No question, answer, or file text is stored.
 - Structured logs carry the same fields plus a correlation id shared by API and AI service.
@@ -340,17 +353,18 @@ Every AI call is measured, never its content.
 
 ## Error Handling
 
-| Status | Code                       | Cause                                      |
-| ------ | -------------------------- | ------------------------------------------ |
-| `401`  | `unauthenticated`          | Missing or expired session.                |
-| `403`  | `csrf_failed`              | Missing or mismatched CSRF token.          |
-| `404`  | `not_found`                | Request missing or owned by another owner. |
-| `409`  | `qa_not_ready`             | No `ready` document yet.                   |
-| `409`  | `question_quota_exhausted` | Plan quota used up (subscription.md).      |
-| `422`  | `validation_failed`        | Question empty or over 500 characters.     |
-| `429`  | `rate_limited`             | Over 10 questions per minute; Retry-After. |
-| `503`  | `ai_unavailable`           | AI service or provider down.               |
-| `500`  | `internal_error`           | Unexpected failure, with a correlation id. |
+| Status | Code                                    | Cause                                             |
+| ------ | --------------------------------------- | ------------------------------------------------- |
+| `401`  | `unauthenticated`                       | Missing or expired session.                       |
+| `403`  | `csrf_failed`                           | Missing or mismatched CSRF token.                 |
+| `404`  | `not_found`                             | Request missing or owned by another owner.        |
+| `409`  | `qa_not_ready`                          | No `ready` document yet.                          |
+| `409`  | `question_quota_exhausted`              | Plan quota used up (subscription.md).             |
+| `422`  | `validation_failed`                     | Question empty or over 500 characters.            |
+| `429`  | `rate_limited`                          | Over 10 questions per minute; Retry-After.        |
+| `200`  | `answer_blocked` (stream `error` event) | Output leaked the prompt canary; answer withheld. |
+| `503`  | `ai_unavailable`                        | AI service or provider down.                      |
+| `500`  | `internal_error`                        | Unexpected failure, with a correlation id.        |
 
 - A mid-stream failure keeps the partial answer, marked incomplete.
 - A failed question does not consume quota.
@@ -436,7 +450,7 @@ A fixed dataset measures retrieval and answer quality, so every prompt, model, o
 
 - **Project Setup** - Create `ai/` with Fastify, strict TypeScript, ESLint, Vitest, Dockerfile, and `GET /health`.
 - **Compose and CI** - Add the internal `ai` service, env keys, and an `ai` CI job.
-- **Schema** - Add `document_chunks`, `document_ingestions`, and `ai_usage_events` (migrations live in `api/database/migrations`, the repo's single migration tool).
+- **Schema** - Add `document_chunks`, `document_ingestions`, `ai_usage_events`, and `ai_budget_days` (migrations live in `api/database/migrations`, the repo's single migration tool).
 - **AI SDK** - Add the Vercel AI SDK and its OpenAI provider; use `embedMany`, `embed`, `streamText`, and `cosineSimilarity`.
 - **Ingestion** - Serve `/v1/ingest`: extract, chunk, embed, store chunks, and update the ingestion status.
 - **Retrieval** - Load chunks scoped by request and owner, rank by cosine similarity, apply a floor.
