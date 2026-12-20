@@ -507,13 +507,13 @@ Owners will ask questions about one request's files and get cited answers (see [
 
 ### Decision
 
-Add a separate **Node.js + TypeScript service (Fastify)** in `ai/`, and store embeddings as plain **`REAL[]`** arrays in the existing PostgreSQL database, ranked by cosine similarity in the service.
+Add a separate **Node.js + TypeScript service (Fastify)** in `ai/`, with **its own PostgreSQL database**. Embeddings are plain **`REAL[]`** arrays, ranked by cosine similarity in the service.
 
 - The service runs internally in `compose.yaml`, with no published port or proxy route.
-- The API calls it with a shared service token.
-- Laravel migrations own the AI tables; the service's database role writes only those.
-- That role writes `document_chunks`, `document_ingestions`, and `ai_usage_events`.
-- It reads only the key columns of the request join path.
+- The API calls it with a shared service token; the services talk only over HTTP.
+- Neither service reads the other's database; ids cross the boundary in API calls.
+- The AI database (`document_chunks`, `ai_usage_events`) uses `node-pg-migrate` migrations.
+- Laravel keeps ingestion status, question counts, and a deletion outbox in its own database.
 - Model calls use the **Vercel AI SDK** (`ai`) with OpenAI or Google providers.
 - `AI_PROVIDER` picks the provider, so switching needs no code change.
 - Ingestion jobs run on an `ai` queue in the existing worker (`--queue=default,ai`).
@@ -523,7 +523,8 @@ Add a separate **Node.js + TypeScript service (Fastify)** in `ai/`, and store em
 ### Alternatives Considered
 
 - **AI work inside Laravel:** One codebase, but slow calls tie up Octane workers.
-- **Hosted vector database:** Managed scaling, but deletion and isolation span two systems.
+- **Shared database with column grants:** Simpler deletes, but the services are no longer isolated.
+- **Hosted vector database:** Managed scaling, but another vendor holds client file text.
 - **Python service:** Strong AI ecosystem, but a third language next to PHP and TypeScript.
 - **`pgvector`:** Fast search, but many hosts lack it, and one-request search gains little.
 
@@ -531,18 +532,20 @@ Add a separate **Node.js + TypeScript service (Fastify)** in `ai/`, and store em
 
 - TypeScript is already used in `web/`, and its AI SDKs and streaming support are mature.
 - Search never crosses requests, so ranking a few hundred rows in memory is fast enough.
-- Plain arrays run on any PostgreSQL; cascades and scoped queries cover isolation.
+- Plain arrays run on any PostgreSQL; scoped queries and RLS cover owner isolation.
+- Separate databases keep each service's data private and its schema independent.
 
 ### Consequences
 
 **Positive**
 
 - AI load and provider failures stay out of the API process.
-- Deleting a document or request removes its chunks through foreign keys.
+- Either service can change its schema without breaking the other.
 - The provider can be swapped without touching the API.
 
 **Negative**
 
 - One more service, image, and CI suite to maintain.
 - Cross-request search or very large requests would need `pgvector` or an index later.
-- Embeddings grow the main database.
+- Deletes cross the boundary through an outbox instead of foreign-key cascades.
+- One more database to create, migrate, and back up.

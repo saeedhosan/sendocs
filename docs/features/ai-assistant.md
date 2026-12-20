@@ -74,20 +74,12 @@ Owner Opens a Cited File Through Its Signed URL
 
 ## Data Design
 
-**document_chunks**
+The two services never share a database. They talk only over HTTP.
 
-| Column            | Type          | Key / Constraint             | Purpose                          |
-| ----------------- | ------------- | ---------------------------- | -------------------------------- |
-| `id`              | `UUID`        | `PK`                         | Chunk identifier.                |
-| `document_id`     | `UUID`        | `FK > documents.id`, cascade | Source document.                 |
-| `position`        | `INTEGER`     | `NOT NULL`                   | Order within the document.       |
-| `page`            | `INTEGER`     | nullable                     | Source page; null if no pages.   |
-| `content`         | `TEXT`        | `NOT NULL`                   | Chunk text.                      |
-| `token_count`     | `INTEGER`     | `NOT NULL`                   | Context budgeting.               |
-| `embedding`       | `REAL[]`      | `NOT NULL`                   | Embedding vector.                |
-| `embedding_model` | `VARCHAR 100` | `NOT NULL`                   | Model and version that made it.  |
-| `embedding_dims`  | `SMALLINT`    | `NOT NULL`                   | Vector length, checked on write. |
-| `created_at`      | `TIMESTAMPTZ` | `NOT NULL`                   | Ingestion time.                  |
+- **Laravel database** - `assistant_enabled_at`, `document_ingestions`, `assistant_questions`, `ai_deletion_outbox`.
+- **AI database** (`sendocs_ai`) - `document_chunks`, `ai_usage_events`.
+
+### Laravel Database
 
 **document_ingestions**
 
@@ -97,18 +89,57 @@ Owner Opens a Cited File Through Its Signed URL
 | `status`          | `VARCHAR 20`  | `NOT NULL`                         | `pending`, `processing`, `ready`, `failed`, `unsupported`, `stale`. |
 | `error_code`      | `VARCHAR 50`  | nullable                           | Why it failed or is unsupported.                                    |
 | `attempts`        | `SMALLINT`    | `NOT NULL`                         | Job attempts.                                                       |
-| `generation`      | `INTEGER`     | `NOT NULL`, default 0              | Bumped on every dispatch; a job writes only its own generation.     |
+| `generation`      | `INTEGER`     | `NOT NULL`, default 0              | Bumped on every dispatch; sent with each ingest call.               |
 | `lease_until`     | `TIMESTAMPTZ` | nullable                           | When the running job's claim expires.                               |
 | `embedding_model` | `VARCHAR 100` | nullable                           | Model the `ready` chunks were made with.                            |
 | `updated_at`      | `TIMESTAMPTZ` | `NOT NULL`                         | Last change.                                                        |
+
+**assistant_questions**
+
+| Column       | Type          | Key / Constraint                     | Purpose                        |
+| ------------ | ------------- | ------------------------------------ | ------------------------------ |
+| `id`         | `UUID`        | `PK`                                 | Question identifier.           |
+| `owner_id`   | `UUID`        | `FK > users.id`, cascade             | Who asked.                     |
+| `request_id` | `UUID`        | `FK > document_requests.id`, nullify | Which request; kept on delete. |
+| `created_at` | `TIMESTAMPTZ` | `NOT NULL`                           | When the answer completed.     |
+
+**ai_deletion_outbox**
+
+| Column            | Type          | Key / Constraint | Purpose                         |
+| ----------------- | ------------- | ---------------- | ------------------------------- |
+| `id`              | `UUID`        | `PK`             | Outbox row.                     |
+| `scope`           | `VARCHAR 20`  | `NOT NULL`       | `document`, `request`, `owner`. |
+| `target_id`       | `UUID`        | `NOT NULL`       | Id to delete in the AI service. |
+| `attempts`        | `SMALLINT`    | `NOT NULL`       | Delivery attempts.              |
+| `next_attempt_at` | `TIMESTAMPTZ` | `NOT NULL`       | When the scheduler retries.     |
+
+### AI Database
+
+**document_chunks**
+
+| Column            | Type          | Key / Constraint | Purpose                          |
+| ----------------- | ------------- | ---------------- | -------------------------------- |
+| `id`              | `UUID`        | `PK`             | Chunk identifier.                |
+| `document_id`     | `UUID`        | `NOT NULL`       | Source document, from the API.   |
+| `request_id`      | `UUID`        | `NOT NULL`       | Its request, from the API.       |
+| `owner_id`        | `UUID`        | `NOT NULL`       | Its owner, from the API.         |
+| `generation`      | `INTEGER`     | `NOT NULL`       | Ingest generation that wrote it. |
+| `position`        | `INTEGER`     | `NOT NULL`       | Order within the document.       |
+| `page`            | `INTEGER`     | nullable         | Source page; null if no pages.   |
+| `content`         | `TEXT`        | `NOT NULL`       | Chunk text.                      |
+| `token_count`     | `INTEGER`     | `NOT NULL`       | Context budgeting.               |
+| `embedding`       | `REAL[]`      | `NOT NULL`       | Embedding vector.                |
+| `embedding_model` | `VARCHAR 100` | `NOT NULL`       | Model and version that made it.  |
+| `embedding_dims`  | `SMALLINT`    | `NOT NULL`       | Vector length, checked on write. |
+| `created_at`      | `TIMESTAMPTZ` | `NOT NULL`       | Ingestion time.                  |
 
 **ai_usage_events**
 
 | Column           | Type          | Key / Constraint   | Purpose                                       |
 | ---------------- | ------------- | ------------------ | --------------------------------------------- |
 | `id`             | `UUID`        | `PK`               | One id per provider call.                     |
-| `owner_id`       | `UUID`        | `NOT NULL`, no FK  | Who it was for.                               |
-| `request_id`     | `UUID`        | `NOT NULL`, no FK  | Which request.                                |
+| `owner_id`       | `UUID`        | `NOT NULL`         | Who it was for.                               |
+| `request_id`     | `UUID`        | `NOT NULL`         | Which request.                                |
 | `kind`           | `VARCHAR 20`  | `NOT NULL`, check  | `embed_document`, `embed_question`, `answer`. |
 | `model`          | `VARCHAR 100` | `NOT NULL`         | Provider model used.                          |
 | `input_tokens`   | `INTEGER`     | `NOT NULL`, `>= 0` | Tokens sent.                                  |
@@ -122,27 +153,22 @@ Owner Opens a Cited File Through Its Signed URL
 
 **Indexes:**
 
-- `document_chunks (document_id, position)` unique - idempotent re-ingestion
-- `ai_usage_events (owner_id, created_at)` - quotas and per-owner usage
-- `ai_usage_events (request_id)` - per-request usage
+- `assistant_questions (owner_id, created_at)` - monthly quota count
+- `ai_deletion_outbox (next_attempt_at)` - scheduler retries
+- `document_chunks (document_id, position)` unique - one chunk set per document
+- `document_chunks (owner_id, request_id)` - scoped search
+- `ai_usage_events (owner_id, created_at)` - per-owner usage and deletion
 - `ai_usage_events (created_at)` - purging
-
-**Relationships:**
-
-- `documents` **1:N** `document_chunks`
-- `documents` **1:1** `document_ingestions`
 
 **Rules:**
 
-- `document_requests` gains `assistant_enabled_at` (`TIMESTAMPTZ`, nullable), set the first time the owner opens Ask AI.
-- Laravel migrations own every AI schema change. No PostgreSQL extension is needed.
-- Chunks store only `document_id`; request and owner come through foreign keys.
-- The join path is `documents > request_items > document_requests`, so they never disagree.
-- Usage events have no foreign keys, so request deletion never touches usage history.
-- Account deletion removes that owner's rows; the scheduler purges the rest after 90 days.
-- No question, answer, or file text is stored outside `document_chunks`.
-
-> Chunks and ingestions cascade with their document, so deleting a document or request removes them in the same statement.
+- `document_requests` gains `assistant_enabled_at` (`TIMESTAMPTZ`, nullable), set on first Ask AI open.
+- Laravel migrations own the Laravel tables; the AI service owns its own migrations.
+- The AI database has no foreign keys to Laravel; ids come from the API.
+- Owner and request ids on chunks are set by the API, never by browser input.
+- Deletes reach the AI database only through the outbox and AI service endpoints.
+- The scheduler purges usage events older than 90 days.
+- No question or answer text is stored anywhere.
 
 ## API Design
 
@@ -193,11 +219,16 @@ Response:  AI service  ->  API (relay, map citations)  ->  UI
 
 Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SERVICE_TOKEN>`.
 
-| Endpoint          | Payload                                                         | Response                                       |
-| ----------------- | --------------------------------------------------------------- | ---------------------------------------------- |
-| `POST /v1/ingest` | `documentId`, `requestId`, `ownerId`, `mimeType`, `downloadUrl` | `{ status: ready \| unsupported, chunks }`     |
-| `POST /v1/answer` | `requestId`, `ownerId`, `question`                              | `text/event-stream`, citations by `documentId` |
-| `GET /health`     | none                                                            | `200`                                          |
+| Endpoint                    | Payload                                                                       | Response                                          |
+| --------------------------- | ----------------------------------------------------------------------------- | ------------------------------------------------- |
+| `POST /v1/ingest`           | `documentId`, `requestId`, `ownerId`, `generation`, `mimeType`, `downloadUrl` | `{ status: ready \| unsupported, chunks, model }` |
+| `POST /v1/answer`           | `requestId`, `ownerId`, `documentIds`, `question`                             | `text/event-stream`, citations by `documentId`    |
+| `DELETE /v1/documents/{id}` | none                                                                          | `204`, idempotent                                 |
+| `DELETE /v1/requests/{id}`  | none                                                                          | `204`, idempotent                                 |
+| `DELETE /v1/owners/{id}`    | none                                                                          | `204`, chunks and usage events                    |
+| `GET /health`               | none                                                                          | `200`                                             |
+
+- `documentIds` lists the request's `ready` documents, resolved by the API.
 
 ### Core Components
 
@@ -206,7 +237,8 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 - **AssistantController** - `enable(Request $r, string $id): JsonResponse`
 - **QuestionController** - `store(Request $r, string $id): StreamedResponse`
 - **QuestionService** - Authorize, check readiness and quota, relay the stream.
-- **AiServiceClient** - `ingest(Document $d, string $url)`, `answer(DocumentRequest $r, string $q)`
+- **AiServiceClient** - `ingest(...)`, `answer(...)`, and the three `delete` calls.
+- **AiDeletionOutbox** - Records deletes and retries them every minute until `204`.
 - **IngestDocumentJob** - Runs on the `ai` queue; `failed()` marks the ingestion `failed`.
 - **CitationMapper** - Maps `documentId` to item label and file name.
 
@@ -215,7 +247,7 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 - **Models** - Builds the embedding and chat models from `AI_PROVIDER` with the AI SDK.
 - **Extractor** - `extract(stream, mimeType): Promise<Page[]>`
 - **Chunker** - `chunk(pages): Chunk[]`
-- **ChunkStore** - `replace(documentId, chunks)`, `search(requestId, ownerId, vector, k)`
+- **ChunkStore** - `replace(documentId, generation, chunks)`, `search(scope, vector, k)`
 - **Answerer** - Builds the prompt, streams the answer, checks citations.
 
 ## Low-Level Design
@@ -234,15 +266,22 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 - Enabling inserts a `pending` row per uploaded file and dispatches jobs after commit.
 - Later uploads to the same request are ingested the same way.
 - The job sends a fresh signed URL, never a storage key or credential.
-- **Claim:** a job sets `processing` and a 15-minute lease, matching its `generation`.
+- **Claim:** in Laravel, a job sets `processing` and a 15-minute lease for its `generation`.
 - The claim only takes `pending` or `stale` rows; no row means another job owns it.
-- **Write:** chunks and `ready` are saved in one transaction that rechecks `generation`.
-- An old job therefore never overwrites a newer result.
+- **Write:** the AI service replaces chunks only if no newer `generation` is stored.
+- It locks per document, so an old job never overwrites a newer result.
+- **Finish:** Laravel sets `ready` only if the row still has the job's `generation`.
 - **Self-stop:** a job aborts when its lease passes; leases outlast all timeouts.
 - **Reset:** the scheduler redispatches rows with expired leases, bumping `generation`.
 - After 3 attempts the row is `failed`.
 - Provider failures retry 3 times with backoff, then `failed`.
-- A document deleted mid-job fails the foreign key, and the job ends quietly.
+
+**Deletion**
+
+- Deleting a document, request, or account writes an `ai_deletion_outbox` row in the same transaction.
+- The scheduler calls the matching AI service `DELETE` endpoint every minute until it returns `204`.
+- Deletes are idempotent, so retries and duplicates are safe.
+- Search only uses `documentIds` from the API, so pending deletes are never searched.
 
 **Extraction and Chunking**
 
@@ -278,7 +317,8 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 **Retrieval**
 
 - The question is embedded with the current embedding model.
-- The AI service loads the request's chunks, ranks by cosine similarity, keeps the top 8.
+- The AI service loads chunks matching owner, request, and `documentIds`.
+- It ranks them by cosine similarity and keeps the top 8.
 - Hits below a similarity floor are dropped; none left means "not found" with no chat call.
 
 **Answering**
@@ -311,7 +351,7 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 
 **Plain Arrays, Similarity in the Service**
 
-- Benefit: runs on any PostgreSQL with no extension; deletion is a cascade.
+- Benefit: runs on any PostgreSQL with no extension.
 - Cost: a request's chunks are loaded and ranked in memory.
 - Fits because search never crosses requests, so it ranks a few hundred rows at most.
 - Alternative: `pgvector`, deferred until search spans requests or requests grow large.
@@ -330,6 +370,12 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 - Cost: many free accounts together are not capped by the app.
 - Alternative: a global daily budget with reservation tables, dropped as too heavy for the MVP.
 
+**Separate Databases**
+
+- Benefit: each service owns its data; they talk only over HTTP.
+- Cost: no cross-database cascades, so deletes go through an outbox.
+- Alternative: one shared database with column grants, rejected to keep services isolated.
+
 **Stateless Questions**
 
 - Benefit: no sensitive answers at rest.
@@ -339,19 +385,23 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 
 **Owner Isolation**
 
-- Every search filters on the request id and its `owner_id`.
+- Every search filters on owner, request, and the API's `documentIds`.
 - The owner id comes from the session, never from browser input.
 - Another owner's request returns 404, like a missing id.
 - The portal has no route to the assistant.
 
+**Database Isolation**
+
+- Laravel and the AI service use separate databases and separate credentials.
+- Neither can read the other's tables; they talk only over HTTP.
+- The AI database holds no users, sessions, tokens, storage keys, or file names.
+
 **Row-Level Security**
 
-- RLS is enabled and forced on `document_chunks` and `document_ingestions`.
-- Rows are visible only when the request's owner matches `app.owner_id`.
+- RLS is enabled and forced on `document_chunks`, matching `owner_id` to `app.owner_id`.
 - The AI service runs `SET LOCAL app.owner_id` in every transaction.
 - The policy reads `current_setting('app.owner_id', true)::uuid`, so unset matches nothing.
-- The AI role is not the owner, not a superuser, and has no `BYPASSRLS`.
-- Laravel's role owns the tables for migrations and cascades.
+- The runtime role is not the table owner and has no `BYPASSRLS`.
 - RLS catches a query that forgets its filter.
 - It cannot stop a compromised service; the token and network isolation cover that.
 
@@ -360,9 +410,6 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 - The AI service is internal only: no published port and no proxy route.
 - Every endpoint except `GET /health` checks `AI_SERVICE_TOKEN` with a constant-time compare.
 - The provider key lives only in the AI service env.
-- The AI database role writes only the three AI tables.
-- It reads only key columns of `documents`, `request_items`, and `document_requests`.
-- It cannot read users, sessions, tokens, storage keys, or file names.
 
 **Provider and Logging**
 
@@ -372,14 +419,14 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 
 ### AI Security
 
-| Threat                 | Defense                                                                          | Proven by                                              |
-| ---------------------- | -------------------------------------------------------------------------------- | ------------------------------------------------------ |
-| Prompt injection       | Excerpts passed as quoted data; fixed system prompt; model has no tools          | Eval cases with planted instructions in files          |
-| Data leakage           | Answers use only retrieved excerpts; no system prompt, keys, or ids in context   | Eval cases asking for the prompt, keys, or other files |
-| Cross-tenant retrieval | Owner reached only through foreign keys; session owner filter; RLS as a backstop | Pest test: two owners, identical files, zero overlap   |
-| Forged citations       | API rebuilds citations from its own rows; unknown numbers dropped                | Unit test with an answer citing `[99]`                 |
-| Unsafe output          | Answer rendered as escaped plain text, no links or HTML                          | Playwright test with a file containing HTML and links  |
-| Oversized input        | Question capped at 500 characters; at most 8 excerpts                            | Pest validation test                                   |
+| Threat                 | Defense                                                                        | Proven by                                              |
+| ---------------------- | ------------------------------------------------------------------------------ | ------------------------------------------------------ |
+| Prompt injection       | Excerpts passed as quoted data; fixed system prompt; model has no tools        | Eval cases with planted instructions in files          |
+| Data leakage           | Answers use only retrieved excerpts; no system prompt, keys, or ids in context | Eval cases asking for the prompt, keys, or other files |
+| Cross-tenant retrieval | Session owner filter, API `documentIds`, and RLS as a backstop                 | Pest test: two owners, identical files, zero overlap   |
+| Forged citations       | API rebuilds citations from its own rows; unknown numbers dropped              | Unit test with an answer citing `[99]`                 |
+| Unsafe output          | Answer rendered as escaped plain text, no links or HTML                        | Playwright test with a file containing HTML and links  |
+| Oversized input        | Question capped at 500 characters; at most 8 excerpts                          | Pest validation test                                   |
 
 **Expected Behavior Under Attack**
 
@@ -407,7 +454,8 @@ Every AI call is measured, never its content.
 - The AI service writes one `ai_usage_events` row per call, from the AI SDK's usage.
 - Failed calls that used tokens are recorded too.
 - Cost comes from a per-model price table in the AI service config.
-- Per-owner and per-request usage are grouped queries; they also feed question quotas.
+- Per-owner and per-request cost are grouped queries in the AI database.
+- Question quotas count `assistant_questions` in Laravel, never AI service data.
 - Structured logs carry the same fields plus a correlation id shared across services.
 - Alerts: AI failure rate, p95 first-token time, and daily cost.
 
@@ -454,10 +502,16 @@ Every AI call is measured, never its content.
 - No ready document returns 409; a bad question returns 422; the 11th per minute returns 429.
 - AI outage returns 503 in the envelope.
 - Citations carry no storage key or URL.
-- Deleting a document or request removes its chunks.
+- Deleting a document, request, or account writes an outbox row; retries reach `204`.
 - Two owners with identical files never retrieve each other's chunks.
-- RLS as the AI role, owner A set: an unfiltered query returns no owner B rows.
+- A completed answer adds one `assistant_questions` row; a failed one adds none.
+
+**Integration Tests (Vitest, AI database)**
+
+- RLS with owner A set: an unfiltered query returns no owner B rows.
 - RLS with no owner set returns no rows; inserts for another owner are rejected.
+- An older `generation` never replaces newer chunks.
+- Delete endpoints remove the right rows and succeed when repeated.
 
 **End-to-End Tests (Playwright)**
 
@@ -513,9 +567,10 @@ A fixed dataset measures retrieval and answer quality, so every prompt, model, o
 
 - **Project Setup** - Create `ai/` with Fastify, strict TypeScript, ESLint, Vitest, Dockerfile, and `GET /health`.
 - **Compose and CI** - Add the internal `ai` service, env keys, and an `ai` CI job.
-- **Schema** - Add the three AI tables and `assistant_enabled_at` as Laravel migrations.
+- **Schema** - Add `document_chunks` and `ai_usage_events` with the service's own migrations.
 - **AI SDK** - Add the AI SDK with OpenAI and Google providers, picked by `AI_PROVIDER`.
-- **Ingestion** - Serve `/v1/ingest`: extract, chunk, embed, store chunks, and update the ingestion status.
+- **Ingestion** - Serve `/v1/ingest`: extract, chunk, embed, and store chunks by generation.
+- **Deletion** - Serve the idempotent `DELETE` endpoints for documents, requests, and owners.
 - **Retrieval** - Load chunks scoped by request and owner, rank by cosine similarity, apply a floor.
 - **Answering** - Serve `/v1/answer`: stream a cited answer, or the fixed "not found" answer.
 - **Observability** - Record a usage event per model call, with structured logs and alerts.
@@ -526,7 +581,9 @@ A fixed dataset measures retrieval and answer quality, so every prompt, model, o
 
 The bridge between the UI and the AI service; it keeps the public API in one place and holds no AI logic.
 
+- **Schema** - Add `assistant_enabled_at`, `document_ingestions`, `assistant_questions`, and `ai_deletion_outbox`.
 - **Service Client** - Add `AiServiceClient` with the service token, timeouts, and error mapping.
+- **Deletion Outbox** - Record AI deletes with each delete and retry them every minute.
 - **Guards** - Check session, CSRF, ownership, monthly quota, and rate limit before any AI call.
 - **Enable Ask AI** - Add `POST /api/v1/requests/{id}/assistant`; queue `IngestDocumentJob`, which calls `/v1/ingest`.
 - **Question API** - Add `POST /api/v1/requests/{id}/questions`, relay the stream, map citations, and update `openapi.yaml`.
@@ -555,9 +612,10 @@ The bridge between the UI and the AI service; it keeps the public API in one pla
 │   │   ├── answering/          # Answerer, prompt, and citation check
 │   │   ├── routes/             # health, ingest, and answer handlers
 │   │   └── support/            # Shared helpers: logging, SSE writer, errors
+│   ├── migrations/             # AI database schema (document_chunks, ai_usage_events)
 │   ├── tests/
 │   │   ├── unit/               # Chunker, Extractor, Answerer
-│   │   ├── integration/        # Routes against a real PostgreSQL database
+│   │   ├── integration/        # Routes, RLS, and deletes against the AI database
 │   │   └── fixtures/           # Sample PDF, DOCX, XLSX, and scanned image
 │   ├── eval/                   # Evaluation dataset, cases.yaml, and reports
 │   ├── Dockerfile              # Development and production images
@@ -566,13 +624,13 @@ The bridge between the UI and the AI service; it keeps the public API in one pla
 ├── api/
 │   ├── app/Assistant/
 │   │   ├── Controllers/        # AssistantController, QuestionController
-│   │   ├── Services/           # QuestionService, AiServiceClient, CitationMapper
+│   │   ├── Services/           # QuestionService, AiServiceClient, CitationMapper, outbox
 │   │   └── Jobs/               # IngestDocumentJob
-│   ├── database/migrations/    # assistant_enabled_at and the three AI tables
+│   ├── database/migrations/    # assistant_enabled_at and the three Laravel AI tables
 │   └── tests/                  # Feature/Assistant and Unit/Assistant
 ├── web/src/features/assistant/ # Ask AI panel, stream client, and citation list
 ├── compose.yaml                # Internal ai service; worker runs default,ai queues
-└── .env.example                # AI_SERVICE_URL, AI_SERVICE_TOKEN, AI_PROVIDER, provider key for ai only
+└── .env.example                # AI_SERVICE_URL, AI_SERVICE_TOKEN; AI_DATABASE_URL and provider key for ai only
 ```
 
 **Rules**
