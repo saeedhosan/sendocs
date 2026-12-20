@@ -84,10 +84,9 @@ sendocs/
 | Service     | Purpose                                                        |
 | :---------- | :------------------------------------------------------------- |
 | `api`       | Laravel HTTP API served by Octane on FrankenPHP in development and production |
-| `worker`    | Separate Laravel queue worker for account email |
+| `worker`    | Separate Laravel queue worker for account email (planned: also the `ai` queue) |
 | `scheduler` | Separate Laravel scheduler; retries durable object cleanup every minute |
 | `ai` (planned) | Internal AI assistant service (Node.js); no published port. See features/ai-assistant.md |
-| `ai-worker` (planned) | Laravel queue worker for the `ai` queue (ingestion jobs) |
 | `web`       | Vite development server, or the built assets behind nginx |
 | `pgsql`     | PostgreSQL database |
 

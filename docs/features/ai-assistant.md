@@ -394,7 +394,7 @@ These controls reduce risk; they do not make the model immune. When an answer fa
 
 ## Performance
 
-- **Ingestion** - off the request path, on a separate `ai` queue and worker.
+- **Ingestion** - off the request path, on the `ai` queue of the shared worker.
 - **Embeddings** - batched per document.
 - **Search** - one filtered query over one request's chunks.
 - **Context** - at most 8 excerpts.
@@ -571,7 +571,7 @@ The bridge between the UI and the AI service; it keeps the public API in one pla
 │   ├── database/migrations/    # assistant_enabled_at and the three AI tables
 │   └── tests/                  # Feature/Assistant and Unit/Assistant
 ├── web/src/features/assistant/ # Ask AI panel, stream client, and citation list
-├── compose.yaml                # Internal ai service and ai queue worker
+├── compose.yaml                # Internal ai service; worker runs default,ai queues
 └── .env.example                # AI_SERVICE_URL, AI_SERVICE_TOKEN, AI_PROVIDER, provider key for ai only
 ```
 

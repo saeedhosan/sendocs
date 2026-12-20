@@ -516,8 +516,9 @@ Add a separate **Node.js + TypeScript service (Fastify)** in `ai/`, and store em
 - It reads only the key columns of the request join path.
 - Model calls use the **Vercel AI SDK** (`ai`) with OpenAI or Google providers.
 - `AI_PROVIDER` picks the provider, so switching needs no code change.
-- Ingestion jobs run on a separate `ai` queue with its own worker (`queue:work --queue=ai`).
-- This extends TD-008: the email worker is unchanged, and AI jobs never delay email.
+- Ingestion jobs run on an `ai` queue in the existing worker (`--queue=default,ai`).
+- This extends TD-008: email runs first; an ingestion job may delay email briefly.
+- A dedicated AI worker later is only a config change, since the queue is separate.
 
 ### Alternatives Considered
 
