@@ -503,7 +503,7 @@ Use **Laravel Cashier (Stripe)** for subscriptions, customers, Checkout, and web
 
 ### Context
 
-Owners will ask questions about one request's files and get cited answers (see [ai-assistant.md](features/ai-assistant.md), issue #188). This needs text extraction, embeddings, vector search, and streamed calls to an LLM provider. Those calls are slow and long-running, and the API runs on Octane workers that should stay free for normal requests.
+Owners will ask questions about one request's files and get cited answers (see [ask-ai-assistant.md](features/ask-ai-assistant.md), issue #188). This needs text extraction, embeddings, vector search, and streamed calls to an LLM provider. Those calls are slow and long-running, and the API runs on Octane workers that should stay free for normal requests.
 
 ### Decision
 

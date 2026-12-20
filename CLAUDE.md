@@ -13,7 +13,7 @@ An owner creates a document request; the API returns a magic link once; the clie
   - progress (derived, never stored) -> `docs/features/progress-tracking.md`
   - owner screens -> `docs/features/owner-dashboard.md`, `docs/features/owner-account.md`
   - client screens -> `docs/features/client-portal.md`
-  - AI assistant, Ask AI on a request's documents (RAG) -> `docs/features/ai-assistant.md`
+  - Ask AI assistant on a request's documents (RAG) -> `docs/features/ask-ai-assistant.md`
   - plans, quotas, Stripe -> `docs/subscription.md`
   - React-wide rules -> `docs/frontend.md`
   - why a stack choice was made -> `docs/decisions.md` (TD-001 to TD-011)
