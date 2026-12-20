@@ -18,6 +18,41 @@ concurrency:
     cancel-in-progress: true
 
 jobs:
+    ai:
+        name: AI
+        runs-on: ubuntu-latest
+        timeout-minutes: 10
+
+        steps:
+            - name: Check out repository
+              uses: actions/checkout@v7
+
+            - name: Set up Bun
+              uses: oven-sh/setup-bun@v2
+              with:
+                  bun-version: 1.x
+
+            - name: Cache Bun
+              uses: actions/cache@v6
+              with:
+                  path: ~/.bun/install/cache
+                  key: bun-ai-${{ runner.os }}-${{ hashFiles('ai/bun.lock') }}
+                  restore-keys: |
+                      bun-ai-${{ runner.os }}-
+
+            - name: Install dependencies
+              working-directory: ai
+              run: bun install --frozen-lockfile
+
+            # --bun runs every tool on Bun, the same runtime as the Docker image.
+            - name: Test
+              working-directory: ai
+              run: bun --bun run test
+
+            - name: Build
+              working-directory: ai
+              run: bun --bun run build
+
     api:
         name: API
         runs-on: ubuntu-latest

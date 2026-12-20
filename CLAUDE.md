@@ -23,7 +23,7 @@ An owner creates a document request; the API returns a magic link once; the clie
 
 ## Run and test
 
-All services run through the root `compose.yaml` (api, worker, scheduler, web, pgsql, redis, rustfs S3 storage). One root `.env` from `.env.example`.
+All services run through the root `compose.yaml` (api, worker, scheduler, web, ai, pgsql, redis, rustfs S3 storage). One root `.env` from `.env.example`.
 
 ```bash
 cp -n .env.example .env
@@ -32,6 +32,7 @@ docker compose run --rm migrate
 docker compose up -d                          # web :3000, api :8000
 docker compose run --rm api composer test     # Pint, Rector, PHPStan, type coverage, Pest
 docker compose run --rm web bun run test      # tsc, ESLint, Vitest, Playwright
+docker compose run --rm ai bun run test       # tsc, ESLint, Vitest
 ```
 
 Run the narrowest check for what you changed (single test file or filter) before the full suite.
@@ -44,4 +45,4 @@ Run the narrowest check for what you changed (single test file or filter) before
 - Shared numbers (limits, quotas, expiry) live in one owning doc; do not repeat them elsewhere.
 - Security invariants: only the SHA-256 hash of a magic link is stored; files are private under random keys; no public file paths; nothing secret reaches the web bundle.
 - One origin: Vite (dev) and nginx (prod) proxy `/api` and `/health` to the API, so sessions and CSRF stay same-origin. No CORS.
-- CI: `.github/workflows/ci.yml` runs both suites; production ships on a version tag.
+- CI: `.github/workflows/ci.yml` runs the api, ai, and web suites; production ships on a version tag.
