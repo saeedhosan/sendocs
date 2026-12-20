@@ -133,7 +133,7 @@ cd sendocs
 
 cp -n .env.example .env          # Configure .env for all services
 docker compose build             # Build images
-docker compose run --rm migrate  # Run database migrations
+docker compose run --rm migrate  # Run database migrations (API and AI; --api or --ai for one)
 docker compose up -d             # Start all services
 ```
 
