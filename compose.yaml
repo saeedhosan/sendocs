@@ -14,7 +14,26 @@ services:
               docker compose run --rm web bun run test
               docker compose run --rm ai bun run test
 
+    # Runs every migration: `docker compose run --rm migrate`.
+    # Only one service: `docker compose run --rm migrate --api` or `--ai`.
     migrate:
+        image: docker:cli
+        volumes:
+            - /var/run/docker.sock:/var/run/docker.sock
+            - .:${PWD}
+        working_dir: ${PWD}
+        environment:
+            API_TARGET: ${API_TARGET:-dev}
+            WEB_TARGET: ${WEB_TARGET:-dev}
+            AI_TARGET: ${AI_TARGET:-dev}
+            APP_ENV: ${APP_ENV:-local}
+            APP_DEBUG: ${APP_DEBUG:-true}
+        entrypoint: [ "/bin/sh", "docker/migrate.sh" ]
+        restart: "no"
+
+    # Laravel migrations; run through the migrate service.
+    api-migrate:
+        profiles: [ "migrate" ]
         image: sendocs-api:${API_TARGET:-dev}
         build:
             context: ./api
@@ -172,6 +191,7 @@ services:
 
     # Creates the AI database and its role on the pgsql server. Safe to rerun.
     ai-db-setup:
+        profiles: [ "migrate" ]
         image: postgres:17-alpine
         env_file:
             - .env
@@ -187,9 +207,10 @@ services:
                 condition: service_healthy
         restart: "no"
 
-    # Applies AI database migrations: drizzle-kit in development, the compiled
-    # migrator in production (drizzle-kit is a dev dependency).
+    # AI migrations: drizzle-kit in development, the compiled migrator in
+    # production (drizzle-kit is a dev dependency). Run through the migrate service.
     ai-migrate:
+        profiles: [ "migrate" ]
         image: sendocs-ai:${AI_TARGET:-dev}
         build:
             context: ./ai

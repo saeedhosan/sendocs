@@ -9,7 +9,7 @@ Internal service for the AI assistant (Ask AI). Fastify 5, strict TypeScript 6. 
 - `config/` - one file per area, like Laravel's `config/`: a default-exported object with a comment block per key, read through `env()` from `app/support/env.ts`. Shared keys (`APP_ENV`, `APP_DEBUG`, `LOG_LEVEL`) come from the root `.env`; keys for this service only use the `AI_` prefix.
 - `routes/` - route files; `health.ts` serves `GET /health`.
 - `app/models/` - Drizzle tables. `app/providers/database.ts` - `db()`, one pooled connection per process, closed on shutdown.
-- `database/` - `migrations/` (from `bun run db:generate`), `setup.sh` (creates the database and role), `migrate.ts` (production migrator, `bun run db:migrate:dist`). In development, `bun run db:migrate` runs `drizzle-kit migrate`; both use the same migrations table.
+- `database/` - `migrations/` (from `bun run db:generate`), `setup.sh` (creates the database and role), `migrate.ts` (production migrator, `bun run db:migrate:dist`). In development, `bun run db:migrate` runs `drizzle-kit migrate`; both use the same migrations table. In Docker, `docker compose run --rm migrate --ai` creates the database if needed and migrates it.
 - Other folders follow the tree in the design doc; empty ones keep a `.gitkeep`.
 
 ## Conventions
