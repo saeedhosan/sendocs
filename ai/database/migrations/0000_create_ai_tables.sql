@@ -14,7 +14,6 @@ CREATE TABLE "document_chunks" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
 );
 --> statement-breakpoint
-ALTER TABLE "document_chunks" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "ai_usage_events" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"owner_id" uuid NOT NULL,
@@ -39,5 +38,4 @@ CREATE TABLE "ai_usage_events" (
 CREATE UNIQUE INDEX "document_chunks_document_id_position_unique" ON "document_chunks" USING btree ("document_id","position");--> statement-breakpoint
 CREATE INDEX "document_chunks_owner_id_request_id_index" ON "document_chunks" USING btree ("owner_id","request_id");--> statement-breakpoint
 CREATE INDEX "ai_usage_events_owner_id_created_at_index" ON "ai_usage_events" USING btree ("owner_id","created_at");--> statement-breakpoint
-CREATE INDEX "ai_usage_events_created_at_index" ON "ai_usage_events" USING btree ("created_at");--> statement-breakpoint
-CREATE POLICY "document_chunks_owner_isolation" ON "document_chunks" AS PERMISSIVE FOR ALL TO public USING ("document_chunks"."owner_id" = nullif(current_setting('app.owner_id', true), '')::uuid) WITH CHECK ("document_chunks"."owner_id" = nullif(current_setting('app.owner_id', true), '')::uuid);
+CREATE INDEX "ai_usage_events_created_at_index" ON "ai_usage_events" USING btree ("created_at");

@@ -1,5 +1,5 @@
 {
-  "id": "5f63f514-e189-4559-91d1-de42aa268d56",
+  "id": "57d6b41e-8dde-433a-9475-cd7ef4f8e10e",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
@@ -136,20 +136,9 @@
       "foreignKeys": {},
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
-      "policies": {
-        "document_chunks_owner_isolation": {
-          "name": "document_chunks_owner_isolation",
-          "as": "PERMISSIVE",
-          "for": "ALL",
-          "to": [
-            "public"
-          ],
-          "using": "\"document_chunks\".\"owner_id\" = nullif(current_setting('app.owner_id', true), '')::uuid",
-          "withCheck": "\"document_chunks\".\"owner_id\" = nullif(current_setting('app.owner_id', true), '')::uuid"
-        }
-      },
+      "policies": {},
       "checkConstraints": {},
-      "isRLSEnabled": true
+      "isRLSEnabled": false
     },
     "public.ai_usage_events": {
       "name": "ai_usage_events",

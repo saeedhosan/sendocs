@@ -46,8 +46,6 @@ jobs:
             AI_DB_DATABASE: sendocs_ai
             AI_DB_USERNAME: sendocs_ai
             AI_DB_PASSWORD: sendocs_ai
-            AI_DB_MIGRATION_USERNAME: sendocs_ai_migrator
-            AI_DB_MIGRATION_PASSWORD: sendocs_ai_migrator
 
         steps:
             - name: Check out repository

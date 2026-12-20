@@ -171,7 +171,7 @@ services:
                 condition: service_started
         restart: unless-stopped
 
-    # Creates the AI database and its two roles on the pgsql server. Safe to rerun.
+    # Creates the AI database and its role on the pgsql server. Safe to rerun.
     ai-db-setup:
         image: postgres:17-alpine
         env_file:
@@ -188,7 +188,7 @@ services:
                 condition: service_healthy
         restart: "no"
 
-    # Applies AI database migrations as the migration role.
+    # Applies AI database migrations.
     ai-migrate:
         image: sendocs-ai:${AI_TARGET:-dev}
         build:
@@ -217,9 +217,6 @@ services:
             target: ${AI_TARGET:-dev}
         env_file:
             - .env
-        environment:
-            # The running service never gets the migration role's password.
-            AI_DB_MIGRATION_PASSWORD: ""
         volumes:
             - ./ai:/app
             - /app/node_modules

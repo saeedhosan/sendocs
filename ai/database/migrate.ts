@@ -5,14 +5,14 @@ import postgres from 'postgres'
 import config from '../config/database.js'
 
 /**
- * Apply pending migrations as the migration role, which owns the tables.
+ * Apply pending migrations to the AI database.
  */
 const client = postgres({
   host: config.connection.host,
   port: config.connection.port,
   database: config.connection.database,
-  username: config.migrations.username,
-  password: config.migrations.password,
+  username: config.connection.username,
+  password: config.connection.password,
   max: 1,
   onnotice: () => undefined,
 })

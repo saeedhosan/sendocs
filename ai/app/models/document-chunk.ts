@@ -1,8 +1,6 @@
-import { sql } from 'drizzle-orm'
 import {
   index,
   integer,
-  pgPolicy,
   pgTable,
   real,
   smallint,
@@ -15,11 +13,8 @@ import {
 
 /**
  * One chunk of a document's text, with its embedding. Ids come from the API;
- * there are no foreign keys to the API's database.
- *
- * Row-level security limits every query to the owner set with
- * `set_config('app.owner_id', ..., true)` in the current transaction.
- * When it is unset, no rows match.
+ * there are no foreign keys to the API's database. Every query must be scoped
+ * to one owner and request; the AI service enforces that in one place.
  */
 export const documentChunks = pgTable(
   'document_chunks',
@@ -41,13 +36,8 @@ export const documentChunks = pgTable(
   (table) => [
     uniqueIndex('document_chunks_document_id_position_unique').on(table.documentId, table.position),
     index('document_chunks_owner_id_request_id_index').on(table.ownerId, table.requestId),
-    pgPolicy('document_chunks_owner_isolation', {
-      for: 'all',
-      using: sql`${table.ownerId} = nullif(current_setting('app.owner_id', true), '')::uuid`,
-      withCheck: sql`${table.ownerId} = nullif(current_setting('app.owner_id', true), '')::uuid`,
-    }),
   ],
-).enableRLS()
+)
 
 export type DocumentChunk = typeof documentChunks.$inferSelect
 export type NewDocumentChunk = typeof documentChunks.$inferInsert

@@ -7,9 +7,8 @@ export default {
   |--------------------------------------------------------------------------
   |
   | The AI service's own PostgreSQL database. It is separate from the API's
-  | database: the two services never read each other's tables. The service
-  | connects as a role that can only read and write rows, so row-level
-  | security always applies to it.
+  | database, with its own credentials: the two services never read each
+  | other's tables and talk only over HTTP.
   |
   */
 
@@ -26,15 +25,12 @@ export default {
   | Migrations
   |--------------------------------------------------------------------------
   |
-  | Migrations run as a separate role that owns the tables. Only this role
-  | can change the schema or row-level security, and the service itself
-  | never connects with it. drizzle-kit writes the SQL files to the folder.
+  | drizzle-kit writes the SQL migration files to this folder, and
+  | database/migrate.ts applies the pending ones.
   |
   */
 
   migrations: {
-    username: env('AI_DB_MIGRATION_USERNAME', 'sendocs_ai_migrator'),
-    password: env('AI_DB_MIGRATION_PASSWORD', ''),
     folder: 'database/migrations',
   },
 
