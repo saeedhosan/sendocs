@@ -511,7 +511,7 @@ Add a separate **Node.js + TypeScript service (Fastify)** in `ai/`, and store em
 
 - The service runs as an internal `ai` service in `compose.yaml`, with no published port and no proxy route; the API calls it with a shared service token.
 - Laravel migrations own the chunk table; the service uses a database role limited to that table.
-- The LLM and embedding provider (OpenAI first) sits behind provider interfaces in the service.
+- Model calls use the **Vercel AI SDK** (`ai` package) with a provider package (OpenAI first), so switching providers is a config and dependency change.
 - Ingestion jobs run on the existing Laravel queue, on a dedicated `ai` queue.
 
 ### Alternatives Considered

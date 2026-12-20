@@ -176,7 +176,7 @@ Called only by the API gateway, at `AI_SERVICE_URL`, with `Authorization: Bearer
 
 - **Extractor** - `extract(stream, mimeType): Promise<Page[]>`
 - **Chunker** - `chunk(pages): Chunk[]`
-- **EmbeddingProvider / ChatProvider** - provider interfaces; OpenAI first.
+- **Models** - one module that builds the embedding and chat models with the Vercel AI SDK (`ai` package); the provider comes from config, OpenAI first.
 - **ChunkStore** - `replace(documentId, chunks)`, `search(requestId, ownerId, vector, k)`
 - **Answerer** - builds the prompt, streams the answer, checks citations.
 
@@ -206,7 +206,7 @@ Called only by the API gateway, at `AI_SERVICE_URL`, with `Authorization: Bearer
 **Retrieval**
 
 - The question is embedded with the chunk model.
-- Search loads the chunks for `request_id` and `owner_id`, ranks them by cosine similarity in the AI service, and keeps the top 8.
+- Search loads the chunks for `request_id` and `owner_id`, ranks them with the AI SDK's `cosineSimilarity` in the AI service, and keeps the top 8.
 - Hits below a similarity floor are dropped; none left means "not found" with no chat call.
 
 **Answering**
@@ -305,7 +305,7 @@ Every AI call is measured, never its content.
 | `error_code`    | `VARCHAR 50`  | Failure reason, if any.                                          |
 | `created_at`    | `TIMESTAMPTZ` | When it happened.                                                |
 
-- The AI service returns usage with each response; the API writes the row.
+- The AI SDK reports token usage on every call; the AI service returns it with each response, and the API writes the row.
 - Cost comes from a per-model price table in the AI service config.
 - No question, answer, or file text is stored.
 - Structured logs carry the same fields plus a correlation id shared by API and AI service.
@@ -338,7 +338,7 @@ Every AI call is measured, never its content.
 - Extractor handles text PDFs and returns `unsupported` for scans.
 - Search always applies both scope filters.
 - Low-similarity hits return "not found" with no chat call.
-- Unknown citation numbers are dropped; providers are faked.
+- Unknown citation numbers are dropped; models are faked with the AI SDK's mock models.
 
 **Feature Tests (Pest)**
 
@@ -394,7 +394,7 @@ A fixed dataset measures retrieval and answer quality, so every prompt, model, o
 - **Project Setup** - Create `ai/` with Fastify, strict TypeScript, ESLint, Vitest, Dockerfile, and `GET /health`.
 - **Compose and CI** - Add the internal `ai` service, env keys, and an `ai` CI job.
 - **Schema** - Add `document_chunks` and `document_ingestions` migrations.
-- **Providers** - Define embedding and chat interfaces, with OpenAI as the first driver.
+- **AI SDK** - Add the Vercel AI SDK and its OpenAI provider; use `embedMany`, `embed`, `streamText`, and `cosineSimilarity`.
 - **Enable Ask AI** - Add `assistant_enabled_at` and `POST /api/v1/requests/{id}/assistant`.
 - **Ingestion** - Queue `IngestDocumentJob` for enabled requests, then extract, chunk, embed, and store.
 - **Ingestion Status** - Track each document's state and expose `qaStatus` on the request detail.
@@ -415,8 +415,7 @@ A fixed dataset measures retrieval and answer quality, so every prompt, model, o
 │   ├── src/
 │   │   ├── server.ts           # App bootstrap, service-token check, route registration
 │   │   ├── config.ts           # Env loading and validation at startup
-│   │   ├── contracts/          # EmbeddingProvider, ChatProvider, ChunkStore interfaces
-│   │   ├── providers/          # OpenAI implementation of the provider contracts
+│   │   ├── models.ts           # AI SDK embedding and chat models from config
 │   │   ├── ingestion/          # Extractor and Chunker
 │   │   ├── retrieval/          # ChunkStore, scoped load, cosine ranking
 │   │   ├── answering/          # Answerer, prompt, and citation check
