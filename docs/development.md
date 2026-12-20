@@ -45,7 +45,11 @@ sendocs/
 │   ├── package.json
 │   └── bun.lock
 ├── ai/               Planned: AI assistant service (Node.js, internal only); not in the repo yet, see features/ai-assistant.md
-│   ├── src/
+│   ├── app/
+│   ├── bootstrap/
+│   ├── config/
+│   ├── database/
+│   ├── routes/
 │   ├── tests/
 │   ├── Dockerfile    Development and production images
 │   └── package.json
