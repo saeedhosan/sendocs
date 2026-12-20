@@ -1,30 +1,37 @@
 # AI Assistant - Technical Design
 
-The AI assistant lets an owner ask a question about one request's uploaded files and get a streamed answer that cites the file and page it came from. It answers only from that request's files and says so when they do not hold the answer. In the UI it is the "Ask AI" panel.
+The AI assistant lets an owner ask a question about one request's uploaded files and get a streamed answer that cites the file and page it came from. 
+It answers only from that request's files and says so when they do not hold the answer. In the UI, it is the "Ask AI" panel.
 
-> References: docs/features/document-requests.md, docs/features/owner-dashboard.md, docs/features/auth-and-access.md, docs/subscription.md, docs/decisions.md (TD-011), issue #188
+References: 
+  docs/features/document-requests.md, 
+  docs/features/owner-dashboard.md, 
+  docs/features/auth-and-access.md, 
+  docs/subscription.md, docs/decisions.md (TD-011), 
+  issue #188
 
 ## Scope
 
-### In Scope
+**In Scope**
 
-- Ingesting a request's files once the owner opens Ask AI: extract text, chunk, embed, store.
+- Ingesting a request's files once the owner opens Ask AI.
+- Ask AI: extract text, chunk, embed, store
 - Per-document ingestion status.
 - Asking a question about one request, with a streamed, cited answer.
 - A fixed "not found" answer instead of a guess.
 - Deleting chunks with their document or request.
 - The internal AI service and how the API calls it.
 
-### Out of Scope
+**Out of Scope**
 
 - Monthly question quotas per plan, owned by subscription.md.
 - Upload validation, storage, and signed URLs, owned by document-requests.md.
 - Request detail layout outside the panel, owned by owner-dashboard.md.
-- Sessions and CSRF, owned by auth-and-access.md.
-- Any AI access from the client portal.
 - Questions across several requests, stored history, and follow-ups.
 - OCR for scanned files in the first version.
 - Summaries, form extraction, or any AI write action.
+- Sessions and CSRF, owned by auth-and-access.md.
+- Any AI access from the client portal.
 
 ## UX and UI
 
@@ -235,7 +242,6 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 
 - Model calls use the Vercel AI SDK (`ai`): `embedMany`, `embed`, `streamText`, and `cosineSimilarity`.
 - `AI_PROVIDER` picks `openai` (`@ai-sdk/openai`) or `google` (`@ai-sdk/google`); no other code changes.
-- Google's free tier is for local testing and the early MVP, with test files only, since free-tier data may be used for training. Production uses a paid key.
 - `AI_EMBEDDING_MODEL` names the embedding model and version, and `AI_EMBEDDING_DIMS` its vector length. Both live in the shared root `.env`.
 
 **Ingestion**
@@ -342,7 +348,7 @@ UPDATE ai_budget_days d
 
 **Separate Node.js Service**
 
-- Benefit: mature AI tooling, and slow calls stay off Octane workers.
+- Benefit: mature AI tooling, and slow calls stay off API Octane workers.
 - Cost: one more service and CI suite.
 - Alternative: Laravel only, rejected (TD-011).
 
