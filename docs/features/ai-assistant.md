@@ -102,13 +102,13 @@ Owner Opens a Cited File Through Its Signed URL
 **Rules:**
 
 - `document_requests` gains `assistant_enabled_at` (`TIMESTAMPTZ`, nullable), set the first time the owner opens Ask AI.
-- Laravel migrations own every AI schema change: the `assistant_enabled_at` column and the `document_chunks`, `document_ingestions`, `ai_usage_events`, and `ai_budget_days` tables. No PostgreSQL extension is needed.
-- `ai_usage_events` and `ai_budget_days` are fully defined under Observability and Answering.
+- Laravel migrations own every AI schema change: the `assistant_enabled_at` column and the `document_chunks`, `document_ingestions`, `ai_usage_events`, `ai_budget_days`, and `ai_budget_reservations` tables. No PostgreSQL extension is needed.
+- `ai_usage_events`, `ai_budget_days`, and `ai_budget_reservations` are fully defined under Observability and Answering.
 - Embeddings are plain `REAL[]`; similarity is computed in the AI service.
 - Cascading foreign keys delete chunks with their document or request.
 - **Tenant integrity:** chunks store only `document_id`; request and owner are never copied. They are reached through the existing foreign keys `documents > request_items > document_requests`, so they cannot disagree.
 - Every search joins that path and filters on `document_requests.id` and `document_requests.owner_id`, using the existing indexes.
-- The AI service's database role can read and write `document_chunks`, `document_ingestions`, `ai_usage_events`, and `ai_budget_days`, and read only the key columns of `documents`, `request_items`, and `document_requests` (column grants) for scoping.
+- The AI service's database role can read and write `document_chunks`, `document_ingestions`, `ai_usage_events`, `ai_budget_days`, and `ai_budget_reservations`, and read only the key columns of `documents`, `request_items`, and `document_requests` (column grants) for scoping.
 - No questions or answers are stored.
 
 ## API Design
@@ -262,27 +262,47 @@ Called only by the API gateway, at `AI_SERVICE_URL`, with `Authorization: Bearer
 ```sql
 INSERT INTO ai_budget_days (day, reserved_micros, spent_micros, updated_at)
 SELECT :day, :max, 0, now()
-WHERE :max <= :cap
+WHERE :max <= :cap - :headroom
 ON CONFLICT (day) DO UPDATE
    SET reserved_micros = ai_budget_days.reserved_micros + EXCLUDED.reserved_micros,
        updated_at = now()
  WHERE ai_budget_days.spent_micros + ai_budget_days.reserved_micros
-       + EXCLUDED.reserved_micros <= :cap
+       + EXCLUDED.reserved_micros <= :cap - :headroom
 RETURNING day;
 ```
 
 - Concurrent callers serialize on the row; no row returned means the budget is full.
-- **Settle**, against the day that was reserved (not today, in case midnight passed):
+- **Reservation record:** each reserve also inserts a row in `ai_budget_reservations` in the same transaction:
+
+| Column          | Type          | Key / Constraint          | Purpose                          |
+| --------------- | ------------- | ------------------------- | -------------------------------- |
+| `call_id`       | `UUID`        | `PK`                      | One id per provider call.        |
+| `day`           | `DATE`        | `FK > ai_budget_days.day` | Day the cost belongs to.         |
+| `max_micros`    | `BIGINT`      | `NOT NULL`, `>= 0`        | Amount reserved.                 |
+| `actual_micros` | `BIGINT`      | nullable, `>= 0`          | Actual cost, set once on settle. |
+| `settled_at`    | `TIMESTAMPTZ` | nullable                  | Set once; null means still open. |
+
+- **Settle (idempotent):** one transaction, keyed by `call_id`:
 
 ```sql
-UPDATE ai_budget_days
-   SET reserved_micros = reserved_micros - :max,
-       spent_micros = spent_micros + :actual,
+WITH r AS (
+  UPDATE ai_budget_reservations
+     SET actual_micros = :actual, settled_at = now()
+   WHERE call_id = :call_id AND settled_at IS NULL
+  RETURNING day, max_micros, actual_micros
+)
+UPDATE ai_budget_days d
+   SET reserved_micros = d.reserved_micros - r.max_micros,
+       spent_micros = d.spent_micros + r.actual_micros,
        updated_at = now()
- WHERE day = :reserved_day;
+  FROM r
+ WHERE d.day = r.day;
 ```
 
-- Settling runs even when the call failed after using tokens; a crashed call's reservation stays until the day ends, which only errs on the safe side.
+- A retried or duplicated settle finds `settled_at` already set, updates nothing, and charges nothing twice.
+- The same `call_id` is the `id` of the matching `ai_usage_events` row, so usage is written once too.
+- Settling runs even when the call failed after using tokens. Open reservations older than one hour are settled by the scheduler at their `max_micros`, so a crashed call is charged its worst case and its hold is released.
+- **Overruns:** if `actual` exceeds `max`, the full actual is still recorded, never trimmed. To keep the cap from being exceeded, reservations check against `cap - AI_BUDGET_HEADROOM_USD` (default 5% of the cap), which absorbs the bounded overrun of in-flight calls. Any overrun is logged with its `call_id` and raises an alert, and once `spent` reaches the cap every new reservation fails.
 - **Budget full:** a question returns `503 ai_unavailable`; an ingestion job is released back to the queue with a delay instead of failing, and resumes the next day.
 - Per-owner limits are the plan quotas.
 
@@ -496,7 +516,7 @@ A fixed dataset measures retrieval and answer quality, so every prompt, model, o
 
 - **Project Setup** - Create `ai/` with Fastify, strict TypeScript, ESLint, Vitest, Dockerfile, and `GET /health`.
 - **Compose and CI** - Add the internal `ai` service, env keys, and an `ai` CI job.
-- **Schema** - Add `document_chunks`, `document_ingestions`, `ai_usage_events`, and `ai_budget_days` (migrations live in `api/database/migrations`, the repo's single migration tool).
+- **Schema** - Add `document_chunks`, `document_ingestions`, `ai_usage_events`, `ai_budget_days`, and `ai_budget_reservations` (migrations live in `api/database/migrations`, the repo's single migration tool).
 - **AI SDK** - Add the Vercel AI SDK and its OpenAI provider; use `embedMany`, `embed`, `streamText`, and `cosineSimilarity`.
 - **Ingestion** - Serve `/v1/ingest`: extract, chunk, embed, store chunks, and update the ingestion status.
 - **Retrieval** - Load chunks scoped by request and owner, rank by cosine similarity, apply a floor.
