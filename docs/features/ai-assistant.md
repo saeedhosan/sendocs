@@ -143,7 +143,8 @@ Owner Opens a Cited File Through Its Signed URL
 The browser never calls the AI service. It calls `/api`, and the Laravel API calls the AI service on the internal network.
 
 ```text
-Browser  ->  /api (session + CSRF)  ->  Laravel API  ->  AI service (Bearer token, internal)
+Request:   UI  ->  API (guards, forward)  ->  AI service (does the AI work)
+Response:  AI service  ->  API (relay, map citations)  ->  UI
 ```
 
 - The API checks session, CSRF, ownership, readiness, quota, and rate limit before calling.
