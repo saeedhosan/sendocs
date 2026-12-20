@@ -78,7 +78,7 @@ Owner Opens a Cited File Through Its Signed URL
 | `page`        | `INTEGER`     | nullable                     | Source page; null if no pages. |
 | `content`     | `TEXT`        | `NOT NULL`                   | Chunk text.                    |
 | `token_count` | `INTEGER`     | `NOT NULL`                   | Context budgeting.             |
-| `embedding`   | `VECTOR(n)`   | `NOT NULL`                   | `n` fixed by the migration.    |
+| `embedding`   | `REAL[]`      | `NOT NULL`                   | Embedding numbers.             |
 | `created_at`  | `TIMESTAMPTZ` | `NOT NULL`                   | Ingestion time.                |
 
 **document_ingestions**
@@ -98,8 +98,8 @@ Owner Opens a Cited File Through Its Signed URL
 
 **Rules:**
 
-- Laravel migrations own both tables and enable the `vector` extension.
-- The `pgsql` image moves to PostgreSQL 17 with `pgvector`.
+- Laravel migrations own both tables; no PostgreSQL extension is needed.
+- Embeddings are plain `REAL[]`; similarity is computed in the AI service.
 - Cascading foreign keys delete chunks with their document or request.
 - The AI service's database role can read and write `document_chunks` only.
 - No questions or answers are stored.
@@ -193,7 +193,7 @@ Called only by the API gateway, at `AI_SERVICE_URL`, with `Authorization: Bearer
 **Retrieval**
 
 - The question is embedded with the chunk model.
-- Search filters on `request_id` and `owner_id`, ranks by cosine distance, keeps the top 8.
+- Search loads the chunks for `request_id` and `owner_id`, ranks them by cosine similarity in the AI service, and keeps the top 8.
 - Hits below a similarity floor are dropped; none left means "not found" with no chat call.
 
 **Answering**
@@ -216,17 +216,13 @@ Called only by the API gateway, at `AI_SERVICE_URL`, with `Authorization: Bearer
 - Cost: one more service and CI suite.
 - Alternative: Laravel only, rejected (TD-011).
 
-**pgvector in the Existing Database**
+**Plain Arrays, Similarity in the Service**
 
-- Benefit: no new datastore; deletion is a cascade.
-- Cost: embeddings grow the main database.
+- Benefit: runs on any PostgreSQL with no extension; deletion is a cascade.
+- Cost: chunks for one request are loaded and ranked in memory.
+- Fits because search never crosses requests, so it ranks a few hundred rows at most.
+- Alternative: `pgvector`, deferred until search spans requests or requests grow large.
 - Alternative: a hosted vector database, rejected because isolation and deletion would span two systems.
-
-**Exact Search, No Vector Index**
-
-- Benefit: exact results, filtered to one small request before ranking.
-- Cost: scales with chunks per request.
-- Alternative: HNSW, deferred until needed.
 
 **Ingest on Upload**
 
@@ -313,12 +309,12 @@ Called only by the API gateway, at `AI_SERVICE_URL`, with `Authorization: Bearer
 **Implementation**
 
 - **Project Setup** - Create `ai/` with Fastify, strict TypeScript, ESLint, Vitest, Dockerfile, and `GET /health`.
-- **Compose and CI** - Add the internal `ai` service, the `pgvector` image, env keys, and an `ai` CI job.
-- **Schema** - Enable `vector` and add `document_chunks` and `document_ingestions` migrations.
+- **Compose and CI** - Add the internal `ai` service, env keys, and an `ai` CI job.
+- **Schema** - Add `document_chunks` and `document_ingestions` migrations.
 - **Providers** - Define embedding and chat interfaces, with OpenAI as the first driver.
 - **Ingestion** - Queue `IngestDocumentJob` after upload, then extract, chunk, embed, and store.
 - **Ingestion Status** - Track each document's state and expose `qaStatus` on the request detail.
-- **Retrieval** - Search chunks scoped by request and owner, with a similarity floor.
+- **Retrieval** - Load chunks scoped by request and owner, rank by cosine similarity, apply a floor.
 - **Answering** - Stream a cited answer, or the fixed "not found" answer.
 - **Question API** - Add `POST /api/v1/requests/{id}/questions`, relay the stream, and update `openapi.yaml`.
 - **Ask AI Panel** - Build the panel, streamed answer, citations, and ingestion badges.
@@ -336,13 +332,13 @@ Called only by the API gateway, at `AI_SERVICE_URL`, with `Authorization: Bearer
 │   │   ├── contracts/          # EmbeddingProvider, ChatProvider, ChunkStore interfaces
 │   │   ├── providers/          # OpenAI implementation of the provider contracts
 │   │   ├── ingestion/          # Extractor and Chunker
-│   │   ├── retrieval/          # pgvector ChunkStore and scoped search
+│   │   ├── retrieval/          # ChunkStore, scoped load, cosine ranking
 │   │   ├── answering/          # Answerer, prompt, and citation check
 │   │   ├── routes/             # health, ingest, and answer handlers
 │   │   └── support/            # Shared helpers: logging, SSE writer, errors
 │   ├── tests/
 │   │   ├── unit/               # Chunker, Extractor, Answerer
-│   │   ├── integration/        # Routes against a real pgvector database
+│   │   ├── integration/        # Routes against a real PostgreSQL database
 │   │   └── fixtures/           # Sample PDF, DOCX, XLSX, and scanned image
 │   ├── Dockerfile              # Development and production images
 │   ├── CLAUDE.md               # Rules for this service
@@ -352,10 +348,10 @@ Called only by the API gateway, at `AI_SERVICE_URL`, with `Authorization: Bearer
 │   │   ├── Controllers/        # QuestionController
 │   │   ├── Services/           # QuestionService, AiServiceClient, CitationMapper
 │   │   └── Jobs/               # IngestDocumentJob
-│   ├── database/migrations/    # vector extension, document_chunks, document_ingestions
+│   ├── database/migrations/    # document_chunks, document_ingestions
 │   └── tests/                  # Feature/Assistant and Unit/Assistant
 ├── web/src/features/assistant/ # Ask AI panel, stream client, and citation list
-├── compose.yaml                # Internal ai service; pgsql with pgvector
+├── compose.yaml                # Internal ai service
 └── .env.example                # AI_SERVICE_URL, AI_SERVICE_TOKEN, provider key for ai only
 ```
 

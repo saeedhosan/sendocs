@@ -14,7 +14,7 @@ Feature-specific implementation details belong in their respective feature docum
 - [TD-006 - Production Deployment](#td-006---production-deployment)
 - [TD-007 - Cookie-baed API access](#td-007---cookie-based-api-access)
 - [TD-010 - Stripe Billing Integration](#td-010---stripe-billing-integration)
-- [TD-011 - AI Service and Vector Search](#td-011---ai-service-and-vector-search)
+- [TD-011 - AI Service and Embedding Storage](#td-011---ai-service-and-embedding-storage)
 
 ## TD-001 - Database
 
@@ -496,7 +496,7 @@ Use **Laravel Cashier (Stripe)** for subscriptions, customers, Checkout, and web
 - An open dispute no longer suspends paid access.
 - Cashier pins the Stripe SDK range (`stripe/stripe-php` 17 to 21), so SDK upgrades follow Cashier releases.
 
-## TD-011 - AI Service and Vector Search
+## TD-011 - AI Service and Embedding Storage
 
 **Status:** Proposed  
 **Date:** 2026-12-20
@@ -507,7 +507,7 @@ Owners will ask questions about one request's files and get cited answers (see [
 
 ### Decision
 
-Add a separate **Node.js + TypeScript service (Fastify)** in `ai/`, and store embeddings with **`pgvector`** in the existing PostgreSQL database.
+Add a separate **Node.js + TypeScript service (Fastify)** in `ai/`, and store embeddings as plain **`REAL[]`** arrays in the existing PostgreSQL database, ranked by cosine similarity in the service.
 
 - The service runs as an internal `ai` service in `compose.yaml`, with no published port and no proxy route; the API calls it with a shared service token.
 - Laravel migrations own the chunk table; the service uses a database role limited to that table.
@@ -519,11 +519,13 @@ Add a separate **Node.js + TypeScript service (Fastify)** in `ai/`, and store em
 - **AI work inside Laravel:** One codebase, but long-running provider calls and streams would tie up Octane workers, and PHP AI tooling is thinner.
 - **Hosted vector database:** Managed scaling, but deletion and owner isolation would span two systems, and file text would go to one more vendor.
 - **Python service:** Strong AI ecosystem, but a third language next to PHP and TypeScript.
+- **`pgvector`:** Fast similarity search in the database, but needs an extension many PostgreSQL hosts do not offer, and gives no speed gain when search stays inside one request.
 
 ### Rationale
 
 - TypeScript is already used in `web/`, and its AI SDKs and streaming support are mature.
-- `pgvector` keeps chunks next to documents, so cascading deletes and scoped queries cover isolation.
+- Search never crosses requests, so ranking a few hundred rows in memory is fast enough.
+- Plain arrays keep chunks next to documents and run on any PostgreSQL, so cascading deletes and scoped queries cover isolation.
 
 ### Consequences
 
@@ -536,5 +538,5 @@ Add a separate **Node.js + TypeScript service (Fastify)** in `ai/`, and store em
 **Negative**
 
 - One more service, image, and CI suite to maintain.
-- The `pgsql` image must include `pgvector`.
+- Cross-request search or very large requests would need `pgvector` or an index later.
 - Embeddings grow the main database.
