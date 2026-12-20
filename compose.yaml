@@ -187,13 +187,6 @@ services:
                     memory: 1G
         restart: unless-stopped
 
-    rustfs-volume-init:
-        image: busybox:1.36
-        command: [ "sh", "-c", "chown -R 10001:10001 /data" ]
-        volumes:
-            - rustfs-data:/data
-        restart: "no"
-
     rustfs:
         image: rustfs/rustfs:1.0.1
         user: "10001:10001"
@@ -206,11 +199,10 @@ services:
         ports:
             - "127.0.0.1:${RUSTFS_API_PORT:-9000}:9000"
             - "127.0.0.1:${RUSTFS_CONSOLE_PORT:-9001}:9001"
+        # A new rustfs-data volume takes the image's /data, owned by this user,
+        # so it needs no separate chown step.
         volumes:
             - rustfs-data:/data
-        depends_on:
-            rustfs-volume-init:
-                condition: service_completed_successfully
         restart: unless-stopped
 
     object-storage-init:
