@@ -103,7 +103,7 @@ Owner Opens a Cited File Through Its Signed URL
 - Laravel migrations own all three changes; no PostgreSQL extension is needed.
 - Embeddings are plain `REAL[]`; similarity is computed in the AI service.
 - Cascading foreign keys delete chunks with their document or request.
-- The AI service's database role can read and write `document_chunks` only.
+- The AI service's database role can read and write `document_chunks`, `document_ingestions`, and `ai_usage_events` only.
 - No questions or answers are stored.
 
 ## API Design
@@ -305,7 +305,7 @@ Every AI call is measured, never its content.
 | `error_code`    | `VARCHAR 50`  | Failure reason, if any.                                          |
 | `created_at`    | `TIMESTAMPTZ` | When it happened.                                                |
 
-- The AI SDK reports token usage on every call; the AI service returns it with each response, and the API writes the row.
+- The AI SDK reports token usage on every call; and the AI service writes the row.
 - Cost comes from a per-model price table in the AI service config.
 - No question, answer, or file text is stored.
 - Structured logs carry the same fields plus a correlation id shared by API and AI service.
@@ -345,7 +345,7 @@ Every AI call is measured, never its content.
 - Uploads to a request without Ask AI enabled create no ingestion.
 - Enabling creates a `pending` ingestion per uploaded file and dispatches jobs after commit; a second call queues nothing new.
 - Uploads after enabling are ingested.
-- The job records `ready`, `unsupported`, or `failed`.
+- A job that exhausts its retries marks the ingestion `failed`.
 - Another owner's request returns 404.
 - No ready document returns 409; a bad question returns 422; the 11th per minute returns 429.
 - AI outage returns 503 in the envelope.
@@ -395,23 +395,25 @@ A fixed dataset measures retrieval and answer quality, so every prompt, model, o
 
 - **Project Setup** - Create `ai/` with Fastify, strict TypeScript, ESLint, Vitest, Dockerfile, and `GET /health`.
 - **Compose and CI** - Add the internal `ai` service, env keys, and an `ai` CI job.
+- **Schema** - Add `document_chunks`, `document_ingestions`, and `ai_usage_events` (migrations live in `api/database/migrations`, the repo's single migration tool).
 - **AI SDK** - Add the Vercel AI SDK and its OpenAI provider; use `embedMany`, `embed`, `streamText`, and `cosineSimilarity`.
-- **Ingestion** - Serve `/v1/ingest`: extract, chunk, embed, and store chunks.
+- **Ingestion** - Serve `/v1/ingest`: extract, chunk, embed, store chunks, and update the ingestion status.
 - **Retrieval** - Load chunks scoped by request and owner, rank by cosine similarity, apply a floor.
 - **Answering** - Serve `/v1/answer`: stream a cited answer, or the fixed "not found" answer.
+- **Observability** - Record a usage event per model call, with structured logs and alerts.
 - **Evaluation** - Add `ai/eval/` with the dataset, metrics, report, and `npm run eval`.
-- **AI Security** - Add the injection and leakage eval cases and citation checks.
+- **AI Security** - Add the injection, leakage, and cross-tenant eval cases and citation checks.
 
 **AI API Gateway** (`api/`)
 
-- **Schema** - Add `assistant_enabled_at`, `document_chunks`, `document_ingestions`, and `ai_usage_events` migrations.
+The bridge between the UI and the AI service; it keeps the public API in one place and holds no AI logic.
+
 - **Service Client** - Add `AiServiceClient` with the service token, timeouts, and error mapping.
-- **Enable Ask AI** - Add `POST /api/v1/requests/{id}/assistant` and queue `IngestDocumentJob` for enabled requests.
-- **Ingestion Status** - Track each document's state and expose `qaStatus` on the request detail.
+- **Guards** - Check session, CSRF, ownership, question quota (added to subscription.md), and rate limit before any AI call.
+- **Enable Ask AI** - Add `assistant_enabled_at` and `POST /api/v1/requests/{id}/assistant`; queue `IngestDocumentJob`, which calls `/v1/ingest`.
 - **Question API** - Add `POST /api/v1/requests/{id}/questions`, relay the stream, map citations, and update `openapi.yaml`.
-- **Limits** - Add question quotas to subscription.md and the per-minute rate limit.
-- **Observability** - Record usage events, structured logs, and alerts.
-- **Isolation Tests** - Prove two owners with identical files never see each other's chunks.
+- **Status** - Expose `qaStatus` on the request detail from `document_ingestions`.
+- **Gateway Tests** - Prove the guards, error mapping, and that another owner's request never reaches the AI service.
 
 **AI UI and UX** (`web/`)
 
