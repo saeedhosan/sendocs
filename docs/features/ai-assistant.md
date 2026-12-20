@@ -2,7 +2,7 @@
 
 The AI assistant lets an owner ask a question about one request's uploaded files and get a streamed answer that cites the file and page it came from. It answers only from that request's files and says so when they do not hold the answer.
 
-> References: docs/api-gateway.md, docs/features/document-requests.md, docs/features/owner-dashboard.md, docs/features/auth-and-access.md, docs/subscription.md, docs/decisions.md (TD-011), issue #188
+> References: docs/features/document-requests.md, docs/features/owner-dashboard.md, docs/features/auth-and-access.md, docs/subscription.md, docs/decisions.md (TD-011), issue #188
 
 ## Scope
 
@@ -131,7 +131,16 @@ Owner Opens a Cited File Through Its Signed URL
 
 ### API Gateway
 
-The browser never calls the AI service. The Laravel API is the gateway, with rules owned by [api-gateway.md](../api-gateway.md). For this feature it checks readiness and the question quota before calling `/v1/answer`, and maps each citation's `documentId` to its item label and file name.
+The browser never calls the AI service. It calls `/api`, and the Laravel API calls the AI service on the internal network.
+
+```text
+Browser  ->  /api (session + CSRF)  ->  Laravel API  ->  AI service (Bearer token, internal)
+```
+
+- The API checks session, CSRF, ownership, readiness, quota, and rate limit before calling.
+- It sends the owner id from the session and adds `AI_SERVICE_TOKEN`.
+- It relays the stream, maps citations to item labels, and turns AI failures into `503 ai_unavailable`.
+- The AI service has no published port and no proxy route.
 
 ### Internal AI Service
 
