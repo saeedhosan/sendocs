@@ -2,7 +2,7 @@
 
 The AI assistant lets an owner ask a question about one request's uploaded files and get a streamed answer that cites the file and page it came from. It answers only from that request's files and says so when they do not hold the answer.
 
-> References: docs/features/document-requests.md, docs/features/owner-dashboard.md, docs/features/auth-and-access.md, docs/subscription.md, docs/decisions.md (TD-011), issue #188
+> References: docs/api-gateway.md, docs/features/document-requests.md, docs/features/owner-dashboard.md, docs/features/auth-and-access.md, docs/subscription.md, docs/decisions.md (TD-011), issue #188
 
 ## Scope
 
@@ -131,36 +131,7 @@ Owner Opens a Cited File Through Its Signed URL
 
 ### API Gateway
 
-The Laravel API is the only way into the AI service. The browser talks to `/api`; the API talks to the AI service on the internal network.
-
-```text
-Browser (web)
-  |  /api/v1/requests/{id}/questions  (session cookie + CSRF, same origin)
-nginx / Vite proxy
-  |
-Laravel API (gateway)
-  |  http://ai:PORT/v1/answer  (Bearer AI_SERVICE_TOKEN, internal network)
-AI Service
-  |
-PostgreSQL (pgvector) and LLM provider
-```
-
-**What the Gateway Does**
-
-- **Authenticate** - session and CSRF, as in auth-and-access.md.
-- **Authorize** - the caller owns the request, else 404.
-- **Limit** - readiness check, plan quota, and rate limit before any AI call.
-- **Scope** - sends `requestId` and the session's `ownerId`; never trusts ids from the browser body.
-- **Sign** - adds `AI_SERVICE_TOKEN`; the browser never holds it.
-- **Relay** - streams events through, mapping `documentId` to item label and file name.
-- **Translate errors** - AI service failures become the standard envelope (`503 ai_unavailable`).
-- **Time out** - caps connect and total stream time, and closes upstream when the browser leaves.
-
-**What the Browser Never Sees**
-
-- The AI service URL, port, or token.
-- The provider key, model names, or raw chunk text beyond the answer.
-- Any route other than `/api`; no proxy rule points at the AI service.
+The browser never calls the AI service. The Laravel API is the gateway, with rules owned by [api-gateway.md](../api-gateway.md). For this feature it checks readiness and the question quota before calling `/v1/answer`, and maps each citation's `documentId` to its item label and file name.
 
 ### Internal AI Service
 

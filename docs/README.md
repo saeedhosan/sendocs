@@ -26,6 +26,7 @@ Design docs live in `docs/`. Each feature has one doc and one owner, so rules ar
 | [`owner-account.md`](features/owner-account.md)         | Owner account page and display name                           |
 | [`client-portal.md`](features/client-portal.md)         | Client screens, uploads, and untrusted rendering              |
 | [`ai-assistant.md`](features/ai-assistant.md)           | AI questions on a request's files, with citations              |
+| [`api-gateway.md`](api-gateway.md)                      | How the API fronts internal services; no direct browser calls |
 | [`subscription.md`](subscription.md)                    | Plans, quotas, billing, and subscription lifecycle            |
 | [`frontend.md`](frontend.md)                            | Shared React rendering, loading, and data handling            |
 | [`development.md`](development.md)                      | Repository layout, containers, and local commands             |
