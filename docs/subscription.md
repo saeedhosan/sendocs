@@ -62,8 +62,10 @@ The subscription system defines Free, Pro, and Max plans for Sendocs owners and 
 - Client portal users do not need an account or subscription.
 - Storage usage includes files pending object deletion until cleanup succeeds.
 - Link expiration is a shared product rule, not a plan entitlement.
-- An Ask AI question counts only when its answer completes (including a "not found" answer); failed questions and file preparation do not count. Rules are in [ai-assistant.md](features/ai-assistant.md).
-- Ask AI limits are sized so worst-case model cost stays at or below about 15% of the plan price; unused questions do not roll over.
+- An Ask AI question counts only when its answer completes, including "not found".
+- Failed questions and file preparation do not count ([ai-assistant.md](features/ai-assistant.md)).
+- Ask AI limits keep worst-case model cost at or below 15% of plan price.
+- Unused questions do not roll over.
 
 ## Billing and Payments
 

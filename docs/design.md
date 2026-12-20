@@ -416,7 +416,7 @@ Enforced server-side:
 - **Relational Database** - users, sessions, requests, items, and file metadata.
 - **Object Storage** - private S3-compatible bucket (RustFS in development).
 - **Queue Worker** - sends account emails.
-- **AI Queue Worker** - planned with the AI assistant: runs ingestion jobs on a separate `ai` queue (see features/ai-assistant.md, TD-011).
+- **AI Queue Worker** - planned: runs AI ingestion jobs on a separate `ai` queue (TD-011).
 - **Cleanup Scheduler** - drains the PostgreSQL storage-deletion outbox on a one-minute schedule.
 
 ### High-Level Design
@@ -592,7 +592,7 @@ Hold no auth state in the app, so instances scale horizontally. Sessions, rate l
 - Cost: a worker to run, and a job that can be lost on restart.
 - The token is stored before dispatch, so a lost job is recoverable by resend.
 - No cache is needed.
-- The planned AI assistant adds its own `ai` queue and worker, so AI jobs never share the email worker.
+- The planned AI assistant adds its own `ai` queue and worker, separate from email.
 
 **Durable Storage Cleanup**
 

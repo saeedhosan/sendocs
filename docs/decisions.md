@@ -509,23 +509,28 @@ Owners will ask questions about one request's files and get cited answers (see [
 
 Add a separate **Node.js + TypeScript service (Fastify)** in `ai/`, and store embeddings as plain **`REAL[]`** arrays in the existing PostgreSQL database, ranked by cosine similarity in the service.
 
-- The service runs as an internal `ai` service in `compose.yaml`, with no published port and no proxy route; the API calls it with a shared service token.
-- Laravel migrations own the AI tables; the service uses a database role limited to `document_chunks`, `document_ingestions`, and `ai_usage_events`, plus read access to the key columns of the request join path.
-- Model calls use the **Vercel AI SDK** (`ai` package) with a provider package (OpenAI first), so switching providers is a config and dependency change.
-- Ingestion jobs run on a separate `ai` queue with its own worker process (`queue:work --queue=ai`). This deliberately extends TD-008's "queue worker dedicated to account email": the email worker is unchanged, and slow AI jobs can never delay account email.
+- The service runs internally in `compose.yaml`, with no published port or proxy route.
+- The API calls it with a shared service token.
+- Laravel migrations own the AI tables; the service's database role writes only those.
+- That role writes `document_chunks`, `document_ingestions`, and `ai_usage_events`.
+- It reads only the key columns of the request join path.
+- Model calls use the **Vercel AI SDK** (`ai`) with OpenAI or Google providers.
+- `AI_PROVIDER` picks the provider, so switching needs no code change.
+- Ingestion jobs run on a separate `ai` queue with its own worker (`queue:work --queue=ai`).
+- This extends TD-008: the email worker is unchanged, and AI jobs never delay email.
 
 ### Alternatives Considered
 
-- **AI work inside Laravel:** One codebase, but long-running provider calls and streams would tie up Octane workers, and PHP AI tooling is thinner.
-- **Hosted vector database:** Managed scaling, but deletion and owner isolation would span two systems, and file text would go to one more vendor.
+- **AI work inside Laravel:** One codebase, but slow calls tie up Octane workers.
+- **Hosted vector database:** Managed scaling, but deletion and isolation span two systems.
 - **Python service:** Strong AI ecosystem, but a third language next to PHP and TypeScript.
-- **`pgvector`:** Fast similarity search in the database, but needs an extension many PostgreSQL hosts do not offer, and gives no speed gain when search stays inside one request.
+- **`pgvector`:** Fast search, but many hosts lack it, and one-request search gains little.
 
 ### Rationale
 
 - TypeScript is already used in `web/`, and its AI SDKs and streaming support are mature.
 - Search never crosses requests, so ranking a few hundred rows in memory is fast enough.
-- Plain arrays keep chunks next to documents and run on any PostgreSQL, so cascading deletes and scoped queries cover isolation.
+- Plain arrays run on any PostgreSQL; cascades and scoped queries cover isolation.
 
 ### Consequences
 
