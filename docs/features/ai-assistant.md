@@ -555,7 +555,7 @@ A fixed dataset measures retrieval and answer quality, so every prompt, model, o
 
 **Running**
 
-- `npm run eval` in `ai/` runs every case and writes a JSON and Markdown report.
+- `bun run eval` in `ai/` runs every case and writes a JSON and Markdown report.
 - Run it before changing prompts, models, chunking, or retrieval; attach the report to the PR.
 - Not part of CI, because it costs money and calls a live provider.
 
@@ -574,7 +574,7 @@ A fixed dataset measures retrieval and answer quality, so every prompt, model, o
 - **Retrieval** - Load chunks scoped by request and owner, rank by cosine similarity, apply a floor.
 - **Answering** - Serve `/v1/answer`: stream a cited answer, or the fixed "not found" answer.
 - **Observability** - Record a usage event per model call, with structured logs and alerts.
-- **Evaluation** - Add `ai/eval/` with the dataset, metrics, report, and `npm run eval`.
+- **Evaluation** - Add `ai/eval/` with the dataset, metrics, report, and `bun run eval`.
 - **AI Security** - Add the injection, leakage, and cross-tenant eval cases and citation checks.
 
 **AI API Gateway** (`api/`)
@@ -602,9 +602,10 @@ The bridge between the UI and the AI service; it keeps the public API in one pla
 
 ```text
 /
-├── ai/                         # AI service (Node.js + TypeScript, Fastify)
+├── ai/                         # AI service (TypeScript, Fastify; Bun in Docker, any JS runtime)
 │   ├── app/
 │   │   ├── actions/            # One use case each: ingest-document, answer-question, delete-chunks
+│   │   ├── foundation/         # Low-level server: create Fastify, listen, shut down
 │   │   ├── http/
 │   │   │   ├── controllers/    # Call one action and shape the response
 │   │   │   ├── middleware/     # Service-token check
@@ -614,7 +615,7 @@ The bridge between the UI and the AI service; it keeps the public API in one pla
 │   │   ├── services/           # Extractor, chunker, chunk-store, answerer, usage-recorder
 │   │   └── support/            # Logging, SSE writer, errors, RLS transaction helper
 │   ├── bootstrap/
-│   │   ├── app.ts              # Builds the app, registers providers and routes
+│   │   ├── app.ts              # Main entry: builds the app, registers providers and routes
 │   │   └── providers.ts        # Provider list
 │   ├── config/                 # app, ai, and database config, validated at startup
 │   ├── database/
