@@ -33,7 +33,7 @@ FROM base AS prod-deps
 
 COPY package.json bun.lock ./
 
-RUN bun install --frozen-lockfile --production
+RUN bun install --frozen-lockfile --omit dev
 
 FROM node:26-slim AS prod
 
