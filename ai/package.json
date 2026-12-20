@@ -4,7 +4,8 @@
   "version": "0.0.0",
   "type": "module",
   "engines": {
-    "node": ">=26"
+    "node": ">=24.2",
+    "bun": ">=1.2"
   },
   "scripts": {
     "dev": "tsx watch bootstrap/app.ts",

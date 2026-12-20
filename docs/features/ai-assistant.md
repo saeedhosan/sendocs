@@ -602,7 +602,7 @@ The bridge between the UI and the AI service; it keeps the public API in one pla
 
 ```text
 /
-├── ai/                         # AI service (Node.js 26 + TypeScript, Fastify; Bun installs)
+├── ai/                         # AI service (TypeScript, Fastify; Bun in Docker, any JS runtime)
 │   ├── app/
 │   │   ├── actions/            # One use case each: ingest-document, answer-question, delete-chunks
 │   │   ├── foundation/         # Low-level server: create Fastify, listen, shut down

@@ -1,6 +1,6 @@
 # AI Service
 
-Internal service for the AI assistant (Ask AI). Fastify 5, strict TypeScript 6, Node 26. Package manager: Bun (`bun.lock`); Node runs the code. Design: `docs/features/ai-assistant.md`.
+Internal service for the AI assistant (Ask AI). Fastify 5, strict TypeScript 6. Package manager: Bun (`bun.lock`). Docker runs it on Bun; the code must run on any JavaScript runtime (Node.js, Bun, Deno). Design: `docs/features/ai-assistant.md`.
 
 ## Layout
 
@@ -16,6 +16,7 @@ Internal service for the AI assistant (Ask AI). Fastify 5, strict TypeScript 6, 
 - ESM with `.js` extensions on relative imports (`nodenext`).
 - Tests, dev, and production all use `buildApp()`, so they run the same app.
 - Production runs compiled JS from `dist/`, never `.ts`.
+- Portable code only: use web standards and `node:` built-ins that Bun and Deno support; no `Bun.*` or `Deno.*` APIs.
 - Internal only: every route except `GET /health` will check `AI_SERVICE_TOKEN`.
 
 ## Tests

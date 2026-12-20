@@ -5,7 +5,7 @@ An owner creates a document request; the API returns a magic link once; the clie
 ## Repo map
 
 - `api/` - Laravel 13 API, PHP 8.4, Octane on FrankenPHP. Own rules in `api/CLAUDE.md`.
-- `ai/` - internal AI service, Fastify + strict TypeScript on Node 26, Bun installs. Own rules in `ai/CLAUDE.md`.
+- `ai/` - internal AI service, Fastify + strict TypeScript, runtime-portable, run on Bun in Docker. Own rules in `ai/CLAUDE.md`.
 - `web/` - React 19 + TypeScript + Vite, Bun, Tailwind 4, shadcn/Base UI. Own rules in `web/CLAUDE.md`.
 - `docs/` - design docs. One doc owns each rule; read only the one you need:
   - auth, sessions, cookies, CSRF -> `docs/features/auth-and-access.md`

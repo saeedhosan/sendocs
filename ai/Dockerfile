@@ -1,9 +1,8 @@
 # syntax=docker/dockerfile:1
 
-# Node runs the service; Bun only installs packages (bun.lock), like web/.
-FROM node:26-slim AS base
-
-COPY --from=oven/bun:1-slim /usr/local/bin/bun /usr/local/bin/bun
+# Bun installs packages and runs the service in Docker. The code itself stays
+# portable, so Node.js or Deno can run the same dist/ build.
+FROM oven/bun:1-slim AS base
 
 WORKDIR /app
 
@@ -21,7 +20,7 @@ COPY . .
 
 EXPOSE 3001
 
-CMD ["bun", "run", "dev"]
+CMD ["bun", "--watch", "bootstrap/app.ts"]
 
 FROM deps AS build
 
@@ -35,22 +34,20 @@ COPY package.json bun.lock ./
 
 RUN bun install --frozen-lockfile --omit dev
 
-FROM node:26-slim AS prod
+FROM base AS prod
 
 ENV NODE_ENV=production
 ENV AI_PORT=3001
 
-WORKDIR /app
+COPY --from=prod-deps --chown=bun:bun /app/node_modules ./node_modules
+COPY --from=build --chown=bun:bun /app/dist ./dist
+COPY --chown=bun:bun package.json ./
 
-COPY --from=prod-deps --chown=node:node /app/node_modules ./node_modules
-COPY --from=build --chown=node:node /app/dist ./dist
-COPY --chown=node:node package.json ./
-
-USER node
+USER bun
 
 EXPOSE 3001
 
 HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --retries=3 \
-    CMD ["node", "-e", "fetch('http://127.0.0.1:' + process.env.AI_PORT + '/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+    CMD ["bun", "-e", "fetch('http://127.0.0.1:' + process.env.AI_PORT + '/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
 
-CMD ["node", "dist/bootstrap/app.js"]
+CMD ["bun", "dist/bootstrap/app.js"]
