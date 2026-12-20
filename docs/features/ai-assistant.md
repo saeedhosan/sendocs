@@ -462,6 +462,49 @@ Reachable only on the internal Docker network at `AI_SERVICE_URL`. Every call ca
 
 Each phase ships as its own small PR that references issue #188. A phase is ticked here in the same PR that finishes it.
 
+**Project Structure**
+
+The AI service is its own top-level surface, next to `api/` and `web/`, with its own dependencies, Dockerfile, and CI job. It follows the layout in development.md.
+
+```text
+sendocs/
+├── ai/                       AI service (Node.js + TypeScript, Fastify)
+│   ├── src/
+│   │   ├── server.ts         Fastify app, service-token check, routes
+│   │   ├── config.ts         Env parsing and validation at startup
+│   │   ├── routes/           health.ts, ingest.ts, answer.ts
+│   │   ├── ingestion/        Extractor, Chunker
+│   │   ├── retrieval/        ChunkStore (pgvector), scoped search
+│   │   ├── answering/        Answerer, prompt, citation check
+│   │   ├── providers/        EmbeddingProvider, ChatProvider, OpenAI implementation
+│   │   └── db.ts             PostgreSQL pool on the restricted role
+│   ├── tests/
+│   │   ├── unit/             Chunker, Extractor, Answerer, citation check
+│   │   ├── integration/      Routes against a real pgvector database
+│   │   └── fixtures/         Sample PDF, DOCX, XLSX, scanned image
+│   ├── Dockerfile            Development and production images
+│   ├── CLAUDE.md             Rules for this service
+│   ├── package.json
+│   ├── tsconfig.json
+│   ├── eslint.config.js
+│   └── vitest.config.ts
+├── api/
+│   ├── app/Assistant/        Controllers, Services, Jobs, AiServiceClient, CitationMapper
+│   ├── database/migrations/  vector extension, document_chunks, document_ingestions
+│   └── tests/                Feature/Assistant, Unit/Assistant
+├── web/
+│   └── src/features/assistant/   "Ask AI" panel, stream client, citation list
+├── compose.yaml              Adds the internal ai service; pgsql image with pgvector
+└── .env.example              AI_SERVICE_URL, AI_SERVICE_TOKEN, provider keys for ai only
+```
+
+**Ownership**
+
+- `ai/` owns extraction, chunking, embeddings, retrieval, and the provider calls.
+- `api/` owns the schema, authorization, quotas, the ingestion job, and the public endpoint.
+- `web/` owns only the panel; it talks to `/api`, never to the AI service.
+- Laravel migrations own every table, including the ones the AI service writes.
+
 **Implementation**
 
 - [ ] **A. Service skeleton** - `ai/` with Fastify, strict TypeScript, ESLint, and Vitest; `GET /health`; Dockerfile and internal `ai` service in `compose.yaml`; `AI_SERVICE_URL` and `AI_SERVICE_TOKEN` in `.env.example`; CI runs its checks; `ai/CLAUDE.md` and the root repo map updated.
