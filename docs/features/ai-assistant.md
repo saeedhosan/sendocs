@@ -1,6 +1,6 @@
-# Ask AI Assistant - Technical Design
+# AI Assistant - Technical Design
 
-The Ask AI assistant lets an owner ask a question about one request's uploaded files and get a streamed answer that cites the file and page it came from. Answers come only from that request's files, and when the files do not hold the answer, the answer says so. This document covers ingestion, retrieval, answering, the internal AI service, and its limits. Plan quotas live in subscription.md.
+The AI assistant lets an owner ask a question about one request's uploaded files and get a streamed answer that cites the file and page it came from. Answers come only from that request's files, and when the files do not hold the answer, the answer says so. This document covers ingestion, retrieval, answering, the internal AI service, and its limits. Plan quotas live in subscription.md.
 
 > References: docs/features/document-requests.md, docs/features/owner-dashboard.md, docs/features/auth-and-access.md, docs/subscription.md, docs/decisions.md (TD-011), GitHub issue #188
 
