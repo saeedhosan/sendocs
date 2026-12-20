@@ -60,7 +60,7 @@ services:
         depends_on:
             pgsql:
                 condition: service_healthy
-            object-storage-init:
+            buckets:
                 condition: service_completed_successfully
             redis:
                 condition: service_healthy
@@ -97,7 +97,7 @@ services:
         depends_on:
             pgsql:
                 condition: service_healthy
-            object-storage-init:
+            buckets:
                 condition: service_completed_successfully
             redis:
                 condition: service_healthy
@@ -131,7 +131,7 @@ services:
         depends_on:
             pgsql:
                 condition: service_healthy
-            object-storage-init:
+            buckets:
                 condition: service_completed_successfully
             redis:
                 condition: service_healthy
@@ -205,7 +205,7 @@ services:
             - rustfs-data:/data
         restart: unless-stopped
 
-    object-storage-init:
+    buckets:
         image: amazon/aws-cli:2.27.41
         entrypoint: [ "/bin/sh", "-c" ]
         command:
