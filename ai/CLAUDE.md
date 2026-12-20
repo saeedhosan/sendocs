@@ -8,6 +8,9 @@ Internal service for the AI assistant (Ask AI). Fastify 5, strict TypeScript 6. 
 - `app/foundation/server.ts` - low-level Fastify setup: create, listen, graceful shutdown.
 - `config/` - one file per area, like Laravel's `config/`: a default-exported object with a comment block per key, read through `env()` from `app/support/env.ts`. Shared keys (`APP_ENV`, `APP_DEBUG`, `LOG_LEVEL`) come from the root `.env`; keys for this service only use the `AI_` prefix.
 - `routes/` - route files; `health.ts` serves `GET /health`.
+- `app/models/` - Drizzle tables. `app/providers/database.ts` - `db()`, one pooled connection per process, closed on shutdown.
+- `docker/` - Docker-only scripts; `db-setup.sh` creates the database and role.
+- `database/` - `migrations/` (from `bun run db:generate`), `migrate.ts` (production migrator, `bun run db:migrate:dist`). In development, `bun run db:migrate` runs `drizzle-kit migrate`; both use the same migrations table. In Docker, the pgsql service runs `docker/db-setup.sh` when its volume is first created, and `docker compose run --rm migrate --ai` migrates; on an older volume, run `docker compose exec pgsql sh /docker-entrypoint-initdb.d/ai-database.sh` once.
 - Other folders follow the tree in the design doc; empty ones keep a `.gitkeep`.
 
 ## Conventions
@@ -18,10 +21,12 @@ Internal service for the AI assistant (Ask AI). Fastify 5, strict TypeScript 6. 
 - Production runs compiled JS from `dist/`, never `.ts`.
 - Portable code only: use web standards and `node:` built-ins that Bun and Deno support; no `Bun.*` or `Deno.*` APIs.
 - Internal only: every route except `GET /health` will check `AI_SERVICE_TOKEN`.
+- Owner isolation: every `document_chunks` query is scoped to one owner and request in one place; never query it directly from a route or action.
 
 ## Tests
 
-- `tests/unit/` - pure logic. `tests/feature/` - routes through `app.inject()`.
+- `tests/unit/` - pure logic. `tests/feature/` - routes through `app.inject()` and the AI database.
+- Tests use the in-memory `pglite` connection (`AI_DB_CONNECTION` in `vitest.config.ts`), like Laravel's in-memory SQLite; no database server needed.
 
 ```bash
 bun run dev                              # tsx watch

@@ -28,7 +28,7 @@ All services run through the root `compose.yaml` (api, worker, scheduler, web, a
 ```bash
 cp -n .env.example .env
 docker compose build
-docker compose run --rm migrate
+docker compose run --rm migrate               # API and AI; --api or --ai for one
 docker compose up -d                          # web :3000, api :8000
 docker compose run --rm api composer test     # Pint, Rector, PHPStan, type coverage, Pest
 docker compose run --rm web bun run test      # tsc, ESLint, Vitest, Playwright

@@ -533,7 +533,7 @@ Add a separate **Node.js + TypeScript service (Fastify)** in `ai/`, with **its o
 
 - TypeScript is already used in `web/`, and its AI SDKs and streaming support are mature.
 - Search never crosses requests, so ranking a few hundred rows in memory is fast enough.
-- Plain arrays run on any PostgreSQL; scoped queries and RLS cover owner isolation.
+- Plain arrays run on any PostgreSQL; an owner scope in the service covers isolation.
 - Separate databases keep each service's data private and its schema independent.
 
 ### Consequences
