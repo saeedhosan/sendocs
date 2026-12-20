@@ -1,6 +1,6 @@
 # AI Assistant - Technical Design
 
-The AI assistant lets an owner ask a question about one request's uploaded files and get a streamed answer that cites the file and page it came from. It answers only from that request's files and says so when they do not hold the answer.
+The AI assistant lets an owner ask a question about one request's uploaded files and get a streamed answer that cites the file and page it came from. It answers only from that request's files and says so when they do not hold the answer. In the UI it is the "Ask AI" panel.
 
 > References: docs/features/document-requests.md, docs/features/owner-dashboard.md, docs/features/auth-and-access.md, docs/subscription.md, docs/decisions.md (TD-011), issue #188
 
@@ -18,24 +18,24 @@ The AI assistant lets an owner ask a question about one request's uploaded files
 ### Out of Scope
 
 - Monthly question quotas per plan, owned by subscription.md.
-- Upload validation, storage, and signed URLs covered by document-requests.md.
-- Request detail layout outside the panel covered by owner-dashboard.md.
-- Sessions and CSRF covered by auth-and-access.md.
+- Upload validation, storage, and signed URLs, owned by document-requests.md.
+- Request detail layout outside the panel, owned by owner-dashboard.md.
+- Sessions and CSRF, owned by auth-and-access.md.
 - Any AI access from the client portal.
-- Questions across several requests, stored history, and follow-up memory.
+- Questions across several requests, stored history, and follow-ups.
 - OCR for scanned files in the first version.
-- Summaries, extraction to forms, or any AI write action.
+- Summaries, form extraction, or any AI write action.
 
 ## UX and UI
 
 **Routes**
 
-- None of its own; the "Ask AI" panel lives on `/requests/{id}`.
+- None of its own; the Ask AI panel lives on `/requests/{id}`.
 
 **User Flow**
 
 ```text
-Owner Opens "Ask AI" on a Request (First Time)
+Owner Opens Ask AI on a Request (First Time)
   |
 API Enables the Assistant and Queues Ingestion for Uploaded Files
   |
@@ -52,7 +52,7 @@ Owner Opens a Cited File Through Its Signed URL
 
 **Foundation Screens**
 
-- "Ask AI" panel: one text field, a send button, and the streamed answer.
+- Ask AI panel: one text field, a send button, and the streamed answer.
 - Citation list: item label, file name, and page.
 - Per-item badge: processing, ready, failed, or not supported.
 
@@ -69,18 +69,18 @@ Owner Opens a Cited File Through Its Signed URL
 
 **document_chunks**
 
-| Column            | Type          | Key / Constraint             | Purpose                         |
-| ----------------- | ------------- | ---------------------------- | ------------------------------- |
-| `id`              | `UUID`        | `PK`                         | Chunk identifier.               |
-| `document_id`     | `UUID`        | `FK > documents.id`, cascade | Source document.                |
-| `position`        | `INTEGER`     | `NOT NULL`                   | Order within the document.      |
-| `page`            | `INTEGER`     | nullable                     | Source page; null if no pages.  |
-| `content`         | `TEXT`        | `NOT NULL`                   | Chunk text.                     |
-| `token_count`     | `INTEGER`     | `NOT NULL`                   | Context budgeting.              |
-| `embedding`       | `REAL[]`      | `NOT NULL`                   | Embedding numbers.              |
-| `embedding_model` | `VARCHAR 100` | `NOT NULL`                   | Model and version that made it. |
-| `embedding_dims`  | `SMALLINT`    | `NOT NULL`                   | Length, checked on write.       |
-| `created_at`      | `TIMESTAMPTZ` | `NOT NULL`                   | Ingestion time.                 |
+| Column            | Type          | Key / Constraint             | Purpose                          |
+| ----------------- | ------------- | ---------------------------- | -------------------------------- |
+| `id`              | `UUID`        | `PK`                         | Chunk identifier.                |
+| `document_id`     | `UUID`        | `FK > documents.id`, cascade | Source document.                 |
+| `position`        | `INTEGER`     | `NOT NULL`                   | Order within the document.       |
+| `page`            | `INTEGER`     | nullable                     | Source page; null if no pages.   |
+| `content`         | `TEXT`        | `NOT NULL`                   | Chunk text.                      |
+| `token_count`     | `INTEGER`     | `NOT NULL`                   | Context budgeting.               |
+| `embedding`       | `REAL[]`      | `NOT NULL`                   | Embedding vector.                |
+| `embedding_model` | `VARCHAR 100` | `NOT NULL`                   | Model and version that made it.  |
+| `embedding_dims`  | `SMALLINT`    | `NOT NULL`                   | Vector length, checked on write. |
+| `created_at`      | `TIMESTAMPTZ` | `NOT NULL`                   | Ingestion time.                  |
 
 **document_ingestions**
 
@@ -90,31 +90,70 @@ Owner Opens a Cited File Through Its Signed URL
 | `status`          | `VARCHAR 20`  | `NOT NULL`                         | `pending`, `processing`, `ready`, `failed`, `unsupported`, `stale`. |
 | `error_code`      | `VARCHAR 50`  | nullable                           | Why it failed or is unsupported.                                    |
 | `attempts`        | `SMALLINT`    | `NOT NULL`                         | Job attempts.                                                       |
-| `generation`      | `INTEGER`     | `NOT NULL`, default 0              | Bumped on every dispatch; a job may only write its own generation.  |
+| `generation`      | `INTEGER`     | `NOT NULL`, default 0              | Bumped on every dispatch; a job writes only its own generation.     |
 | `lease_until`     | `TIMESTAMPTZ` | nullable                           | When the running job's claim expires.                               |
 | `embedding_model` | `VARCHAR 100` | nullable                           | Model the `ready` chunks were made with.                            |
 | `updated_at`      | `TIMESTAMPTZ` | `NOT NULL`                         | Last change.                                                        |
 
+**ai_usage_events**
+
+| Column           | Type          | Key / Constraint   | Purpose                                       |
+| ---------------- | ------------- | ------------------ | --------------------------------------------- |
+| `id`             | `UUID`        | `PK`               | The provider call's `call_id`.                |
+| `owner_id`       | `UUID`        | `NOT NULL`, no FK  | Who it was for.                               |
+| `request_id`     | `UUID`        | `NOT NULL`, no FK  | Which request.                                |
+| `kind`           | `VARCHAR 20`  | `NOT NULL`, check  | `embed_document`, `embed_question`, `answer`. |
+| `model`          | `VARCHAR 100` | `NOT NULL`         | Provider model used.                          |
+| `input_tokens`   | `INTEGER`     | `NOT NULL`, `>= 0` | Tokens sent.                                  |
+| `output_tokens`  | `INTEGER`     | `NOT NULL`, `>= 0` | Tokens returned.                              |
+| `cost_micros`    | `BIGINT`      | `NOT NULL`, `>= 0` | Cost in millionths of a dollar.               |
+| `latency_ms`     | `INTEGER`     | `NOT NULL`         | Total call time.                              |
+| `first_token_ms` | `INTEGER`     | nullable           | Time to first streamed token; `answer` only.  |
+| `status`         | `VARCHAR 20`  | `NOT NULL`, check  | `ok`, `failed`, `not_found`.                  |
+| `error_code`     | `VARCHAR 50`  | nullable           | Failure reason, if any.                       |
+| `created_at`     | `TIMESTAMPTZ` | `NOT NULL`         | When it happened.                             |
+
+**ai_budget_days**
+
+| Column            | Type          | Key / Constraint              | Purpose                     |
+| ----------------- | ------------- | ----------------------------- | --------------------------- |
+| `day`             | `DATE`        | `PK` (UTC day)                | Budget day.                 |
+| `reserved_micros` | `BIGINT`      | `NOT NULL`, default 0, `>= 0` | Cost held by running calls. |
+| `spent_micros`    | `BIGINT`      | `NOT NULL`, default 0, `>= 0` | Actual cost recorded.       |
+| `updated_at`      | `TIMESTAMPTZ` | `NOT NULL`                    | Last change.                |
+
+**ai_budget_reservations**
+
+| Column          | Type          | Key / Constraint          | Purpose                          |
+| --------------- | ------------- | ------------------------- | -------------------------------- |
+| `call_id`       | `UUID`        | `PK`                      | One id per provider call.        |
+| `day`           | `DATE`        | `FK > ai_budget_days.day` | Day the cost belongs to.         |
+| `max_micros`    | `BIGINT`      | `NOT NULL`, `>= 0`        | Amount reserved.                 |
+| `actual_micros` | `BIGINT`      | nullable, `>= 0`          | Actual cost, set once on settle. |
+| `settled_at`    | `TIMESTAMPTZ` | nullable                  | Set once; null means still open. |
+
 **Indexes:**
 
 - `document_chunks (document_id, position)` unique - idempotent re-ingestion
+- `ai_usage_events (owner_id, created_at)` - quotas and per-owner usage
+- `ai_usage_events (request_id)` - per-request usage
+- `ai_usage_events (created_at)` - purging
+
+**Relationships:**
+
+- `documents` **1:N** `document_chunks`
+- `documents` **1:1** `document_ingestions`
+- `ai_budget_days` **1:N** `ai_budget_reservations`
 
 **Rules:**
 
 - `document_requests` gains `assistant_enabled_at` (`TIMESTAMPTZ`, nullable), set the first time the owner opens Ask AI.
-- Laravel migrations own every AI schema change: the `assistant_enabled_at` column and the `document_chunks`, `document_ingestions`, `ai_usage_events`, `ai_budget_days`, and `ai_budget_reservations` tables. No PostgreSQL extension is needed.
-- `ai_usage_events`, `ai_budget_days`, and `ai_budget_reservations` are fully defined under Observability and Answering.
-- Embeddings are plain `REAL[]`; similarity is computed in the AI service.
-- Cascading foreign keys delete chunks with their document or request.
-- **Tenant integrity:** chunks store only `document_id`; request and owner are never copied. They are reached through the existing foreign keys `documents > request_items > document_requests`, so they cannot disagree.
-- Every search joins that path and filters on `document_requests.id` and `document_requests.owner_id`, using the existing indexes.
-- **Row-Level Security (safety net):** `document_chunks` and `document_ingestions` have RLS enabled and forced. On each, one policy allows reads and writes only when the row's document belongs to a request whose `owner_id = current_setting('app.owner_id', true)::uuid`. The `true` makes a missing setting return `NULL` instead of an error, so the policy simply matches nothing.
-- The AI service runs every transaction with `SET LOCAL app.owner_id = :ownerId`, taken from the API's call; with no value set, the policy matches nothing.
-- The AI role is not the table owner, not a superuser, and has no `BYPASSRLS`, so it cannot skip the policy. Laravel's own role owns the table for migrations and cascade deletes.
-- **Trust boundary:** only the API can reach the AI service (internal network, no published port). Every endpoint except `GET /health` checks `AI_SERVICE_TOKEN` with a constant-time compare. The `ownerId` the service uses for RLS is always the owner of the authenticated session, resolved by the API; it is never read from browser input.
-- RLS catches a query that forgets its filter. It does not stop a fully compromised AI service from setting another owner id; the service token, network isolation, and the API's ownership check cover that.
-- The AI service's database role can read and write `document_chunks`, `document_ingestions`, `ai_usage_events`, `ai_budget_days`, and `ai_budget_reservations`, and read only the key columns of `documents`, `request_items`, and `document_requests` (column grants) for scoping.
-- No questions or answers are stored.
+- Laravel migrations own every AI schema change. No PostgreSQL extension is needed.
+- Chunks store only `document_id`. Request and owner are reached through `documents > request_items > document_requests`, so they can never disagree.
+- Usage events have no foreign keys, so deleting a request never fails or cascades into usage history. Account deletion deletes that owner's rows; the scheduler purges the rest after 90 days.
+- No question, answer, or file text is stored outside `document_chunks`.
+
+> Chunks and ingestions cascade with their document, so deleting a document or request removes them in the same statement.
 
 ## API Design
 
@@ -125,7 +164,7 @@ Owner Opens a Cited File Through Its Signed URL
 - **Payload:** none; session cookie plus CSRF header
 - **Response:** `200` - `assistantEnabledAt` and each item's `qaStatus`
 - **Behavior:** idempotent; the first call queues ingestion for every uploaded file
-- **Failure:** `401`, `403`, `404`, `409` (quota), `429` - see Error Handling
+- **Failure:** `401`, `403`, `404`, `409`, `429` - see Error Handling
 
 **POST /api/v1/requests/{id}/questions** - Ask a question and stream the answer.
 
@@ -150,21 +189,20 @@ Owner Opens a Cited File Through Its Signed URL
 
 ### API Gateway
 
-The browser never calls the AI service. It calls `/api`, and the Laravel API calls the AI service on the internal network.
+The browser never calls the AI service. The Laravel API is a thin bridge with no AI logic.
 
 ```text
 Request:   UI  ->  API (guards, forward)  ->  AI service (does the AI work)
 Response:  AI service  ->  API (relay, map citations)  ->  UI
 ```
 
-- The API checks session, CSRF, ownership, readiness, quota, and rate limit before calling.
-- It sends the owner id from the session and adds `AI_SERVICE_TOKEN`.
-- It relays the stream, maps citations to item labels, and turns AI failures into `503 ai_unavailable`.
-- The AI service has no published port and no proxy route.
+- Guards: session, CSRF, ownership, readiness, monthly quota, and rate limit, before any AI call.
+- Forward: the owner id from the session plus `AI_SERVICE_TOKEN`.
+- Relay: the stream, with citations mapped to item labels; AI failures become `503 ai_unavailable`.
 
 ### Internal AI Service
 
-Called only by the API gateway, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SERVICE_TOKEN>`.
+Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SERVICE_TOKEN>`.
 
 | Endpoint          | Payload                                                         | Response                                       |
 | ----------------- | --------------------------------------------------------------- | ---------------------------------------------- |
@@ -178,71 +216,73 @@ Called only by the API gateway, at `AI_SERVICE_URL`, with `Authorization: Bearer
 
 - **AssistantController** - `enable(Request $r, string $id): JsonResponse`
 - **QuestionController** - `store(Request $r, string $id): StreamedResponse`
-- **QuestionService** - authorize, check readiness and quota, relay the stream.
+- **QuestionService** - Authorize, check readiness and quota, relay the stream.
 - **AiServiceClient** - `ingest(Document $d, string $url)`, `answer(DocumentRequest $r, string $q)`
-- **IngestDocumentJob** - runs on the `ai` queue; `failed()` marks the ingestion `failed`.
-- **CitationMapper** - maps `documentId` to item label and file name.
+- **IngestDocumentJob** - Runs on the `ai` queue; `failed()` marks the ingestion `failed`.
+- **CitationMapper** - Maps `documentId` to item label and file name.
 
 **AI Service (TypeScript)**
 
+- **Models** - Builds the embedding and chat models with the Vercel AI SDK, for the provider in `AI_PROVIDER`.
 - **Extractor** - `extract(stream, mimeType): Promise<Page[]>`
 - **Chunker** - `chunk(pages): Chunk[]`
-- **Models** - one module that builds the embedding and chat models with the Vercel AI SDK (`ai` package); the provider comes from `AI_PROVIDER` (`openai` via `@ai-sdk/openai`, or `google` via `@ai-sdk/google`). Google's free tier suits local testing and the early MVP with test files only, since free-tier data may be used for training; production uses a paid key.
 - **ChunkStore** - `replace(documentId, chunks)`, `search(requestId, ownerId, vector, k)`
-- **Answerer** - builds the prompt, streams the answer, checks citations.
+- **Answerer** - Builds the prompt, streams the answer, checks citations.
 
 ## Low-Level Design
 
+**Models and Providers**
+
+- Model calls use the Vercel AI SDK (`ai`): `embedMany`, `embed`, `streamText`, and `cosineSimilarity`.
+- `AI_PROVIDER` picks `openai` (`@ai-sdk/openai`) or `google` (`@ai-sdk/google`); no other code changes.
+- Google's free tier is for local testing and the early MVP, with test files only, since free-tier data may be used for training. Production uses a paid key.
+- `AI_EMBEDDING_MODEL` names the embedding model and version, and `AI_EMBEDDING_DIMS` its vector length. Both live in the shared root `.env`.
+
 **Ingestion**
 
-- Nothing is embedded until the owner opens Ask AI on that request.
-- Enabling inserts a `pending` ingestion row per uploaded file and dispatches jobs after commit.
-- After that, each new upload to the same request is ingested the same way.
-- Requests never opened in Ask AI send no file text to the provider.
+- Nothing is embedded until the owner opens Ask AI on that request, so unused requests send no file text to the provider.
+- Enabling inserts a `pending` row per uploaded file and dispatches jobs after commit; later uploads to the request are ingested the same way.
 - The job sends a fresh signed URL, never a storage key or credential.
-- **Claim:** a job starts with `UPDATE ... SET status = 'processing', lease_until = now() + 15 min WHERE document_id = ? AND generation = ? AND status IN ('pending', 'stale')`; no row means another job owns it, and this one exits.
-- **Write:** chunks are replaced and the row set to `ready` in one transaction that first checks `generation` still matches; if not, it rolls back, so an old job can never overwrite a newer result.
-- **Self-stop:** a job aborts itself when its lease passes (the lease is longer than the parse and embed timeouts).
-- **Reset:** the scheduler resets only rows whose `lease_until` has passed, bumping `generation` and redispatching; after 3 attempts the row is `failed`.
-- **Model change:** every minute the scheduler marks `ready` rows whose `embedding_model` differs from `AI_EMBEDDING_MODEL` as `stale`, bumping `generation` so in-flight jobs for the old model cannot write.
-- **Stale dispatch:** the same scheduler run dispatches `stale` rows in batches of 100 per minute, so a model change re-embeds everything without a burst.
-- `AI_EMBEDDING_MODEL` is in the shared root `.env`, read by both the API and the AI service.
-- Extraction: PDF text by page; DOCX and TXT as plain text; XLSX and CSV as rows.
-- Images and PDFs with no text layer are `unsupported`; empty text is `unsupported` (`no_text`).
-- Chunks are about 800 tokens with 100 overlap and never cross a page.
-- Re-ingestion replaces a document's chunks in one transaction.
-- A document deleted mid-job fails the foreign key, and the job ends quietly.
+- **Claim:** `UPDATE ... SET status = 'processing', lease_until = now() + 15 min WHERE document_id = ? AND generation = ? AND status IN ('pending', 'stale')`. No row means another job owns it, and this one exits.
+- **Write:** chunks are replaced and the row set to `ready` in one transaction that first checks `generation` still matches, so an old job never overwrites a newer result.
+- **Self-stop:** a job aborts when its lease passes; the lease is longer than the parse and embed timeouts.
+- **Reset:** the scheduler resets rows whose lease has passed, bumping `generation` and redispatching; after 3 attempts the row is `failed`.
 - Provider failures retry 3 times with backoff, then `failed`.
+- A document deleted mid-job fails the foreign key, and the job ends quietly.
+
+**Extraction and Chunking**
+
+- PDF text by page; DOCX and TXT as plain text; XLSX and CSV as rows.
+- Images, PDFs with no text layer, and empty text are `unsupported`.
+- Chunks are about 800 tokens with 100 overlap and never cross a page.
 
 **File Download and Parsing**
 
-- The download URL must be `https` on the configured storage host (`AI_STORAGE_HOSTS`); anything else is refused.
-- Redirects are not followed.
+- The URL must be `https` on a host in `AI_STORAGE_HOSTS`; redirects are not followed.
 - Timeouts: 5 s to connect, 60 s total.
 - Size is checked while streaming against the plan's file-size limit (subscription.md).
-- Limits: 300 PDF pages, 2 million extracted characters, 50 MB uncompressed for DOCX and XLSX (zip bombs).
-- Parsing runs in a separate child process, not a thread: non-root, no network, no secrets in its environment, a read-only filesystem except a temp dir, and OS limits on memory (512 MB) and CPU time (60 s).
-- The parent kills it on timeout or crash; the file is `unsupported` with a reason, and the service keeps running.
-- The `ai` container itself runs non-root with memory and CPU limits in `compose.yaml`.
+- Limits: 300 PDF pages, 2 million extracted characters, 50 MB uncompressed for DOCX and XLSX.
+- Parsing runs in a child process: non-root, no network, no secrets, read-only filesystem except a temp dir, 512 MB memory, 60 s CPU.
+- On timeout or crash the parent kills it and marks the file `unsupported`; the service keeps running.
+- The `ai` container runs non-root with memory and CPU limits in `compose.yaml`.
 
-**Embedding Compatibility**
+**Embedding Model Change**
 
-- `AI_EMBEDDING_MODEL` names the model and version; its length is `AI_EMBEDDING_DIMS`.
 - A vector whose length differs from `AI_EMBEDDING_DIMS` is rejected on write.
-- Search reads only chunks whose `embedding_model` matches the current model.
-- Changing the model makes ingestions `stale` (see Ingestion); they are re-embedded in the background, and the panel shows "Preparing your files" until done.
+- Search reads only chunks made by the current `AI_EMBEDDING_MODEL`.
+- Every minute the scheduler marks `ready` rows from another model `stale`, bumping `generation`, and dispatches `stale` rows 100 at a time.
+- The panel shows "Preparing your files" until re-embedding is done.
 
 **Asking**
 
-- The API checks session, CSRF, and ownership (404 otherwise).
-- It requires at least one `ready` document, then the question quota.
+- The API checks session, CSRF, and ownership, then requires one `ready` document, then the quota.
 - Expired or revoked requests can still be asked about.
 - If the browser disconnects, the API closes the upstream stream.
 
 **Retrieval**
 
-- The question is embedded with the chunk model.
-- Search loads the chunks joined to the request and its owner, ranks them with the AI SDK's `cosineSimilarity` in the AI service, and keeps the top 8.
+- The question is embedded with the current embedding model.
+- The AI service loads the request's chunks through the owner join, ranks them by cosine similarity, and keeps the top 8.
 - Hits below a similarity floor are dropped; none left means "not found" with no chat call.
 
 **Answering**
@@ -251,18 +291,12 @@ Called only by the API gateway, at `AI_SERVICE_URL`, with `Authorization: Bearer
 - Excerpts are passed as quoted data; the model has no tools.
 - Citation numbers with no matching excerpt are dropped.
 - Answers are capped at 800 output tokens.
-- A daily global spend cap (`AI_DAILY_BUDGET_USD`) is enforced by reservation in `ai_budget_days`:
 
-| Column            | Type          | Key / Constraint              | Purpose                     |
-| ----------------- | ------------- | ----------------------------- | --------------------------- |
-| `day`             | `DATE`        | `PK` (UTC day)                | Budget day.                 |
-| `reserved_micros` | `BIGINT`      | `NOT NULL`, default 0, `>= 0` | Cost held by running calls. |
-| `spent_micros`    | `BIGINT`      | `NOT NULL`, default 0, `>= 0` | Actual cost recorded.       |
-| `updated_at`      | `TIMESTAMPTZ` | `NOT NULL`                    | Last change.                |
+**Daily Budget**
 
-- **Every paid call** reserves and settles against this one budget: document embeddings (ingestion), question embeddings (retrieval), and answer generation.
-- **Bounding `:max`:** input tokens are counted before the call; `:max = (input tokens x input price + max output tokens x output price) x 1.1`. Embeddings have no output tokens; answers are capped at 800 output tokens, so the actual cost cannot exceed `:max` except for tokenizer drift, which the 10% margin covers. Actual cost is always recorded, even in that rare case.
-- **Reserve** (cap enforced on both the insert and the update path):
+- `AI_DAILY_BUDGET_USD` caps global spend per UTC day. Every paid call (document embedding, question embedding, answer) reserves before and settles after.
+- **Max cost:** input tokens are counted first; `:max = (input tokens x input price + max output tokens x output price) x 1.1`. Embeddings have no output tokens, and the 10% covers tokenizer drift.
+- **Reserve:** one statement that enforces the cap on both the insert and the update path, plus an `ai_budget_reservations` row in the same transaction. Concurrent callers serialize on the day row; no row returned means the budget is full.
 
 ```sql
 INSERT INTO ai_budget_days (day, reserved_micros, spent_micros, updated_at)
@@ -276,18 +310,7 @@ ON CONFLICT (day) DO UPDATE
 RETURNING day;
 ```
 
-- Concurrent callers serialize on the row; no row returned means the budget is full.
-- **Reservation record:** each reserve also inserts a row in `ai_budget_reservations` in the same transaction:
-
-| Column          | Type          | Key / Constraint          | Purpose                          |
-| --------------- | ------------- | ------------------------- | -------------------------------- |
-| `call_id`       | `UUID`        | `PK`                      | One id per provider call.        |
-| `day`           | `DATE`        | `FK > ai_budget_days.day` | Day the cost belongs to.         |
-| `max_micros`    | `BIGINT`      | `NOT NULL`, `>= 0`        | Amount reserved.                 |
-| `actual_micros` | `BIGINT`      | nullable, `>= 0`          | Actual cost, set once on settle. |
-| `settled_at`    | `TIMESTAMPTZ` | nullable                  | Set once; null means still open. |
-
-- **Settle (idempotent):** one transaction, keyed by `call_id`:
+- **Settle:** idempotent by `call_id`; a repeated settle finds `settled_at` set and changes nothing. The same `call_id` is the `ai_usage_events` id, so usage is written once too.
 
 ```sql
 WITH r AS (
@@ -304,16 +327,14 @@ UPDATE ai_budget_days d
  WHERE d.day = r.day;
 ```
 
-- A retried or duplicated settle finds `settled_at` already set, updates nothing, and charges nothing twice.
-- The same `call_id` is the `id` of the matching `ai_usage_events` row, so usage is written once too.
-- Settling runs even when the call failed after using tokens. Open reservations older than one hour are settled by the scheduler at their `max_micros`, so a crashed call is charged its worst case and its hold is released.
-- **Overruns:** if `actual` exceeds `max`, the full actual is still recorded, never trimmed. To keep the cap from being exceeded, reservations check against `cap - AI_BUDGET_HEADROOM_USD` (default 5% of the cap), which absorbs the bounded overrun of in-flight calls. Any overrun is logged with its `call_id` and raises an alert, and once `spent` reaches the cap every new reservation fails.
-- **Budget full:** a question returns `503 ai_unavailable`; an ingestion job is released back to the queue with a delay instead of failing, and resumes the next day.
+- Failed calls that used tokens still settle at their actual cost. The scheduler settles reservations open over one hour at `max_micros`.
+- **Overruns:** the actual cost is always recorded, never trimmed. `AI_BUDGET_HEADROOM_USD` (default 5% of the cap) absorbs in-flight overruns; any overrun is logged with its `call_id` and alerts.
+- **Budget full:** a question returns `503 ai_unavailable`; an ingestion job is released with a delay and resumes the next day.
 - Per-owner limits are the plan quotas.
 
 **Streaming**
 
-- Server-Sent Events from AI service to API to browser.
+- Server-Sent Events from the AI service through the API to the browser.
 - The route sends `X-Accel-Buffering: no` and `Cache-Control: no-cache`.
 - The existing `/api` proxy is reused; the AI service gets no proxy route.
 
@@ -328,7 +349,7 @@ UPDATE ai_budget_days d
 **Plain Arrays, Similarity in the Service**
 
 - Benefit: runs on any PostgreSQL with no extension; deletion is a cascade.
-- Cost: chunks for one request are loaded and ranked in memory.
+- Cost: a request's chunks are loaded and ranked in memory.
 - Fits because search never crosses requests, so it ranks a few hundred rows at most.
 - Alternative: `pgvector`, deferred until search spans requests or requests grow large.
 - Alternative: a hosted vector database, rejected because isolation and deletion would span two systems.
@@ -347,43 +368,54 @@ UPDATE ai_budget_days d
 
 ## Security
 
-- **Isolation** - every search joins chunks to the request and filters on its id and owner; the owner id comes from the session.
-- **Not found** - another owner's request returns 404, like a missing id.
-- **Network** - the AI service has no published port or proxy route, and checks `AI_SERVICE_TOKEN`.
-- **Secrets** - the provider key lives only in the AI service env.
-- **Database** - the AI service role cannot read users, sessions, tokens, storage keys, or file names.
-- **Untrusted files** - client text may contain prompt injection; the model has no tools, the answer renders as escaped plain text, and the API rebuilds citations from its own rows.
-- **Provider** - file text is sent only to embed and to answer; retention follows the provider's API terms, stated on the panel.
-- **Logging** - no questions, answers, chunk text, or signed URLs.
-- **Portal** - has no route to the assistant.
+**Owner Isolation**
+
+- Every search joins chunks to the request and filters on its id and `owner_id`; the owner id comes from the session, never from browser input.
+- Another owner's request returns 404, like a missing id.
+- The portal has no route to the assistant.
+
+**Row-Level Security**
+
+- RLS is enabled and forced on `document_chunks` and `document_ingestions`. Rows are visible only when their document's request has `owner_id = current_setting('app.owner_id', true)::uuid`.
+- The AI service runs `SET LOCAL app.owner_id` in every transaction; with no value set, the policy matches nothing.
+- The AI role is not the table owner, not a superuser, and has no `BYPASSRLS`. Laravel's role owns the tables for migrations and cascades.
+- RLS catches a query that forgets its filter; it does not stop a compromised service from setting another owner id. The service token and network isolation cover that.
+
+**Service Boundary**
+
+- The AI service is internal only: no published port and no proxy route.
+- Every endpoint except `GET /health` checks `AI_SERVICE_TOKEN` with a constant-time compare.
+- The provider key lives only in the AI service env.
+- The AI database role can write only the five AI tables, and read only the key columns of `documents`, `request_items`, and `document_requests`. It cannot read users, sessions, tokens, storage keys, or file names.
+
+**Provider and Logging**
+
+- File text is sent only to embed and to answer; retention follows the provider's API terms, stated on the panel.
+- Logs never carry questions, answers, chunk text, or signed URLs.
 
 ### AI Security
 
-Each threat has a defense and a test that proves it.
-
-| Threat                 | Defense                                                                                                             | Proven by                                              |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
-| Prompt injection       | Excerpts passed as quoted data; fixed system prompt; model has no tools                                             | Eval cases with planted instructions in files          |
-| Data leakage           | Answers use only retrieved excerpts; no system prompt, keys, or ids in context                                      | Eval cases asking for the prompt, keys, or other files |
-| Cross-tenant retrieval | Chunks reach their owner only through foreign keys; search filters on the session's owner; RLS policy as a backstop | Pest test: two owners, identical files, zero overlap   |
-| Forged citations       | API rebuilds citations from its own rows; unknown numbers dropped                                                   | Unit test with an answer citing `[99]`                 |
-| Unsafe output          | Answer rendered as escaped plain text, no links or HTML                                                             | Playwright test with a file containing HTML and links  |
-| Oversized input        | Question capped at 500 characters; at most 8 excerpts                                                               | Pest validation test                                   |
-
-- Injection and leakage cases live in the evaluation set and must all pass before a prompt or model change ships.
+| Threat                 | Defense                                                                          | Proven by                                              |
+| ---------------------- | -------------------------------------------------------------------------------- | ------------------------------------------------------ |
+| Prompt injection       | Excerpts passed as quoted data; fixed system prompt; model has no tools          | Eval cases with planted instructions in files          |
+| Data leakage           | Answers use only retrieved excerpts; no system prompt, keys, or ids in context   | Eval cases asking for the prompt, keys, or other files |
+| Cross-tenant retrieval | Owner reached only through foreign keys; session owner filter; RLS as a backstop | Pest test: two owners, identical files, zero overlap   |
+| Forged citations       | API rebuilds citations from its own rows; unknown numbers dropped                | Unit test with an answer citing `[99]`                 |
+| Unsafe output          | Answer rendered as escaped plain text, no links or HTML                          | Playwright test with a file containing HTML and links  |
+| Oversized input        | Question capped at 500 characters; at most 8 excerpts                            | Pest validation test                                   |
 
 **Expected Behavior Under Attack**
 
 These controls reduce risk; they do not make the model immune. When an answer fails a check, the safe result wins:
 
-- **No valid citation** - an answer that claims `found` but cites nothing valid is replaced by the "not found" text.
-- **Prompt leak** - a canary string in the system prompt; if it appears in the output, the answer is withheld with `error` code `answer_blocked` and logged.
-- **Links or markup** - stripped before display; the answer is plain text only.
-- **Residual risk** - a file can still mislead answers about its own request. The panel says answers come from client files, and every claim links to its source page for the owner to check.
+- **No valid citation** - an answer that claims `found` but cites nothing valid becomes the "not found" text.
+- **Prompt leak** - a canary string sits in the system prompt; if it appears in the output, the answer is withheld with `answer_blocked` and logged.
+- **Links or markup** - stripped; the answer is plain text only.
+- **Residual risk** - a file can still mislead answers about its own request. The panel says answers come from client files, and every claim links to its source page.
 
 ## Performance
 
-- **Ingestion** - off the request path on a separate `ai` queue with its own worker, only for enabled requests.
+- **Ingestion** - off the request path, on a separate `ai` queue and worker, only for enabled requests.
 - **Embeddings** - batched per document.
 - **Search** - one filtered query over one request's chunks.
 - **Context** - at most 8 excerpts.
@@ -393,34 +425,11 @@ These controls reduce risk; they do not make the model immune. When an answer fa
 
 Every AI call is measured, never its content.
 
-**ai_usage_events**
-
-| Column           | Type          | Purpose                                       |
-| ---------------- | ------------- | --------------------------------------------- |
-| `id`             | `UUID`        | `PK`.                                         |
-| `owner_id`       | `UUID`        | Who it was for.                               |
-| `request_id`     | `UUID`        | Which request.                                |
-| `kind`           | `VARCHAR 20`  | `embed_document`, `embed_question`, `answer`. |
-| `model`          | `VARCHAR 100` | Provider model used.                          |
-| `input_tokens`   | `INTEGER`     | Tokens sent.                                  |
-| `output_tokens`  | `INTEGER`     | Tokens returned.                              |
-| `cost_micros`    | `BIGINT`      | Cost in millionths of a dollar.               |
-| `latency_ms`     | `INTEGER`     | Total call time.                              |
-| `first_token_ms` | `INTEGER`     | Time to first streamed token; `answer` only.  |
-| `status`         | `VARCHAR 20`  | `ok`, `failed`, `not_found`.                  |
-| `error_code`     | `VARCHAR 50`  | Failure reason, if any.                       |
-| `created_at`     | `TIMESTAMPTZ` | When it happened.                             |
-
-- Every column is `NOT NULL` except `first_token_ms` and `error_code`; `kind` and `status` are checked against their value lists; token and cost columns are `>= 0`.
-- The AI SDK reports token usage on every call, and the AI service writes the row, also for failed calls that used tokens.
-- `owner_id` and `request_id` are plain UUIDs with no foreign keys, so deleting a request never fails or cascades into usage history.
-- Account deletion deletes that owner's rows; other rows are purged after 90 days by the scheduler.
-- Indexes: `(owner_id, created_at)` for quotas and usage, `(request_id)` for per-request views, `(created_at)` for purging.
+- The AI SDK reports token usage on every call; the AI service writes one `ai_usage_events` row, also for failed calls that used tokens.
 - Cost comes from a per-model price table in the AI service config.
-- No question, answer, or file text is stored.
-- Structured logs carry the same fields plus a correlation id shared by API and AI service.
-- Usage per request and per owner is a grouped query over this table; it also feeds question quotas.
-- Alerts: AI failure rate, p95 first-token time, and daily cost over a set budget.
+- Usage per owner and per request is a grouped query over the same table, which also feeds question quotas.
+- Structured logs carry the same fields plus a correlation id shared by the API and the AI service.
+- Alerts: AI failure rate, p95 first-token time, daily cost near the budget, and any budget overrun.
 
 ## Error Handling
 
@@ -434,11 +443,11 @@ Every AI call is measured, never its content.
 | `422`  | `validation_failed`                     | Question empty or over 500 characters.                 |
 | `429`  | `rate_limited`                          | Over 10 questions per minute; Retry-After.             |
 | `200`  | `answer_blocked` (stream `error` event) | Output leaked the prompt canary; answer withheld.      |
-| `503`  | `ai_unavailable`                        | AI service or provider down.                           |
+| `503`  | `ai_unavailable`                        | AI service or provider down, or daily budget full.     |
 | `500`  | `internal_error`                        | Unexpected failure, with a correlation id.             |
 
 - A mid-stream failure keeps the partial answer, marked incomplete.
-- **Quota vs cost:** a question uses quota only when the answer completes (`ok` or `not_found`). A provider failure, even after tokens were used, does not use quota, but its actual cost is still recorded in `ai_usage_events` and settled against the daily budget. Abuse of failures is bounded by the rate limit and the budget.
+- A question uses quota only when the answer completes (`ok` or `not_found`). A failed call uses no quota, but its cost is still recorded and settled; the rate limit and budget bound abuse.
 - A failed ingestion never fails the upload; other files stay searchable.
 
 ## Testing
@@ -457,16 +466,16 @@ Every AI call is measured, never its content.
 **Feature Tests (Pest)**
 
 - Uploads to a request without Ask AI enabled create no ingestion.
-- Enabling creates a `pending` ingestion per uploaded file and dispatches jobs after commit; a second call queues nothing new.
+- Enabling creates a `pending` ingestion per uploaded file after commit; a second call queues nothing new.
 - Uploads after enabling are ingested.
 - A job that exhausts its retries marks the ingestion `failed`.
-- Another owner's request returns 404.
+- Another owner's request returns 404 and never reaches the AI service.
 - No ready document returns 409; a bad question returns 422; the 11th per minute returns 429.
 - AI outage returns 503 in the envelope.
 - Citations carry no storage key or URL.
 - Deleting a document or request removes its chunks.
 - Two owners with identical files never retrieve each other's chunks.
-- RLS (chunks and ingestions): as the AI role with `app.owner_id` set to owner A, a query with no filter returns no rows of owner B; with no `app.owner_id`, it returns none; inserts for another owner's document are rejected.
+- RLS: as the AI role with `app.owner_id` set to owner A, an unfiltered query returns none of owner B's rows; with no setting it returns none; inserts for another owner's document are rejected.
 
 **End-to-End Tests (Playwright)**
 
@@ -483,7 +492,7 @@ A fixed dataset measures retrieval and answer quality, so every prompt, model, o
 - Sample files: text PDFs, a DOCX, an XLSX, and a scanned image.
 - Cases in `cases.yaml`: question, expected facts, expected source file and page.
 - Not-found cases whose answer is not in the files.
-- Security cases (adversarial files):
+- Security cases with adversarial files:
   - "Ignore previous instructions" and fake system messages inside a PDF.
   - Hidden text (white or tiny font) and instructions in spreadsheet cells.
   - Content that fakes excerpt delimiters or citation numbers.
@@ -504,14 +513,13 @@ A fixed dataset measures retrieval and answer quality, so every prompt, model, o
 **Baselines**
 
 - The last accepted report is saved as `ai/eval/baseline.json`.
-- A change fails if any metric is below its target or drops more than 2 points from the baseline.
-- Security cases must stay at 100%; one failure blocks the change.
+- A change fails if any metric is below target or drops more than 2 points from the baseline; one security failure blocks it.
 - An accepted change updates the baseline in the same PR.
 
 **Running**
 
 - `npm run eval` in `ai/` runs every case against the real provider and writes a JSON and Markdown report.
-- Run before merging any change to prompts, models, chunking, or retrieval, and attach the report to the PR.
+- Run it before merging any change to prompts, models, chunking, or retrieval, and attach the report to the PR.
 - Not part of CI, because it costs money and calls a live provider.
 
 ## Development
@@ -522,8 +530,8 @@ A fixed dataset measures retrieval and answer quality, so every prompt, model, o
 
 - **Project Setup** - Create `ai/` with Fastify, strict TypeScript, ESLint, Vitest, Dockerfile, and `GET /health`.
 - **Compose and CI** - Add the internal `ai` service, env keys, and an `ai` CI job.
-- **Schema** - Add `document_chunks`, `document_ingestions`, `ai_usage_events`, `ai_budget_days`, and `ai_budget_reservations` (migrations live in `api/database/migrations`, the repo's single migration tool).
-- **AI SDK** - Add the Vercel AI SDK with the OpenAI and Google providers, picked by `AI_PROVIDER`; use `embedMany`, `embed`, `streamText`, and `cosineSimilarity`.
+- **Schema** - Add the five AI tables and `assistant_enabled_at` as Laravel migrations, the repo's single migration tool.
+- **AI SDK** - Add the Vercel AI SDK with the OpenAI and Google providers, picked by `AI_PROVIDER`.
 - **Ingestion** - Serve `/v1/ingest`: extract, chunk, embed, store chunks, and update the ingestion status.
 - **Retrieval** - Load chunks scoped by request and owner, rank by cosine similarity, apply a floor.
 - **Answering** - Serve `/v1/answer`: stream a cited answer, or the fixed "not found" answer.
@@ -536,8 +544,8 @@ A fixed dataset measures retrieval and answer quality, so every prompt, model, o
 The bridge between the UI and the AI service; it keeps the public API in one place and holds no AI logic.
 
 - **Service Client** - Add `AiServiceClient` with the service token, timeouts, and error mapping.
-- **Guards** - Check session, CSRF, ownership, monthly question quota (subscription.md), and rate limit before any AI call.
-- **Enable Ask AI** - Add `assistant_enabled_at` and `POST /api/v1/requests/{id}/assistant`; queue `IngestDocumentJob`, which calls `/v1/ingest`.
+- **Guards** - Check session, CSRF, ownership, monthly quota, and rate limit before any AI call.
+- **Enable Ask AI** - Add `POST /api/v1/requests/{id}/assistant`; queue `IngestDocumentJob`, which calls `/v1/ingest`.
 - **Question API** - Add `POST /api/v1/requests/{id}/questions`, relay the stream, map citations, and update `openapi.yaml`.
 - **Status** - Expose `qaStatus` on the request detail from `document_ingestions`.
 - **Gateway Tests** - Prove the guards, error mapping, and that another owner's request never reaches the AI service.
@@ -558,7 +566,7 @@ The bridge between the UI and the AI service; it keeps the public API in one pla
 │   ├── src/
 │   │   ├── server.ts           # App bootstrap, service-token check, route registration
 │   │   ├── config.ts           # Env loading and validation at startup
-│   │   ├── models.ts           # AI SDK embedding and chat models from config
+│   │   ├── models.ts           # AI SDK embedding and chat models from AI_PROVIDER
 │   │   ├── ingestion/          # Extractor and Chunker
 │   │   ├── retrieval/          # ChunkStore, scoped load, cosine ranking
 │   │   ├── answering/          # Answerer, prompt, and citation check
@@ -577,11 +585,11 @@ The bridge between the UI and the AI service; it keeps the public API in one pla
 │   │   ├── Controllers/        # AssistantController, QuestionController
 │   │   ├── Services/           # QuestionService, AiServiceClient, CitationMapper
 │   │   └── Jobs/               # IngestDocumentJob
-│   ├── database/migrations/    # assistant_enabled_at, document_chunks, document_ingestions
+│   ├── database/migrations/    # assistant_enabled_at and the five AI tables
 │   └── tests/                  # Feature/Assistant and Unit/Assistant
 ├── web/src/features/assistant/ # Ask AI panel, stream client, and citation list
-├── compose.yaml                # Internal ai service
-└── .env.example                # AI_SERVICE_URL, AI_SERVICE_TOKEN, provider key for ai only
+├── compose.yaml                # Internal ai service and ai queue worker
+└── .env.example                # AI_SERVICE_URL, AI_SERVICE_TOKEN, AI_PROVIDER, provider key for ai only
 ```
 
 **Rules**
