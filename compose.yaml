@@ -188,7 +188,8 @@ services:
                 condition: service_healthy
         restart: "no"
 
-    # Applies AI database migrations.
+    # Applies AI database migrations: drizzle-kit in development, the compiled
+    # migrator in production (drizzle-kit is a dev dependency).
     ai-migrate:
         image: sendocs-ai:${AI_TARGET:-dev}
         build:
@@ -199,7 +200,7 @@ services:
         command:
             - sh
             - -c
-            - if [ "$$NODE_ENV" = production ]; then exec bun dist/database/migrate.js; else exec bun database/migrate.ts; fi
+            - if [ "$$NODE_ENV" = production ]; then exec bun dist/database/migrate.js; else exec bun run db:migrate; fi
         volumes:
             - ./ai:/app
             - /app/node_modules

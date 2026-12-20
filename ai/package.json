@@ -17,7 +17,8 @@
     "test:unit": "vitest run",
     "test": "bun run test:types && bun run test:lint && bun run test:unit",
     "db:generate": "drizzle-kit generate",
-    "db:migrate": "tsx database/migrate.ts"
+    "db:migrate": "drizzle-kit migrate",
+    "db:migrate:dist": "node dist/database/migrate.js"
   },
   "dependencies": {
     "drizzle-orm": "^0.45.4",
