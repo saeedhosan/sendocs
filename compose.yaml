@@ -12,6 +12,7 @@ services:
               set -e
               docker compose run --rm api composer test
               docker compose run --rm web bun run test
+              docker compose run --rm ai bun run test
 
     migrate:
         image: sendocs-api:${API_TARGET:-dev}
@@ -167,6 +168,34 @@ services:
         depends_on:
             api:
                 condition: service_started
+        restart: unless-stopped
+
+    # Internal AI service: only the API calls it, at AI_SERVICE_URL.
+    # It publishes no port and has no proxy route.
+    ai:
+        image: sendocs-ai:${AI_TARGET:-dev}
+        build:
+            context: ./ai
+            target: ${AI_TARGET:-dev}
+        env_file:
+            - .env
+        volumes:
+            - ./ai:/app
+            - /app/node_modules
+        healthcheck:
+            test:
+                - CMD
+                - bun
+                - -e
+                - "fetch('http://127.0.0.1:' + (process.env.AI_PORT || 3001) + '/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
+            interval: 10s
+            timeout: 3s
+            retries: 5
+        deploy:
+            resources:
+                limits:
+                    cpus: "1"
+                    memory: 1G
         restart: unless-stopped
 
     rustfs-volume-init:
