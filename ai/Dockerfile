@@ -32,7 +32,7 @@ FROM base AS prod-deps
 
 COPY package.json bun.lock ./
 
-RUN bun install --frozen-lockfile --omit dev
+RUN bun install --production
 
 FROM base AS prod
 
