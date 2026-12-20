@@ -187,7 +187,7 @@ Called only by the API gateway, at `AI_SERVICE_URL`, with `Authorization: Bearer
 
 - **Extractor** - `extract(stream, mimeType): Promise<Page[]>`
 - **Chunker** - `chunk(pages): Chunk[]`
-- **Models** - one module that builds the embedding and chat models with the Vercel AI SDK (`ai` package); the provider comes from config, OpenAI first.
+- **Models** - one module that builds the embedding and chat models with the Vercel AI SDK (`ai` package); the provider comes from `AI_PROVIDER` (`openai` via `@ai-sdk/openai`, or `google` via `@ai-sdk/google`). Google's free tier suits local testing and the early MVP with test files only, since free-tier data may be used for training; production uses a paid key.
 - **ChunkStore** - `replace(documentId, chunks)`, `search(requestId, ownerId, vector, k)`
 - **Answerer** - builds the prompt, streams the answer, checks citations.
 
@@ -523,7 +523,7 @@ A fixed dataset measures retrieval and answer quality, so every prompt, model, o
 - **Project Setup** - Create `ai/` with Fastify, strict TypeScript, ESLint, Vitest, Dockerfile, and `GET /health`.
 - **Compose and CI** - Add the internal `ai` service, env keys, and an `ai` CI job.
 - **Schema** - Add `document_chunks`, `document_ingestions`, `ai_usage_events`, `ai_budget_days`, and `ai_budget_reservations` (migrations live in `api/database/migrations`, the repo's single migration tool).
-- **AI SDK** - Add the Vercel AI SDK and its OpenAI provider; use `embedMany`, `embed`, `streamText`, and `cosineSimilarity`.
+- **AI SDK** - Add the Vercel AI SDK with the OpenAI and Google providers, picked by `AI_PROVIDER`; use `embedMany`, `embed`, `streamText`, and `cosineSimilarity`.
 - **Ingestion** - Serve `/v1/ingest`: extract, chunk, embed, store chunks, and update the ingestion status.
 - **Retrieval** - Load chunks scoped by request and owner, rank by cosine similarity, apply a floor.
 - **Answering** - Serve `/v1/answer`: stream a cited answer, or the fixed "not found" answer.
