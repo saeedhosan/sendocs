@@ -391,21 +391,35 @@ A fixed dataset measures retrieval and answer quality, so every prompt, model, o
 
 **Implementation**
 
+**AI API Service** (`ai/`)
+
 - **Project Setup** - Create `ai/` with Fastify, strict TypeScript, ESLint, Vitest, Dockerfile, and `GET /health`.
 - **Compose and CI** - Add the internal `ai` service, env keys, and an `ai` CI job.
-- **Schema** - Add `document_chunks` and `document_ingestions` migrations.
 - **AI SDK** - Add the Vercel AI SDK and its OpenAI provider; use `embedMany`, `embed`, `streamText`, and `cosineSimilarity`.
-- **Enable Ask AI** - Add `assistant_enabled_at` and `POST /api/v1/requests/{id}/assistant`.
-- **Ingestion** - Queue `IngestDocumentJob` for enabled requests, then extract, chunk, embed, and store.
-- **Ingestion Status** - Track each document's state and expose `qaStatus` on the request detail.
+- **Ingestion** - Serve `/v1/ingest`: extract, chunk, embed, and store chunks.
 - **Retrieval** - Load chunks scoped by request and owner, rank by cosine similarity, apply a floor.
-- **Answering** - Stream a cited answer, or the fixed "not found" answer.
-- **Question API** - Add `POST /api/v1/requests/{id}/questions`, relay the stream, and update `openapi.yaml`.
-- **Ask AI Panel** - Build the panel, streamed answer, citations, and ingestion badges.
-- **Limits** - Add question quotas to subscription.md and the per-minute rate limit.
-- **Observability** - Add `ai_usage_events`, the price table, structured logs, and alerts.
+- **Answering** - Serve `/v1/answer`: stream a cited answer, or the fixed "not found" answer.
 - **Evaluation** - Add `ai/eval/` with the dataset, metrics, report, and `npm run eval`.
-- **AI Security** - Add the injection, leakage, and cross-tenant cases and tests.
+- **AI Security** - Add the injection and leakage eval cases and citation checks.
+
+**AI API Gateway** (`api/`)
+
+- **Schema** - Add `assistant_enabled_at`, `document_chunks`, `document_ingestions`, and `ai_usage_events` migrations.
+- **Service Client** - Add `AiServiceClient` with the service token, timeouts, and error mapping.
+- **Enable Ask AI** - Add `POST /api/v1/requests/{id}/assistant` and queue `IngestDocumentJob` for enabled requests.
+- **Ingestion Status** - Track each document's state and expose `qaStatus` on the request detail.
+- **Question API** - Add `POST /api/v1/requests/{id}/questions`, relay the stream, map citations, and update `openapi.yaml`.
+- **Limits** - Add question quotas to subscription.md and the per-minute rate limit.
+- **Observability** - Record usage events, structured logs, and alerts.
+- **Isolation Tests** - Prove two owners with identical files never see each other's chunks.
+
+**AI UI and UX** (`web/`)
+
+- **Ask AI Panel** - Add the panel on `/requests/{id}` that enables the assistant on first open.
+- **Streamed Answer** - Render tokens as they arrive, as escaped plain text, with an incomplete state on failure.
+- **Citations** - List item label, file name, and page; open the file through its signed URL.
+- **States** - Show ingestion badges, "Preparing your files", "not found", quota, and unavailable states.
+- **End-to-End Tests** - Cover ask, cite, not found, and no trace in the portal.
 
 **Project Structure**
 
