@@ -512,7 +512,7 @@ Add a separate **Node.js + TypeScript service (Fastify)** in `ai/`, with **its o
 - The service runs internally in `compose.yaml`, with no published port or proxy route.
 - The API calls it with a shared service token; the services talk only over HTTP.
 - Neither service reads the other's database; ids cross the boundary in API calls.
-- The AI database (`document_chunks`, `ai_usage_events`) uses `node-pg-migrate` migrations.
+- The AI database (`document_chunks`, `ai_usage_events`) uses Drizzle ORM and `drizzle-kit` migrations.
 - Laravel keeps ingestion status, question counts, and a deletion outbox in its own database.
 - Model calls use the **Vercel AI SDK** (`ai`) with OpenAI or Google providers.
 - `AI_PROVIDER` picks the provider, so switching needs no code change.

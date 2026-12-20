@@ -163,7 +163,7 @@ The two services never share a database. They talk only over HTTP.
 **Rules:**
 
 - `document_requests` gains `assistant_enabled_at` (`TIMESTAMPTZ`, nullable), set on first Ask AI open.
-- Laravel migrations own the Laravel tables; the AI service owns its own migrations.
+- Laravel migrations own the Laravel tables; Drizzle (`drizzle-kit`) owns the AI database.
 - The AI database has no foreign keys to Laravel; ids come from the API.
 - Owner and request ids on chunks are set by the API, never by browser input.
 - Deletes reach the AI database only through the outbox and AI service endpoints.
@@ -567,7 +567,7 @@ A fixed dataset measures retrieval and answer quality, so every prompt, model, o
 
 - **Project Setup** - Create `ai/` with Fastify, strict TypeScript, ESLint, Vitest, Dockerfile, and `GET /health`.
 - **Compose and CI** - Add the internal `ai` service, env keys, and an `ai` CI job.
-- **Schema** - Add `document_chunks` and `ai_usage_events` with the service's own migrations.
+- **Schema** - Add `document_chunks` and `ai_usage_events` with Drizzle ORM and `drizzle-kit`.
 - **AI SDK** - Add the AI SDK with OpenAI and Google providers, picked by `AI_PROVIDER`.
 - **Ingestion** - Serve `/v1/ingest`: extract, chunk, embed, and store chunks by generation.
 - **Deletion** - Serve the idempotent `DELETE` endpoints for documents, requests, and owners.
@@ -607,12 +607,13 @@ The bridge between the UI and the AI service; it keeps the public API in one pla
 │   │   ├── server.ts           # App bootstrap, service-token check, route registration
 │   │   ├── config.ts           # Env loading and validation at startup
 │   │   ├── models.ts           # AI SDK embedding and chat models from AI_PROVIDER
+│   │   ├── db/                 # Drizzle schema, client, and RLS transaction helper
 │   │   ├── ingestion/          # Extractor and Chunker
 │   │   ├── retrieval/          # ChunkStore, scoped load, cosine ranking
 │   │   ├── answering/          # Answerer, prompt, and citation check
 │   │   ├── routes/             # health, ingest, and answer handlers
 │   │   └── support/            # Shared helpers: logging, SSE writer, errors
-│   ├── migrations/             # AI database schema (document_chunks, ai_usage_events)
+│   ├── drizzle/                # Generated SQL migrations (drizzle-kit)
 │   ├── tests/
 │   │   ├── unit/               # Chunker, Extractor, Answerer
 │   │   ├── integration/        # Routes, RLS, and deletes against the AI database
