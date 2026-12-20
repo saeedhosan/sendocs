@@ -108,9 +108,10 @@ Owner Opens a Cited File Through Its Signed URL
 - Cascading foreign keys delete chunks with their document or request.
 - **Tenant integrity:** chunks store only `document_id`; request and owner are never copied. They are reached through the existing foreign keys `documents > request_items > document_requests`, so they cannot disagree.
 - Every search joins that path and filters on `document_requests.id` and `document_requests.owner_id`, using the existing indexes.
-- **Row-Level Security (safety net):** `document_chunks` has RLS enabled and forced. One policy allows reads and writes only when the chunk's document belongs to a request whose `owner_id = current_setting('app.owner_id')::uuid`.
+- **Row-Level Security (safety net):** `document_chunks` and `document_ingestions` have RLS enabled and forced. On each, one policy allows reads and writes only when the row's document belongs to a request whose `owner_id = current_setting('app.owner_id', true)::uuid`. The `true` makes a missing setting return `NULL` instead of an error, so the policy simply matches nothing.
 - The AI service runs every transaction with `SET LOCAL app.owner_id = :ownerId`, taken from the API's call; with no value set, the policy matches nothing.
 - The AI role is not the table owner, not a superuser, and has no `BYPASSRLS`, so it cannot skip the policy. Laravel's own role owns the table for migrations and cascade deletes.
+- **Trust boundary:** only the API can reach the AI service (internal network, no published port). Every endpoint except `GET /health` checks `AI_SERVICE_TOKEN` with a constant-time compare. The `ownerId` the service uses for RLS is always the owner of the authenticated session, resolved by the API; it is never read from browser input.
 - RLS catches a query that forgets its filter. It does not stop a fully compromised AI service from setting another owner id; the service token, network isolation, and the API's ownership check cover that.
 - The AI service's database role can read and write `document_chunks`, `document_ingestions`, `ai_usage_events`, `ai_budget_days`, and `ai_budget_reservations`, and read only the key columns of `documents`, `request_items`, and `document_requests` (column grants) for scoping.
 - No questions or answers are stored.
@@ -465,7 +466,7 @@ Every AI call is measured, never its content.
 - Citations carry no storage key or URL.
 - Deleting a document or request removes its chunks.
 - Two owners with identical files never retrieve each other's chunks.
-- RLS: as the AI role with `app.owner_id` set to owner A, a query with no filter returns no chunks of owner B; with no `app.owner_id`, it returns none; inserts for another owner's document are rejected.
+- RLS (chunks and ingestions): as the AI role with `app.owner_id` set to owner A, a query with no filter returns no rows of owner B; with no `app.owner_id`, it returns none; inserts for another owner's document are rejected.
 
 **End-to-End Tests (Playwright)**
 
