@@ -25,7 +25,8 @@ Internal service for the AI assistant (Ask AI). Fastify 5, strict TypeScript 6. 
 
 ```bash
 bun run dev                              # tsx watch
-bun run test:lint                        # tsc and ESLint
+bun run test:types                       # tsc type check
+bun run test:lint                        # ESLint
 bunx vitest run tests/feature/health.test.ts
 bun run test                             # everything
 bun run build && bun run start           # compiled build

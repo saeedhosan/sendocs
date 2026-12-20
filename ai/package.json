@@ -12,9 +12,10 @@
     "build": "tsc",
     "start": "node dist/bootstrap/app.js",
     "lint": "eslint . --fix",
-    "test:lint": "tsc --noEmit && eslint .",
+    "test:types": "tsc --noEmit",
+    "test:lint": "eslint .",
     "test:unit": "vitest run",
-    "test": "bun run test:lint && bun run test:unit"
+    "test": "bun run test:types && bun run test:lint && bun run test:unit"
   },
   "dependencies": {
     "fastify": "^5.12.10"
