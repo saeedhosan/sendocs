@@ -14,6 +14,7 @@ Feature-specific implementation details belong in their respective feature docum
 - [TD-006 - Production Deployment](#td-006---production-deployment)
 - [TD-007 - Cookie-baed API access](#td-007---cookie-based-api-access)
 - [TD-010 - Stripe Billing Integration](#td-010---stripe-billing-integration)
+- [TD-011 - AI Service and Vector Search](#td-011---ai-service-and-vector-search)
 
 ## TD-001 - Database
 
@@ -494,3 +495,46 @@ Use **Laravel Cashier (Stripe)** for subscriptions, customers, Checkout, and web
 - Plan-change behaviour (proration, downgrade timing) lives in the Stripe Dashboard's portal settings, not in code.
 - An open dispute no longer suspends paid access.
 - Cashier pins the Stripe SDK range (`stripe/stripe-php` 17 to 21), so SDK upgrades follow Cashier releases.
+
+## TD-011 - AI Service and Vector Search
+
+**Status:** Proposed  
+**Date:** 2026-12-20
+
+### Context
+
+Owners will ask questions about one request's files and get cited answers (see [document-qa.md](features/document-qa.md), issue #188). This needs text extraction, embeddings, vector search, and streamed calls to an LLM provider. Those calls are slow and long-running, and the API runs on Octane workers that should stay free for normal requests.
+
+### Decision
+
+Add a separate **Node.js + TypeScript service (Fastify)** in `ai/`, and store embeddings with **`pgvector`** in the existing PostgreSQL database.
+
+- The service runs as an internal `ai` service in `compose.yaml`, with no published port and no proxy route; the API calls it with a shared service token.
+- Laravel migrations own the chunk table; the service uses a database role limited to that table.
+- The LLM and embedding provider (OpenAI first) sits behind provider interfaces in the service.
+- Ingestion jobs run on the existing Laravel queue, on a dedicated `ai` queue.
+
+### Alternatives Considered
+
+- **AI work inside Laravel:** One codebase, but long-running provider calls and streams would tie up Octane workers, and PHP AI tooling is thinner.
+- **Hosted vector database:** Managed scaling, but deletion and owner isolation would span two systems, and file text would go to one more vendor.
+- **Python service:** Strong AI ecosystem, but a third language next to PHP and TypeScript.
+
+### Rationale
+
+- TypeScript is already used in `web/`, and its AI SDKs and streaming support are mature.
+- `pgvector` keeps chunks next to documents, so cascading deletes and scoped queries cover isolation.
+
+### Consequences
+
+**Positive**
+
+- AI load and provider failures stay out of the API process.
+- Deleting a document or request removes its chunks through foreign keys.
+- The provider can be swapped without touching the API.
+
+**Negative**
+
+- One more service, image, and CI suite to maintain.
+- The `pgsql` image must include `pgvector`.
+- Embeddings grow the main database.
