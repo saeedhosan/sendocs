@@ -84,15 +84,16 @@ Owner Opens a Cited File Through Its Signed URL
 
 **document_ingestions**
 
-| Column        | Type          | Key / Constraint                   | Purpose                                                             |
-| ------------- | ------------- | ---------------------------------- | ------------------------------------------------------------------- |
-| `document_id` | `UUID`        | `PK`, `FK > documents.id`, cascade | One state per document.                                             |
-| `status`      | `VARCHAR 20`  | `NOT NULL`                         | `pending`, `processing`, `ready`, `failed`, `unsupported`, `stale`. |
-| `error_code`  | `VARCHAR 50`  | nullable                           | Why it failed or is unsupported.                                    |
-| `attempts`    | `SMALLINT`    | `NOT NULL`                         | Job attempts.                                                       |
-| `generation`  | `INTEGER`     | `NOT NULL`, default 0              | Bumped on every dispatch; a job may only write its own generation.  |
-| `lease_until` | `TIMESTAMPTZ` | nullable                           | When the running job's claim expires.                               |
-| `updated_at`  | `TIMESTAMPTZ` | `NOT NULL`                         | Last change.                                                        |
+| Column            | Type          | Key / Constraint                   | Purpose                                                             |
+| ----------------- | ------------- | ---------------------------------- | ------------------------------------------------------------------- |
+| `document_id`     | `UUID`        | `PK`, `FK > documents.id`, cascade | One state per document.                                             |
+| `status`          | `VARCHAR 20`  | `NOT NULL`                         | `pending`, `processing`, `ready`, `failed`, `unsupported`, `stale`. |
+| `error_code`      | `VARCHAR 50`  | nullable                           | Why it failed or is unsupported.                                    |
+| `attempts`        | `SMALLINT`    | `NOT NULL`                         | Job attempts.                                                       |
+| `generation`      | `INTEGER`     | `NOT NULL`, default 0              | Bumped on every dispatch; a job may only write its own generation.  |
+| `lease_until`     | `TIMESTAMPTZ` | nullable                           | When the running job's claim expires.                               |
+| `embedding_model` | `VARCHAR 100` | nullable                           | Model the `ready` chunks were made with.                            |
+| `updated_at`      | `TIMESTAMPTZ` | `NOT NULL`                         | Last change.                                                        |
 
 **Indexes:**
 
@@ -198,7 +199,9 @@ Called only by the API gateway, at `AI_SERVICE_URL`, with `Authorization: Bearer
 - **Write:** chunks are replaced and the row set to `ready` in one transaction that first checks `generation` still matches; if not, it rolls back, so an old job can never overwrite a newer result.
 - **Self-stop:** a job aborts itself when its lease passes (the lease is longer than the parse and embed timeouts).
 - **Reset:** the scheduler resets only rows whose `lease_until` has passed, bumping `generation` and redispatching; after 3 attempts the row is `failed`.
-- A model change also bumps `generation`, so in-flight jobs for the old model cannot write.
+- **Model change:** every minute the scheduler marks `ready` rows whose `embedding_model` differs from `AI_EMBEDDING_MODEL` as `stale`, bumping `generation` so in-flight jobs for the old model cannot write.
+- **Stale dispatch:** the same scheduler run dispatches `stale` rows in batches of 100 per minute, so a model change re-embeds everything without a burst.
+- `AI_EMBEDDING_MODEL` is in the shared root `.env`, read by both the API and the AI service.
 - Extraction: PDF text by page; DOCX and TXT as plain text; XLSX and CSV as rows.
 - Images and PDFs with no text layer are `unsupported`; empty text is `unsupported` (`no_text`).
 - Chunks are about 800 tokens with 100 overlap and never cross a page.
@@ -222,7 +225,7 @@ Called only by the API gateway, at `AI_SERVICE_URL`, with `Authorization: Bearer
 - `AI_EMBEDDING_MODEL` names the model and version; its length is `AI_EMBEDDING_DIMS`.
 - A vector whose length differs from `AI_EMBEDDING_DIMS` is rejected on write.
 - Search reads only chunks whose `embedding_model` matches the current model.
-- Changing the model marks enabled requests' ingestions `stale`; they are re-embedded in the background, and the panel shows "Preparing your files" until done.
+- Changing the model makes ingestions `stale` (see Ingestion); they are re-embedded in the background, and the panel shows "Preparing your files" until done.
 
 **Asking**
 
@@ -252,9 +255,35 @@ Called only by the API gateway, at `AI_SERVICE_URL`, with `Authorization: Bearer
 | `spent_micros`    | `BIGINT`      | `NOT NULL`, default 0, `>= 0` | Actual cost recorded.       |
 | `updated_at`      | `TIMESTAMPTZ` | `NOT NULL`                    | Last change.                |
 
-- **Reserve:** one statement creates or updates the day atomically: `INSERT (day, reserved) VALUES (today, :max) ON CONFLICT (day) DO UPDATE SET reserved = reserved + :max WHERE spent + reserved + :max <= :cap RETURNING day`. Concurrent callers serialize on the row; no row returned means `503 ai_unavailable`.
-- **Settle:** after the call, `reserved -= :max, spent += :actual` in one update, even when the call failed after using tokens.
-- A crashed call's reservation stays until the day ends, which only errs on the safe side.
+- **Every paid call** reserves and settles against this one budget: document embeddings (ingestion), question embeddings (retrieval), and answer generation.
+- **Bounding `:max`:** input tokens are counted before the call; `:max = (input tokens x input price + max output tokens x output price) x 1.1`. Embeddings have no output tokens; answers are capped at 800 output tokens, so the actual cost cannot exceed `:max` except for tokenizer drift, which the 10% margin covers. Actual cost is always recorded, even in that rare case.
+- **Reserve** (cap enforced on both the insert and the update path):
+
+```sql
+INSERT INTO ai_budget_days (day, reserved_micros, spent_micros, updated_at)
+SELECT :day, :max, 0, now()
+WHERE :max <= :cap
+ON CONFLICT (day) DO UPDATE
+   SET reserved_micros = ai_budget_days.reserved_micros + EXCLUDED.reserved_micros,
+       updated_at = now()
+ WHERE ai_budget_days.spent_micros + ai_budget_days.reserved_micros
+       + EXCLUDED.reserved_micros <= :cap
+RETURNING day;
+```
+
+- Concurrent callers serialize on the row; no row returned means the budget is full.
+- **Settle**, against the day that was reserved (not today, in case midnight passed):
+
+```sql
+UPDATE ai_budget_days
+   SET reserved_micros = reserved_micros - :max,
+       spent_micros = spent_micros + :actual,
+       updated_at = now()
+ WHERE day = :reserved_day;
+```
+
+- Settling runs even when the call failed after using tokens; a crashed call's reservation stays until the day ends, which only errs on the safe side.
+- **Budget full:** a question returns `503 ai_unavailable`; an ingestion job is released back to the queue with a delay instead of failing, and resumes the next day.
 - Per-owner limits are the plan quotas.
 
 **Streaming**

@@ -77,6 +77,7 @@ sendocs/
 | :-------- | :-------------- | :-------------- | :------------------ | :------ |
 | `api/`    | `composer.json` | `composer.lock` | `api/vendor/`       | PHP 8.4 + FrankenPHP / Octane |
 | `web/`    | `package.json`  | `bun.lock`      | `web/node_modules/` | Bun     |
+| `ai/` (planned) | `package.json` | lockfile chosen in Project Setup | `ai/node_modules/` | Node.js |
 
 ## Containers
 
@@ -85,6 +86,8 @@ sendocs/
 | `api`       | Laravel HTTP API served by Octane on FrankenPHP in development and production |
 | `worker`    | Separate Laravel queue worker for account email |
 | `scheduler` | Separate Laravel scheduler; retries durable object cleanup every minute |
+| `ai` (planned) | Internal AI assistant service (Node.js); no published port. See features/ai-assistant.md |
+| `ai-worker` (planned) | Laravel queue worker for the `ai` queue (ingestion jobs) |
 | `web`       | Vite development server, or the built assets behind nginx |
 | `pgsql`     | PostgreSQL database |
 
