@@ -1,7 +1,8 @@
 import type { FastifyInstance, FastifyServerOptions } from 'fastify'
 
 import { createServer, startServer } from '../app/foundation/server.js'
-import { loadAppConfig } from '../config/app.js'
+import appConfig from '../config/app.js'
+import loggingConfig from '../config/logging.js'
 import { healthRoutes } from '../routes/health.js'
 
 export function buildApp(options: FastifyServerOptions = {}): FastifyInstance {
@@ -13,7 +14,5 @@ export function buildApp(options: FastifyServerOptions = {}): FastifyInstance {
 }
 
 if (import.meta.main) {
-  const config = loadAppConfig()
-
-  await startServer(buildApp({ logger: { level: config.logLevel } }), config)
+  await startServer(buildApp({ logger: { level: loggingConfig.level } }), appConfig)
 }

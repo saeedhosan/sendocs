@@ -6,13 +6,13 @@ Internal service for the AI assistant (Ask AI). Fastify 5, strict TypeScript 6, 
 
 - `bootstrap/app.ts` - main entry. `buildApp()` registers routes; it listens only when run directly.
 - `app/foundation/server.ts` - low-level Fastify setup: create, listen, graceful shutdown.
-- `config/` - env config, validated at startup. Keys use the `AI_` prefix (shared root `.env`).
+- `config/` - one file per area, like Laravel's `config/`: a default-exported object with a comment block per key, read through `env()` from `app/support/env.ts`. Shared keys (`APP_ENV`, `APP_DEBUG`, `LOG_LEVEL`) come from the root `.env`; keys for this service only use the `AI_` prefix.
 - `routes/` - route files; `health.ts` serves `GET /health`.
 - Other folders follow the tree in the design doc; empty ones keep a `.gitkeep`.
 
 ## Conventions
 
-- kebab-case file names; named exports only.
+- kebab-case file names; named exports, except config files.
 - ESM with `.js` extensions on relative imports (`nodenext`).
 - Tests, dev, and production all use `buildApp()`, so they run the same app.
 - Production runs compiled JS from `dist/`, never `.ts`.

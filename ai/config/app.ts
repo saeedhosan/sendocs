@@ -1,29 +1,54 @@
-const DEFAULT_PORT = 3001
+import { env } from '../app/support/env.js'
 
-function readPort(value: string | undefined): number {
-  if (value === undefined || value === '') {
-    return DEFAULT_PORT
-  }
+export default {
+  /*
+  |--------------------------------------------------------------------------
+  | Application Name
+  |--------------------------------------------------------------------------
+  |
+  | The name of the application, shared with the other services through the
+  | root ".env" file. It is used where a name needs to be shown, such as logs.
+  |
+  */
 
-  const port = Number(value)
+  name: env('APP_NAME', 'Sendocs'),
 
-  if (!Number.isInteger(port) || port < 1 || port > 65535) {
-    throw new Error(`AI_PORT must be an integer from 1 to 65535, got "${value}"`)
-  }
+  /*
+  |--------------------------------------------------------------------------
+  | Application Environment
+  |--------------------------------------------------------------------------
+  |
+  | The environment the services are running in, such as "local" or
+  | "production". It comes from the shared root ".env" file, so every
+  | service agrees on it.
+  |
+  */
 
-  return port
-}
+  env: env('APP_ENV', 'production'),
 
-export interface AppConfig {
-  host: string
-  port: number
-  logLevel: string
-}
+  /*
+  |--------------------------------------------------------------------------
+  | Application Debug Mode
+  |--------------------------------------------------------------------------
+  |
+  | When debug mode is on, errors carry more detail in responses and logs.
+  | Keep it off in production so nothing internal reaches the caller.
+  |
+  */
 
-export function loadAppConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
-  return {
-    host: env['AI_HOST'] ?? '0.0.0.0',
-    port: readPort(env['AI_PORT']),
-    logLevel: env['AI_LOG_LEVEL'] ?? 'info',
-  }
+  debug: env('APP_DEBUG', false),
+
+  /*
+  |--------------------------------------------------------------------------
+  | Server Host and Port
+  |--------------------------------------------------------------------------
+  |
+  | The address the AI service listens on. These keys belong to this service
+  | only. The service stays internal: compose publishes no port for it.
+  |
+  */
+
+  host: env('AI_HOST', '0.0.0.0'),
+
+  port: env('AI_PORT', 3001),
 }
