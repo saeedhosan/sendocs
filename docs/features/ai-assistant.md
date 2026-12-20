@@ -361,6 +361,12 @@ UPDATE ai_budget_days d
 - Alternative: ingest on every upload, rejected as cost and data sent for unused files.
 - Alternative: ingest on the first question, rejected because that answer could wait up to a minute.
 
+**Global Daily Budget**
+
+- Benefit: a bug, retry loop, or many free accounts can never exceed the daily AI spend; plan quotas only limit each owner.
+- Cost: two small tables and a reserve-then-settle step on every paid call.
+- Alternative: a provider billing limit plus a soft sum over `ai_usage_events`, simpler but can overshoot under parallel calls.
+
 **Stateless Questions**
 
 - Benefit: no sensitive answers at rest.
