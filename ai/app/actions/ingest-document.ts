@@ -3,7 +3,7 @@ import { embedMany } from 'ai'
 import { models } from '../providers/ai.js'
 import { chunk } from '../services/chunker.js'
 import type { IngestRequest } from '../http/validators/ingest.js'
-import { replaceChunks } from '../services/chunk-store.js'
+import { isOutdated, replaceChunks } from '../services/chunk-store.js'
 import { download, FileTooLargeError } from '../services/downloader.js'
 import { extract } from '../services/extractor.js'
 import { ApiError } from '../support/errors.js'
@@ -47,14 +47,26 @@ async function embed(values: string[]): Promise<number[][]> {
 /**
  * Download one document, extract its text, chunk and embed it, and store
  * the chunks for its generation. A file that cannot be read stores no
- * chunks and reports unsupported; an older generation never replaces a
- * newer one.
+ * chunks and reports unsupported. The ingest stops as superseded when the
+ * document, request, or owner was deleted or a newer generation is stored:
+ * checked before the download, before embedding, and again when saving.
  */
 export async function ingestDocument(input: IngestInput): Promise<IngestResult> {
   const model = models().embeddingModelName
   const scope = { ownerId: input.ownerId, requestId: input.requestId }
+  const superseded: IngestResult = { status: 'superseded', chunks: 0, model }
+
+  if (await isOutdated(scope, input.documentId, input.generation)) {
+    return superseded
+  }
+
   const pages = await fetchText(input)
   const chunks = pages === null ? [] : chunk(pages)
+
+  if (chunks.length > 0 && (await isOutdated(scope, input.documentId, input.generation))) {
+    return superseded
+  }
+
   const vectors = await embed(chunks.map((item) => item.content))
 
   const stored = await replaceChunks(
@@ -66,7 +78,7 @@ export async function ingestDocument(input: IngestInput): Promise<IngestResult> 
   )
 
   if (stored === 'superseded') {
-    return { status: 'superseded', chunks: 0, model }
+    return superseded
   }
 
   return { status: pages === null ? 'unsupported' : 'ready', chunks: chunks.length, model }

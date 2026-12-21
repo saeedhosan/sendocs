@@ -1,5 +1,6 @@
 import type { FastifyInstance } from 'fastify'
 
+import { deleteDocument, deleteOwner, deleteRequest } from '../app/http/controllers/delete-controller.js'
 import { ingest } from '../app/http/controllers/ingest-controller.js'
 import { verifyServiceToken } from '../app/http/middleware/service-token.js'
 
@@ -12,6 +13,9 @@ export function v1Routes(app: FastifyInstance): void {
       v1.addHook('onRequest', verifyServiceToken)
 
       v1.post('/ingest', ingest)
+      v1.delete('/documents/:id', deleteDocument)
+      v1.delete('/requests/:id', deleteRequest)
+      v1.delete('/owners/:id', deleteOwner)
 
       return Promise.resolve()
     },

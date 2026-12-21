@@ -7,10 +7,11 @@ import { migrate as migratePostgres } from 'drizzle-orm/postgres-js/migrator'
 import postgres from 'postgres'
 
 import config from '../../config/database.js'
+import { deletions } from '../models/deletion.js'
 import { documentChunks } from '../models/document-chunk.js'
 import { usageEvents } from '../models/usage-event.js'
 
-const schema = { documentChunks, usageEvents }
+const schema = { deletions, documentChunks, usageEvents }
 
 export type Database = PgDatabase<PgQueryResultHKT, typeof schema>
 

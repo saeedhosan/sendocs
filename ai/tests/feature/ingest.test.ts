@@ -8,6 +8,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vites
 import { documentChunks } from '../../app/models/document-chunk.js'
 import { models, useModels } from '../../app/providers/ai.js'
 import { db } from '../../app/providers/database.js'
+import { deleteChunks } from '../../app/services/chunk-store.js'
 import { buildApp } from '../../bootstrap/app.js'
 
 const token = 'test-service-token'
@@ -187,6 +188,56 @@ describe('POST /v1/ingest', () => {
     expect(response.json()).toMatchObject({ status: 'superseded', chunks: 0 })
     expect(rows).toHaveLength(1)
     expect(rows[0]).toMatchObject({ generation: 2, content: 'Newer text.' })
+  })
+
+  it('skips the download and embedding for an older generation', async () => {
+    const body = payload({ generation: 2 })
+    serve('Newer text.')
+    await ingest(body)
+    const embedding = useEmbeddings()
+    const fetch = vi.fn(() => Promise.resolve(new Response('Older text.')))
+    vi.stubGlobal('fetch', fetch)
+
+    const response = await ingest({ ...body, generation: 1 })
+
+    expect(response.json()).toMatchObject({ status: 'superseded' })
+    expect(fetch).not.toHaveBeenCalled()
+    expect(embedding.doEmbedCalls).toHaveLength(0)
+  })
+
+  it.each(['document', 'request', 'owner'] as const)(
+    'aborts with no download or embedding when the %s was deleted',
+    async (scope) => {
+      const body = payload()
+      const id = { document: body.documentId, request: body.requestId, owner: body.ownerId }[scope]
+      await deleteChunks(scope, id)
+      const embedding = useEmbeddings()
+      const fetch = vi.fn(() => Promise.resolve(new Response('Some text.')))
+      vi.stubGlobal('fetch', fetch)
+
+      const response = await ingest(body)
+
+      expect(response.json()).toMatchObject({ status: 'superseded', chunks: 0 })
+      expect(fetch).not.toHaveBeenCalled()
+      expect(embedding.doEmbedCalls).toHaveLength(0)
+      expect(await chunksOf(body.documentId)).toHaveLength(0)
+    },
+  )
+
+  it('aborts before embedding when the document is deleted during the download', async () => {
+    const body = payload()
+    const embedding = useEmbeddings()
+    vi.stubGlobal('fetch', async () => {
+      await deleteChunks('document', body.documentId)
+
+      return new Response('Some text.')
+    })
+
+    const response = await ingest(body)
+
+    expect(response.json()).toMatchObject({ status: 'superseded' })
+    expect(embedding.doEmbedCalls).toHaveLength(0)
+    expect(await chunksOf(body.documentId)).toHaveLength(0)
   })
 
   it('refuses a redirect from storage', async () => {
