@@ -98,7 +98,7 @@ async function main(): Promise<void> {
     import('../config/ai.js')
   ])
   const config = configModule.default
-  const cases = evaluationCasesSchema.parse(JSON.parse(readFileSync(new URL('./cases.json', import.meta.url), 'utf8')))
+  const cases: EvaluationCase[] = evaluationCasesSchema.parse(JSON.parse(readFileSync(new URL('./cases.json', import.meta.url), 'utf8')))
   const baseline = baselineSchema.parse(JSON.parse(readFileSync(new URL('./baseline.json', import.meta.url), 'utf8')))
 
   await migrateDatabase()
