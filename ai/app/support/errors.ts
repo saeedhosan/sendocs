@@ -47,6 +47,15 @@ export function registerErrorHandler(app: FastifyInstance): void {
         .send({ error: { code: invalid.code, message: invalid.message, details: invalid.details } })
     }
 
+    // Fastify's own client errors, such as malformed JSON or a body over the limit.
+    const status = error.statusCode ?? 500
+
+    if (status >= 400 && status < 500) {
+      const code = status === 413 ? 'payload_too_large' : status === 415 ? 'unsupported_media_type' : 'bad_request'
+
+      return reply.status(status).send({ error: { code, message: 'The request could not be read.' } })
+    }
+
     request.log.error(error)
 
     return reply
