@@ -163,4 +163,20 @@ export default {
   */
 
   embeddingDims: env('AI_EMBEDDING_DIMS', 1536),
+
+  /*
+  |--------------------------------------------------------------------------
+  | Chunking
+  |--------------------------------------------------------------------------
+  |
+  | Files are split into chunks of about this many tokens, each repeating
+  | the end of the one before, so an answer found across a boundary is
+  | still in one chunk. Tokens are estimated by app/support/tokens.ts.
+  |
+  */
+
+  chunks: {
+    size: 800,
+    overlap: 100,
+  },
 }
