@@ -197,4 +197,18 @@ export default {
     limit: 8,
     minSimilarity: env('AI_MIN_SIMILARITY', 0.7),
   },
+
+  /*
+  |--------------------------------------------------------------------------
+  | Answering
+  |--------------------------------------------------------------------------
+  |
+  | The longest answer the chat model may write, in output tokens. It also
+  | bounds the cost of one question.
+  |
+  */
+
+  answer: {
+    maxOutputTokens: 800,
+  },
 }
