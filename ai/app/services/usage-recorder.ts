@@ -22,7 +22,7 @@ export interface UsageInput {
 
 /** Persist one model-call event and emit structured logs through Fastify's configured logger. */
 export async function recordUsage(input: UsageInput, logger: FastifyBaseLogger): Promise<void> {
-  const price = config.observability.modelPrices[`${input.provider}/${input.model}`]
+  const price = config.observability.prices[`${input.provider}/${input.model}`]
   const costMicros = Math.max(0, Math.round(input.inputTokens * (price?.inputPerMillion ?? 0) + (input.outputTokens ?? 0) * (price?.outputPerMillion ?? 0)))
   const model = `${input.provider}/${input.model}`
 
@@ -48,8 +48,8 @@ export async function recordUsage(input: UsageInput, logger: FastifyBaseLogger):
 }
 
 async function checkAlerts(logger: FastifyBaseLogger, correlationId: string): Promise<void> {
-  const limits = config.observability
-  if (limits.failureRatePercent <= 0 && limits.p95FirstTokenMs <= 0 && limits.dailyCostMicros <= 0) return
+  const limits = config.observability.alerts
+  if (limits.failureRate <= 0 && limits.firstTokenP95 <= 0 && limits.dailyCost <= 0) return
   const start = new Date()
   start.setUTCHours(0, 0, 0, 0)
   const rows = await db().select({
@@ -58,16 +58,16 @@ async function checkAlerts(logger: FastifyBaseLogger, correlationId: string): Pr
   if (!rows.length) return
 
   const failureRate = rows.filter((row) => row.status === 'failed').length / rows.length * 100
-  if (limits.failureRatePercent > 0 && failureRate >= limits.failureRatePercent) {
-    logger.warn({ event: 'ai.alert', correlationId, metric: 'failure_rate_percent', value: failureRate, threshold: limits.failureRatePercent }, 'AI failure-rate threshold exceeded')
+  if (limits.failureRate > 0 && failureRate >= limits.failureRate) {
+    logger.warn({ event: 'ai.alert', correlationId, metric: 'failure_rate_percent', value: failureRate, threshold: limits.failureRate }, 'AI failure-rate threshold exceeded')
   }
   const firstToken = rows.map((row) => row.firstTokenMs).filter((n): n is number => n !== null).sort((a, b) => a - b)
   const p95 = firstToken[Math.max(0, Math.ceil(firstToken.length * 0.95) - 1)]
-  if (p95 !== undefined && limits.p95FirstTokenMs > 0 && p95 >= limits.p95FirstTokenMs) {
-    logger.warn({ event: 'ai.alert', correlationId, metric: 'p95_first_token_ms', value: p95, threshold: limits.p95FirstTokenMs }, 'AI first-token latency threshold exceeded')
+  if (p95 !== undefined && limits.firstTokenP95 > 0 && p95 >= limits.firstTokenP95) {
+    logger.warn({ event: 'ai.alert', correlationId, metric: 'p95_first_token_ms', value: p95, threshold: limits.firstTokenP95 }, 'AI first-token latency threshold exceeded')
   }
   const dailyCost = rows.reduce((sum, row) => sum + row.costMicros, 0)
-  if (limits.dailyCostMicros > 0 && dailyCost >= limits.dailyCostMicros) {
-    logger.warn({ event: 'ai.alert', correlationId, metric: 'daily_cost_micros', value: dailyCost, threshold: limits.dailyCostMicros }, 'AI daily-cost threshold exceeded')
+  if (limits.dailyCost > 0 && dailyCost >= limits.dailyCost) {
+    logger.warn({ event: 'ai.alert', correlationId, metric: 'daily_cost_micros', value: dailyCost, threshold: limits.dailyCost }, 'AI daily-cost threshold exceeded')
   }
 }
