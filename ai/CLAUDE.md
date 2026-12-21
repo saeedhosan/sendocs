@@ -9,7 +9,7 @@ Internal service for the AI assistant (Ask AI). Fastify 5, strict TypeScript 6. 
 - `config/` - one file per area, like Laravel's `config/`: a default-exported object with a comment block per key, read through `env()` from `app/support/env.ts`. Shared keys (`APP_ENV`, `APP_DEBUG`, `LOG_LEVEL`) come from the root `.env`; keys for this service only use the `AI_` prefix.
 - `routes/` - route files; `health.ts` serves `GET /health`.
 - `app/models/` - Drizzle tables. `app/providers/database.ts` - `db()`, one pooled connection per process, closed on shutdown.
-- `config/ai.ts` + `app/providers/ai.ts` - `models()` returns the default provider's embedding and chat models and the provider options every call passes; tests swap in the AI SDK's mock models with `useModels()`. Never call a live provider in tests.
+- `config/ai.ts` + `app/providers/ai.ts` - `models()` returns the chat model of `AI_PROVIDER` and the embedding model of `AI_EMBEDDING_PROVIDER` and the provider options every call passes; tests swap in the AI SDK's mock models with `useModels()`. Never call a live provider in tests.
 - `docker/` - Docker-only scripts; `db-setup.sh` creates the database and role.
 - `database/` - `migrations/` (from `bun run db:generate`), `migrate.ts` (production migrator, `bun run db:migrate:dist`). In development, `bun run db:migrate` runs `drizzle-kit migrate`; both use the same migrations table. In Docker, the pgsql service runs `docker/db-setup.sh` when its volume is first created, and `docker compose run --rm migrate --ai` migrates; on an older volume, run `docker compose exec pgsql sh /docker-entrypoint-initdb.d/ai-database.sh` once.
 - Other folders follow the tree in the design doc; empty ones keep a `.gitkeep`.

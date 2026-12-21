@@ -256,10 +256,13 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 **Models and Providers**
 
 - Model calls use the Vercel AI SDK (`ai`): `embedMany`, `embed`, `streamText`, and `cosineSimilarity`.
-- `config/ai.ts` lists providers, like Laravel AI: `openai` and `gemini`, each with driver, key, and URL.
-- `default` reads `AI_PROVIDER` (default `openai`); switching needs no other code change.
-- Keys are per provider: `OPENAI_API_KEY`, `GEMINI_API_KEY`.
-- `AI_EMBEDDING_MODEL` and `AI_CHAT_MODEL` override each provider's small default models.
+- `config/ai.ts` lists providers, like Laravel AI, each with driver, key, and URL.
+- Providers: OpenAI, Gemini, Anthropic, xAI, Groq, DeepSeek, Ollama, OpenCode, OpenRouter.
+- `default` (`AI_PROVIDER`) writes answers; `defaultForEmbeddings` (`AI_EMBEDDING_PROVIDER`) embeds.
+- Only embeddings must share one model, so chat can use a cheaper provider.
+- Anthropic, xAI, Groq, and DeepSeek have no embeddings, so they serve chat only.
+- Keys are per provider, such as `OPENAI_API_KEY` and `GEMINI_API_KEY`.
+- `AI_CHAT_MODEL` and `AI_EMBEDDING_MODEL` override each provider's small default models.
 - `AI_EMBEDDING_DIMS` (default 1536) is the vector length requested from the provider.
 - OpenAI `store` is off, so answers built from client files are not kept by OpenAI.
 
@@ -571,7 +574,7 @@ A fixed dataset measures retrieval and answer quality, so every prompt, model, o
 - **Project Setup** - Create `ai/` with Fastify, strict TypeScript, ESLint, Vitest, Dockerfile, and `GET /health`.
 - **Compose and CI** - Add the internal `ai` service, env keys, and an `ai` CI job.
 - **Schema** - Add `document_chunks` and `ai_usage_events` with Drizzle ORM and `drizzle-kit`.
-- **AI SDK** - Add the AI SDK with OpenAI and Gemini providers, configured in `config/ai.ts`.
+- **AI SDK** - Add the AI SDK with multiple providers, configured in `config/ai.ts`.
 - **Ingestion** - Serve `/v1/ingest`: extract, chunk, embed, and store chunks by generation.
 - **Deletion** - Serve the idempotent `DELETE` endpoints for documents, requests, and owners.
 - **Retrieval** - Load chunks scoped by request and owner, rank by cosine similarity, apply a floor.

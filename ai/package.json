@@ -21,8 +21,13 @@
     "db:migrate:dist": "node dist/database/migrate.js"
   },
   "dependencies": {
+    "@ai-sdk/anthropic": "^4.0.126",
+    "@ai-sdk/deepseek": "^3.0.103",
     "@ai-sdk/google": "^4.0.146",
+    "@ai-sdk/groq": "^4.0.100",
     "@ai-sdk/openai": "^4.0.141",
+    "@ai-sdk/openai-compatible": "^3.0.110",
+    "@ai-sdk/xai": "^5.0.68",
     "@electric-sql/pglite": "^0.6.3",
     "ai": "^7.1.15",
     "drizzle-orm": "^0.45.4",

@@ -13,6 +13,7 @@ describe('AI models', () => {
 
   it('defaults to OpenAI with small models and no provider storage', async () => {
     vi.stubEnv('AI_PROVIDER', '')
+    vi.stubEnv('AI_EMBEDDING_PROVIDER', '')
     vi.stubEnv('AI_EMBEDDING_MODEL', '')
     vi.stubEnv('AI_CHAT_MODEL', '')
 
@@ -25,18 +26,52 @@ describe('AI models', () => {
     expect(chatOptions).toEqual({ openai: { store: false } })
   })
 
-  it('builds Gemini models when it is the default provider', async () => {
-    vi.stubEnv('AI_PROVIDER', 'gemini')
+  it('embeds with one provider and chats with another', async () => {
+    vi.stubEnv('AI_PROVIDER', 'anthropic')
+    vi.stubEnv('AI_EMBEDDING_PROVIDER', 'gemini')
     vi.stubEnv('AI_EMBEDDING_MODEL', '')
     vi.stubEnv('AI_CHAT_MODEL', '')
     vi.stubEnv('AI_EMBEDDING_DIMS', '768')
 
     const { models } = await import('../../app/providers/ai.js')
-    const { embedding, chat, embeddingOptions } = models()
+    const { embedding, chat, embeddingOptions, chatOptions } = models()
 
+    expect(chat).toMatchObject({ modelId: 'claude-haiku-5-5' })
     expect(embedding).toMatchObject({ modelId: 'gemini-embedding-001' })
-    expect(chat).toMatchObject({ modelId: 'gemini-3.5-flash-lite' })
     expect(embeddingOptions).toEqual({ google: { outputDimensionality: 768 } })
+    expect(chatOptions).toEqual({})
+  })
+
+  it.each([
+    ['xai', 'grok-4.7'],
+    ['groq', 'openai/gpt-oss-20b'],
+    ['deepseek', 'deepseek-flash'],
+    ['opencode', 'qwen3.8-omni-flash'],
+    ['openrouter', 'openai/gpt-6-luna'],
+  ])('builds the %s chat model', async (provider, model) => {
+    vi.stubEnv('AI_PROVIDER', provider)
+    vi.stubEnv('AI_CHAT_MODEL', '')
+
+    const { models } = await import('../../app/providers/ai.js')
+
+    expect(models().chat).toMatchObject({ modelId: model })
+  })
+
+  it('keys OpenAI-compatible options by the provider name', async () => {
+    vi.stubEnv('AI_EMBEDDING_PROVIDER', 'ollama')
+    vi.stubEnv('AI_EMBEDDING_MODEL', '')
+    vi.stubEnv('AI_EMBEDDING_DIMS', '768')
+
+    const { models } = await import('../../app/providers/ai.js')
+
+    expect(models().embedding).toMatchObject({ modelId: 'nomic-embed-text' })
+    expect(models().embeddingOptions).toEqual({ ollama: { dimensions: 768 } })
+  })
+
+  it('rejects an embedding provider without embeddings', async () => {
+    vi.stubEnv('AI_EMBEDDING_PROVIDER', 'anthropic')
+
+    await expect(import('../../config/ai.js')).rejects.toThrow('AI_EMBEDDING_PROVIDER must be one of')
   })
 
   it('reads the model names from the env', async () => {
@@ -53,7 +88,7 @@ describe('AI models', () => {
   it('rejects an unknown provider', async () => {
     vi.stubEnv('AI_PROVIDER', 'acme')
 
-    await expect(import('../../config/ai.js')).rejects.toThrow('AI_PROVIDER must be openai or gemini')
+    await expect(import('../../config/ai.js')).rejects.toThrow('AI_PROVIDER must be one of')
   })
 
   it('can swap in mock models', async () => {

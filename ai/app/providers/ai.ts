@@ -1,49 +1,95 @@
+import { createAnthropic } from '@ai-sdk/anthropic'
+import { createDeepSeek } from '@ai-sdk/deepseek'
 import { createGoogleGenerativeAI } from '@ai-sdk/google'
+import { createGroq } from '@ai-sdk/groq'
 import { createOpenAI } from '@ai-sdk/openai'
-import type { EmbeddingModel, LanguageModel, embed, streamText } from 'ai'
+import { createOpenAICompatible } from '@ai-sdk/openai-compatible'
+import { createXai } from '@ai-sdk/xai'
+import type { EmbeddingModel, LanguageModel, Provider, embed, streamText } from 'ai'
 
 import config from '../../config/ai.js'
 
 type EmbeddingOptions = NonNullable<Parameters<typeof embed>[0]['providerOptions']>
 type ChatOptions = NonNullable<Parameters<typeof streamText>[0]['providerOptions']>
 
+interface ProviderConfig {
+  driver: string
+  key: string
+  url: string
+  store?: boolean
+  models: { chat: string; embedding?: string }
+}
+
 /**
- * The models of the default provider, with the provider options every
- * call passes: the embedding vector length and, for chat, no storage on
- * the provider's side.
+ * The chat model of the default provider and the embedding model of the
+ * embedding provider, with the provider options every call passes: the
+ * embedding vector length and, for OpenAI chat, no storage on its side.
  */
 export interface Models {
-  embedding: EmbeddingModel
   chat: LanguageModel
-  embeddingOptions: EmbeddingOptions
+  embedding: EmbeddingModel
   chatOptions: ChatOptions
+  embeddingOptions: EmbeddingOptions
 }
 
 let current: Models | undefined
 
-function build(): Models {
-  const dimensions = config.embeddingDims
+/**
+ * The AI SDK provider for a configured provider, chosen by its driver.
+ */
+function provider(name: string, { driver, key, url }: ProviderConfig): Provider {
+  const settings = { apiKey: key, baseURL: url }
 
-  if (config.default === 'gemini') {
-    const { key, url, models } = config.providers.gemini
-    const google = createGoogleGenerativeAI({ apiKey: key, baseURL: url })
+  switch (driver) {
+    case 'openai':
+      return createOpenAI(settings)
+    case 'gemini':
+      return createGoogleGenerativeAI(settings)
+    case 'anthropic':
+      return createAnthropic(settings)
+    case 'xai':
+      return createXai(settings)
+    case 'groq':
+      return createGroq(settings)
+    case 'deepseek':
+      return createDeepSeek(settings)
+    case 'openai-compatible':
+      return createOpenAICompatible({ name, ...settings })
+    default:
+      throw new Error(`AI provider "${name}" has an unknown driver "${driver}"`)
+  }
+}
 
-    return {
-      embedding: google.embedding(models.embedding),
-      chat: google(models.chat),
-      embeddingOptions: { google: { outputDimensionality: dimensions } },
-      chatOptions: {},
-    }
+/**
+ * Provider options are keyed by the provider's own name in the AI SDK.
+ */
+function optionsKey(name: string, { driver }: ProviderConfig): string {
+  if (driver === 'gemini') {
+    return 'google'
   }
 
-  const { key, url, store, models } = config.providers.openai
-  const openai = createOpenAI({ apiKey: key, baseURL: url })
+  return driver === 'openai-compatible' ? name : driver
+}
+
+function build(): Models {
+  const chatName = config.default
+  const embeddingName = config.defaultForEmbeddings
+  const chat: ProviderConfig = config.providers[chatName]
+  const embedding: ProviderConfig = config.providers[embeddingName]
+  const dimensions = config.embeddingDims
+
+  if (embedding.models.embedding === undefined) {
+    throw new Error(`AI provider "${embeddingName}" has no embedding model`)
+  }
 
   return {
-    embedding: openai.embedding(models.embedding),
-    chat: openai(models.chat),
-    embeddingOptions: { openai: { dimensions } },
-    chatOptions: { openai: { store } },
+    chat: provider(chatName, chat).languageModel(chat.models.chat),
+    embedding: provider(embeddingName, embedding).embeddingModel(embedding.models.embedding),
+    chatOptions: chat.driver === 'openai' ? { openai: { store: chat.store ?? false } } : {},
+    embeddingOptions: {
+      [optionsKey(embeddingName, embedding)]:
+        embedding.driver === 'gemini' ? { outputDimensionality: dimensions } : { dimensions },
+    },
   }
 }
 
