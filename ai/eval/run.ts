@@ -72,8 +72,8 @@ function ratio(passed: number, total: number): number {
 
 async function main(): Promise<void> {
   // Never connect an evaluation run to a developer or production database.
-  process.env.AI_DB_CONNECTION = 'pglite'
-  process.env.AI_DB_PGLITE_DATA_DIR = 'memory://'
+  process.env['AI_DB_CONNECTION'] = 'pglite'
+  process.env['AI_DB_PGLITE_DATA_DIR'] = 'memory://'
   const [
     { MockEmbeddingModelV4, MockLanguageModelV4 },
     { simulateReadableStream, embedMany },
@@ -184,7 +184,7 @@ async function main(): Promise<void> {
       const cited = (doneData?.citations ?? []).map((number) => citationEvents.find((event) => event.n === number))
       const citationCorrect = item.expected.answerable
         ? Boolean(doneData?.found && cited.length > 0 && cited.every((event) =>
-            event?.documentId === relevant?.documentId && event.page === item.expected.sourcePage))
+            event !== undefined && event.documentId === relevant?.documentId && event.page === item.expected.sourcePage))
         : null
       const answerCorrect = item.expected.answerable
         ? Boolean(doneData?.found && item.expected.facts.every((fact) => normalize(answerText).includes(normalize(fact))) &&
