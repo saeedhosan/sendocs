@@ -173,7 +173,7 @@ Individual steps:
 
 ## Running Without Docker
 
-Requires a local FrankenPHP binary and PostgreSQL. Run the API and web in separate shells.
+Requires a local FrankenPHP binary and PostgreSQL. Run the API, AI service, and web in separate shells.
 
 ```bash
 cd api
@@ -182,6 +182,14 @@ cp -n .env.example .env     # set DB_HOST=127.0.0.1
 php artisan key:generate
 php artisan migrate
 php artisan octane:frankenphp --host=127.0.0.1 --port=8000
+```
+
+```bash
+cd ai
+bun install
+cp -n .env.example .env     # AI database, provider, and keys
+bun run db:migrate
+bun run dev                 # http://127.0.0.1:3001
 ```
 
 ```bash
