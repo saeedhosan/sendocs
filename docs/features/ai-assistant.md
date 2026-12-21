@@ -296,6 +296,7 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 **Extraction and Chunking**
 
 - PDF text by page; DOCX and TXT as plain text; XLSX and CSV as rows.
+- Parsers: `unpdf` (PDF), `mammoth` (DOCX), `read-excel-file` (XLSX); each XLSX sheet is a page.
 - Images, PDFs with no text layer, and empty text are `unsupported`.
 - Chunks are about 800 tokens with 100 overlap and never cross a page.
 - Tokens are estimated by a local helper that splits text like provider tokenizers.
@@ -309,9 +310,10 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 - Timeouts: 5 s to connect, 60 s total.
 - Size is checked while streaming against `maxBytes`, the plan's file-size limit (subscription.md).
 - Limits: 300 PDF pages, 2 million extracted characters, 50 MB uncompressed for DOCX and XLSX.
-- Parsing runs in a child process: non-root, no network, no secrets.
-- It has a read-only filesystem except a temp dir, 512 MB memory, 60 s CPU.
-- On timeout or crash the file is `unsupported`; the service keeps running.
+- PDF, DOCX, and XLSX are parsed in a child process with no env secrets.
+- The child has a 512 MB heap (on Node) and is killed after 60 s.
+- DOCX and XLSX zips are refused when their declared size passes 50 MB, before inflating.
+- On timeout, crash, or bad output the file is `unsupported`; the service keeps running.
 - The `ai` container runs non-root with memory and CPU limits in `compose.yaml`.
 
 **Embedding Model Change**

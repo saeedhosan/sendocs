@@ -1,4 +1,7 @@
+import { labelRows } from '../support/rows.js'
 import type { Page } from './chunker.js'
+import { binaryTypes } from './parser-types.js'
+import { parseInSandbox } from './sandbox.js'
 
 /**
  * Most characters of text taken from one file; a file with more is
@@ -61,21 +64,8 @@ export function parseCsv(text: string): string[][] {
   return rows.filter((cells) => cells.some((cell) => cell.trim() !== ''))
 }
 
-/**
- * Each row becomes one line of "header: value" pairs, so a chunk keeps
- * the meaning of its cells without the header row.
- */
 function csv(file: Uint8Array): Page[] {
-  const [header = [], ...rows] = parseCsv(decode(file))
-  const lines = rows.map((cells) =>
-    cells
-      .map((cell, index) => [header[index]?.trim() || `Column ${String(index + 1)}`, cell.trim()] as const)
-      .filter(([, value]) => value !== '')
-      .map(([name, value]) => `${name}: ${value}`)
-      .join('; '),
-  )
-
-  return [{ page: null, text: lines.join('\n') }]
+  return [{ page: null, text: labelRows(parseCsv(decode(file))) }]
 }
 
 function plain(file: Uint8Array): Page[] {
@@ -89,18 +79,26 @@ const extractors: Record<string, Extract> = {
 }
 
 /**
- * Extract a file's text as pages. Returns null when the type is not
- * supported, the file has no text, or it has more than `maxCharacters`.
+ * Extract a file's text as pages. Text formats are read here; PDF, DOCX,
+ * and XLSX are parsed in a sandboxed child process. Returns null when the
+ * type is not supported, the file has no text or cannot be parsed, or it
+ * has more than `maxCharacters`.
  */
-export function extract(file: Uint8Array, mimeType: string): Page[] | null {
-  const extractor = extractors[mimeType.split(';')[0]?.trim().toLowerCase() ?? '']
+export async function extract(file: Uint8Array, mimeType: string): Promise<Page[] | null> {
+  const type = mimeType.split(';')[0]?.trim().toLowerCase() ?? ''
+  const extractor = extractors[type]
+  let pages: Page[] | null
 
-  if (extractor === undefined) {
+  if (extractor !== undefined) {
+    pages = extractor(file)
+  } else if (binaryTypes.includes(type)) {
+    pages = await parseInSandbox(file, type)
+  } else {
     return null
   }
 
-  const pages = extractor(file).filter((page) => page.text.trim() !== '')
-  const characters = pages.reduce((total, page) => total + page.text.length, 0)
+  const filled = (pages ?? []).filter((page) => page.text.trim() !== '')
+  const characters = filled.reduce((total, page) => total + page.text.length, 0)
 
-  return pages.length === 0 || characters > maxCharacters ? null : pages
+  return filled.length === 0 || characters > maxCharacters ? null : filled
 }
