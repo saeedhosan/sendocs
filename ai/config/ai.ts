@@ -1,0 +1,166 @@
+import { env } from '../app/support/env.js'
+
+const providerNames = [
+  'openai',
+  'gemini',
+  'anthropic',
+  'xai',
+  'groq',
+  'deepseek',
+  'ollama',
+  'opencode',
+  'openrouter',
+] as const
+
+const embeddingProviderNames = ['openai', 'gemini', 'ollama', 'opencode', 'openrouter'] as const
+
+export type ProviderName = (typeof providerNames)[number]
+
+function oneOf<T extends string>(key: string, value: string, names: readonly T[]): T {
+  if (!names.includes(value as T)) {
+    throw new Error(`${key} must be one of ${names.join(', ')}, got "${value}"`)
+  }
+
+  return value as T
+}
+
+export default {
+  /*
+  |--------------------------------------------------------------------------
+  | Default AI Providers
+  |--------------------------------------------------------------------------
+  |
+  | "default" writes the answers and can be any provider below.
+  | "defaultForEmbeddings" embeds the files and questions; it must offer
+  | embeddings, which Anthropic, xAI, Groq, and DeepSeek do not. Only the
+  | embeddings must come from one model, so a cheaper chat model is fine.
+  | Changing the embedding provider re-embeds the existing chunks.
+  |
+  */
+
+  default: oneOf('AI_PROVIDER', env('AI_PROVIDER', 'openai'), providerNames),
+
+  defaultForEmbeddings: oneOf(
+    'AI_EMBEDDING_PROVIDER',
+    env('AI_EMBEDDING_PROVIDER', 'openai'),
+    embeddingProviderNames,
+  ),
+
+  /*
+  |--------------------------------------------------------------------------
+  | AI Providers
+  |--------------------------------------------------------------------------
+  |
+  | Each provider has its own driver, API key, and URL, and small default
+  | models. AI_CHAT_MODEL overrides the chat model of the default provider
+  | and AI_EMBEDDING_MODEL the model of the embedding provider.
+  |
+  | The "openai-compatible" driver speaks the OpenAI chat and embeddings
+  | API to another host. OpenAI's "store" keeps responses on OpenAI's side;
+  | it is off, because answers are built from client files.
+  |
+  */
+
+  providers: {
+    openai: {
+      driver: 'openai',
+      key: env('OPENAI_API_KEY', ''),
+      url: env('OPENAI_URL', 'https://api.openai.com/v1'),
+      store: env('OPENAI_STORE', false),
+      models: {
+        chat: env('AI_CHAT_MODEL', 'gpt-6-luna'),
+        embedding: env('AI_EMBEDDING_MODEL', 'text-embedding-3-small'),
+      },
+    },
+
+    gemini: {
+      driver: 'gemini',
+      key: env('GEMINI_API_KEY', ''),
+      url: env('GEMINI_URL', 'https://generativelanguage.googleapis.com/v1beta'),
+      models: {
+        chat: env('AI_CHAT_MODEL', 'gemini-3.5-flash-lite'),
+        embedding: env('AI_EMBEDDING_MODEL', 'gemini-embedding-001'),
+      },
+    },
+
+    anthropic: {
+      driver: 'anthropic',
+      key: env('ANTHROPIC_API_KEY', ''),
+      url: env('ANTHROPIC_URL', 'https://api.anthropic.com/v1'),
+      models: {
+        chat: env('AI_CHAT_MODEL', 'claude-haiku-5-5'),
+      },
+    },
+
+    xai: {
+      driver: 'xai',
+      key: env('XAI_API_KEY', ''),
+      url: env('XAI_URL', 'https://api.x.ai/v1'),
+      models: {
+        chat: env('AI_CHAT_MODEL', 'grok-4.7'),
+      },
+    },
+
+    groq: {
+      driver: 'groq',
+      key: env('GROQ_API_KEY', ''),
+      url: env('GROQ_URL', 'https://api.groq.com/openai/v1'),
+      models: {
+        chat: env('AI_CHAT_MODEL', 'openai/gpt-oss-20b'),
+      },
+    },
+
+    deepseek: {
+      driver: 'deepseek',
+      key: env('DEEPSEEK_API_KEY', ''),
+      url: env('DEEPSEEK_URL', 'https://api.deepseek.com'),
+      models: {
+        chat: env('AI_CHAT_MODEL', 'deepseek-flash'),
+      },
+    },
+
+    ollama: {
+      driver: 'openai-compatible',
+      key: env('OLLAMA_API_KEY', ''),
+      url: env('OLLAMA_URL', 'http://localhost:11434/v1'),
+      models: {
+        chat: env('AI_CHAT_MODEL', 'llama3.2'),
+        embedding: env('AI_EMBEDDING_MODEL', 'nomic-embed-text'),
+      },
+    },
+
+    opencode: {
+      driver: 'openai-compatible',
+      key: env('OPENCODE_API_KEY', ''),
+      url: env('OPENCODE_URL', 'https://opencode.ai/inference/openai/v1'),
+      models: {
+        chat: env('AI_CHAT_MODEL', 'qwen3.8-omni-flash'),
+        embedding: env('AI_EMBEDDING_MODEL', 'qwen3-embedding-8b'),
+      },
+    },
+
+    openrouter: {
+      driver: 'openai-compatible',
+      key: env('OPENROUTER_API_KEY', ''),
+      url: env('OPENROUTER_URL', 'https://openrouter.ai/api/v1'),
+      models: {
+        chat: env('AI_CHAT_MODEL', 'openai/gpt-6-luna'),
+        embedding: env('AI_EMBEDDING_MODEL', 'openai/text-embedding-3-small'),
+      },
+    },
+  },
+
+  /*
+  |--------------------------------------------------------------------------
+  | Embedding Dimensions
+  |--------------------------------------------------------------------------
+  |
+  | The vector length requested from the embedding model. Every stored
+  | vector must have this length, so it must match the model. OpenAI and
+  | Gemini models can shorten to 1536; a fixed-size model, such as
+  | Ollama's nomic-embed-text (768), needs this set to its size.
+  |
+  */
+
+  embeddingDims: env('AI_EMBEDDING_DIMS', 1536),
+}
