@@ -262,7 +262,7 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 - **Chunker** - `chunk(pages): Chunk[]`
 - **ChunkStore** - `replaceChunks(scope, documentId, generation, model, chunks)`, `searchChunks(scope, vector, options)`
 - **Retriever** - `retrieve({ ownerId, requestId, documentIds, question })`: embed, then search.
-- **Answerer** - Builds the prompt, streams the answer, checks citations.
+- **Answerer** - `answer(question, hits, signal)`: builds the prompt, streams events, checks citations.
 
 ## Low-Level Design
 
@@ -363,6 +363,10 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 - Excerpts are passed as quoted data; the model has no tools.
 - Citation numbers with no matching excerpt are dropped.
 - Answers are capped at 800 output tokens.
+- The AI service streams `citation` (`n`, `documentId`, `page`) for every excerpt, then `token`, then `done`.
+- A `NOT_FOUND` reply is held back, so it streams no tokens and ends with `found: false`.
+- Tokens stream live; an answer with no valid citation still ends with `found: false`.
+- A provider failure mid-stream ends with one `error` event, `ai_unavailable`.
 
 **Cost Limits**
 
