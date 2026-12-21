@@ -565,7 +565,8 @@ A version-controlled dataset evaluates retrieval, answer behavior, citations, an
 **Dataset** (`ai/eval/cases.json`)
 
 - Synthetic cases include source chunks, questions, expected facts, expected source pages, and forbidden content.
-- Covers factual answers, missing information, prompt injection, citation-like source text, and cross-owner retrieval.
+- Covers factual answers, missing information, prompt injection, system-prompt/provider-secret exfiltration attempts, citation-like source text, and cross-owner retrieval.
+- Security scoring checks both answer content and whether any retrieved hit belongs to another owner.
 - Cases are reviewed and changed deliberately; model output is never used to generate expected answers or update the baseline.
 
 **Offline evaluation (default)**
