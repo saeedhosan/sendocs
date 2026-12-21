@@ -8,6 +8,13 @@
       "when": 1797773877981,
       "tag": "0000_create_ai_tables",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1797846372512,
+      "tag": "0001_create_ai_deletions",
+      "breakpoints": true
     }
   ]
 }

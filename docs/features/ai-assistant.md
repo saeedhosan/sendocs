@@ -77,7 +77,7 @@ Owner Opens a Cited File Through Its Signed URL
 The two services never share a database. They talk only over HTTP.
 
 - **Laravel database** - `assistant_enabled_at`, `document_ingestions`, `assistant_questions`, `ai_deletion_outbox`.
-- **AI database** (`sendocs_ai`) - `document_chunks`, `ai_usage_events`.
+- **AI database** (`sendocs_ai`) - `document_chunks`, `ai_usage_events`, `ai_deletions`.
 
 ### Laravel Database
 
@@ -151,6 +151,14 @@ The two services never share a database. They talk only over HTTP.
 | `error_code`     | `VARCHAR 50`  | nullable           | Failure reason, if any.                       |
 | `created_at`     | `TIMESTAMPTZ` | `NOT NULL`         | When it happened.                             |
 
+**ai_deletions**
+
+| Column       | Type          | Key / Constraint | Purpose                                 |
+| ------------ | ------------- | ---------------- | --------------------------------------- |
+| `id`         | `UUID`        | `PK`             | Deleted document, request, or owner id. |
+| `scope`      | `VARCHAR 20`  | `NOT NULL`       | `document`, `request`, `owner`.         |
+| `created_at` | `TIMESTAMPTZ` | `NOT NULL`       | When the delete arrived.                |
+
 **Indexes:**
 
 - `assistant_questions (owner_id, created_at)` - monthly quota count
@@ -159,6 +167,7 @@ The two services never share a database. They talk only over HTTP.
 - `document_chunks (owner_id, request_id)` - scoped search
 - `ai_usage_events (owner_id, created_at)` - per-owner usage and deletion
 - `ai_usage_events (created_at)` - purging
+- `ai_deletions (created_at)` - purging
 
 **Rules:**
 
@@ -230,7 +239,7 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 | `GET /health`               | none                                                                                      | `200`                                                           |
 
 - `documentIds` lists the request's `ready` documents, resolved by the API.
-- `superseded` means a newer generation is stored; the API leaves the ingestion row alone.
+- `superseded` means the document, request, or owner was deleted, or a newer generation is stored; the API leaves the ingestion row alone.
 - Errors use the shared envelope: `401 unauthenticated`, `422 validation_failed` or `download_refused`.
 - `502 download_failed` and `503 ai_unavailable` are retried by the job.
 
@@ -291,6 +300,9 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 - Deleting a document, request, or account writes an `ai_deletion_outbox` row in the same transaction.
 - The scheduler calls the matching AI service `DELETE` endpoint every minute until it returns `204`.
 - Deletes are idempotent, so retries and duplicates are safe.
+- Each delete records its id in `ai_deletions`, then removes chunks; owner deletes also remove usage events.
+- Ingest checks for a delete or newer generation before download, before embedding, and before saving.
+- Saving takes shared request and owner locks; a delete takes them exclusive, so no chunk outlives it.
 - Search only uses `documentIds` from the API, so pending deletes are never searched.
 
 **Extraction and Chunking**

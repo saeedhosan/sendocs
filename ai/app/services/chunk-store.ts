@@ -1,8 +1,10 @@
-import { and, eq, gt, sql } from 'drizzle-orm'
+import { and, eq, gt, inArray, sql } from 'drizzle-orm'
 
 import config from '../../config/ai.js'
+import { type DeletionScope, deletions } from '../models/deletion.js'
 import { documentChunks } from '../models/document-chunk.js'
-import { db } from '../providers/database.js'
+import { usageEvents } from '../models/usage-event.js'
+import { type Database, db } from '../providers/database.js'
 
 /**
  * The owner and request every chunk query is limited to. Like a tenant
@@ -24,6 +26,21 @@ export interface ChunkInput {
 
 export type ReplaceResult = 'replaced' | 'superseded'
 
+type Transaction = Parameters<Parameters<Database['transaction']>[0]>[0]
+
+/**
+ * Take a transaction lock on one id. Ingest holds its request and owner
+ * locks shared, so ingests run side by side, while a delete of that
+ * request or owner takes them exclusive and waits for running ingests.
+ */
+async function lock(tx: Transaction, id: string, shared = false): Promise<void> {
+  if (shared) {
+    await tx.execute(sql`select pg_advisory_xact_lock_shared(hashtextextended(${id}, 0))`)
+  } else {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${id}, 0))`)
+  }
+}
+
 function scoped(scope: ChunkScope, documentId: string) {
   return and(
     eq(documentChunks.ownerId, scope.ownerId),
@@ -33,9 +50,48 @@ function scoped(scope: ChunkScope, documentId: string) {
 }
 
 /**
+ * True when the document, its request, or its owner was deleted, or a
+ * newer generation of the document is already stored.
+ */
+async function outdated(
+  query: Database | Transaction,
+  scope: ChunkScope,
+  documentId: string,
+  generation: number,
+): Promise<boolean> {
+  const deleted = await query
+    .select({ id: deletions.id })
+    .from(deletions)
+    .where(inArray(deletions.id, [documentId, scope.requestId, scope.ownerId]))
+    .limit(1)
+
+  if (deleted.length > 0) {
+    return true
+  }
+
+  const newer = await query
+    .select({ id: documentChunks.id })
+    .from(documentChunks)
+    .where(and(scoped(scope, documentId), gt(documentChunks.generation, generation)))
+    .limit(1)
+
+  return newer.length > 0
+}
+
+/**
+ * Whether an ingest for this generation is already pointless: run before
+ * the download and the embedding, so a deleted or replaced document
+ * costs no provider call. replaceChunks checks again under its lock.
+ */
+export function isOutdated(scope: ChunkScope, documentId: string, generation: number): Promise<boolean> {
+  return outdated(db(), scope, documentId, generation)
+}
+
+/**
  * Replace a document's chunks with those of one ingest generation. A lock
  * per document serializes writers, and a newer stored generation wins, so
- * an old job never overwrites a newer result. Every vector must have the
+ * an old job never overwrites a newer result, and a deleted document,
+ * request, or owner gets nothing saved. Every vector must have the
  * configured length.
  */
 export async function replaceChunks(
@@ -54,15 +110,11 @@ export async function replaceChunks(
   }
 
   return db().transaction(async (tx) => {
-    await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${documentId}, 0))`)
+    await lock(tx, scope.ownerId, true)
+    await lock(tx, scope.requestId, true)
+    await lock(tx, documentId)
 
-    const newer = await tx
-      .select({ id: documentChunks.id })
-      .from(documentChunks)
-      .where(and(scoped(scope, documentId), gt(documentChunks.generation, generation)))
-      .limit(1)
-
-    if (newer.length > 0) {
+    if (await outdated(tx, scope, documentId, generation)) {
       return 'superseded'
     }
 
@@ -83,5 +135,29 @@ export async function replaceChunks(
     }
 
     return 'replaced'
+  })
+}
+
+const deleteColumns = {
+  document: documentChunks.documentId,
+  request: documentChunks.requestId,
+  owner: documentChunks.ownerId,
+}
+
+/**
+ * Delete every chunk of a document, request, or owner, and remember the
+ * id so an ingest still running for it saves nothing. Deleting an owner
+ * also deletes their usage events. Safe to repeat.
+ */
+export async function deleteChunks(scope: DeletionScope, id: string): Promise<void> {
+  await db().transaction(async (tx) => {
+    await lock(tx, id)
+
+    await tx.insert(deletions).values({ id, scope }).onConflictDoNothing()
+    await tx.delete(documentChunks).where(eq(deleteColumns[scope], id))
+
+    if (scope === 'owner') {
+      await tx.delete(usageEvents).where(eq(usageEvents.ownerId, id))
+    }
   })
 }
