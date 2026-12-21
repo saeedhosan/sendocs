@@ -126,7 +126,7 @@ export async function* answer(question: string, hits: SearchHit[], signal?: Abor
     }
   } catch {
     if (scope && logger) {
-      const usage = await Promise.resolve(result.totalUsage).catch(() => null)
+      const usage = await Promise.resolve(result.usage).catch(() => null)
       await recordUsage({ ...scope, kind: 'answer', provider: chatProviderName, model: chatModelName, inputTokens: usage?.inputTokens ?? 0, outputTokens: usage?.outputTokens ?? 0, latencyMs: Math.round(performance.now() - started), firstTokenMs, status: 'failed', errorCode: 'ai_unavailable' }, logger)
     }
     yield { event: 'error', data: { error: { code: 'ai_unavailable', message: 'The answer could not be completed.' } } }
@@ -135,7 +135,7 @@ export async function* answer(question: string, hits: SearchHit[], signal?: Abor
   }
 
   const citations = streaming ? citedNumbers(text, hits.length) : []
-  const usage = await result.totalUsage
+  const usage = await result.usage
   if (scope && logger) {
     await recordUsage({ ...scope, kind: 'answer', provider: chatProviderName, model: chatModelName, inputTokens: usage.inputTokens ?? 0, outputTokens: usage.outputTokens ?? 0, latencyMs: Math.round(performance.now() - started), firstTokenMs, status: citations.length > 0 ? 'ok' : 'not_found' }, logger)
   }
