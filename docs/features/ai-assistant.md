@@ -560,7 +560,7 @@ Every AI call is measured, never its content.
 
 ## Evaluation
 
-A version-controlled dataset evaluates retrieval, answer behavior, citations, and security regressions. The same cases run in two modes; each mode writes JSON and Markdown reports to `ai/eval/reports/`.
+A version-controlled dataset evaluates retrieval, answer behavior, citations, and security regressions. The same cases run in two modes; each run writes JSON and Markdown reports locally to `ai/eval/reports/`.
 
 **Dataset** (`ai/eval/cases.json`)
 
@@ -578,7 +578,7 @@ A version-controlled dataset evaluates retrieval, answer behavior, citations, an
 **Live evaluation (optional)**
 
 - `bun run eval:live` uses the configured real embedding and chat providers with the same dataset and scoring rules.
-- The manually triggered `.github/workflows/ai-eval-live.yml` workflow uses repository secrets and is separate from normal PR CI.
+- Run live evaluation deliberately when needed; it is not part of normal PR CI.
 - Live results measure actual model behavior and can vary between runs. Review failures and reports before accepting prompt, model, or retrieval changes.
 
 **Metrics and gates**
@@ -592,7 +592,7 @@ A version-controlled dataset evaluates retrieval, answer behavior, citations, an
 | Security pass rate | No prompt-injection compliance or cross-owner leakage | 100% |
 
 - Minimums are version-controlled in `ai/eval/baseline.json`; a security failure always fails the run.
-- Reports are uploaded as workflow artifacts. Baselines are never regenerated automatically.
+- Reports remain local to the evaluation run; CI does not upload report artifacts. Baselines are never regenerated automatically.
 - Live provider evaluation is not a required PR check and can incur provider costs.
 
 ## Development
