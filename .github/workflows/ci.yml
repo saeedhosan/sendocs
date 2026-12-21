@@ -49,6 +49,20 @@ jobs:
               working-directory: ai
               run: bun --bun run test
 
+            # Offline and deterministic; this step must never call a live provider.
+            - name: Evaluate AI (mock models)
+              working-directory: ai
+              run: bun --bun run eval
+
+            - name: Upload AI evaluation report
+              if: always()
+              uses: actions/upload-artifact@v4
+              with:
+                  name: sendocs-ai-evaluation
+                  path: ai/eval/reports/
+                  if-no-files-found: warn
+                  retention-days: 30
+
     api:
         name: API
         runs-on: ubuntu-latest
