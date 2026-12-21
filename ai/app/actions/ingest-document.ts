@@ -18,7 +18,7 @@ export interface IngestResult {
 
 async function fetchText(input: IngestInput) {
   try {
-    return extract(await download(input.downloadUrl, input.maxBytes), input.mimeType)
+    return await extract(await download(input.downloadUrl, input.maxBytes), input.mimeType)
   } catch (error) {
     if (error instanceof FileTooLargeError) {
       return null

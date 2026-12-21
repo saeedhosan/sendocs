@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 
 import { MockEmbeddingModelV4 } from 'ai/test'
 import { eq } from 'drizzle-orm'
@@ -12,7 +13,7 @@ import { buildApp } from '../../bootstrap/app.js'
 const token = 'test-service-token'
 const vector = Array.from({ length: 1536 }, () => 0.01)
 
-function serve(body: string | null, init: ResponseInit = {}): void {
+function serve(body: ConstructorParameters<typeof Response>[0], init: ResponseInit = {}): void {
   vi.stubGlobal('fetch', () => Promise.resolve(new Response(body, init)))
 }
 
@@ -116,6 +117,20 @@ describe('POST /v1/ingest', () => {
       embeddingModel: 'mock/mock-embedding',
       embeddingDims: 1536,
     })
+  })
+
+  it('stores PDF chunks with their page numbers', async () => {
+    serve(readFileSync(new URL('../fixtures/sample.pdf', import.meta.url)))
+    const body = payload({ mimeType: 'application/pdf', maxBytes: 100_000 })
+
+    const response = await ingest(body)
+    const rows = await chunksOf(body.documentId)
+
+    expect(response.json()).toMatchObject({ status: 'ready', chunks: 2 })
+    expect(rows.map((row) => [row.position, row.page]).sort()).toEqual([
+      [1, 1],
+      [2, 2],
+    ])
   })
 
   it('embeds all chunks of a document in batches', async () => {
