@@ -1,3 +1,4 @@
+import { cosineSimilarity } from 'ai'
 import { and, eq, gt, inArray, sql } from 'drizzle-orm'
 
 import config from '../../config/ai.js'
@@ -160,4 +161,55 @@ export async function deleteChunks(scope: DeletionScope, id: string): Promise<vo
       await tx.delete(usageEvents).where(eq(usageEvents.ownerId, id))
     }
   })
+}
+
+export interface SearchHit {
+  documentId: string
+  page: number | null
+  position: number
+  content: string
+  score: number
+}
+
+export interface SearchOptions {
+  documentIds: string[]
+  model: string
+  limit: number
+  minSimilarity: number
+}
+
+/**
+ * Rank one request's chunks by cosine similarity to a question vector.
+ * Only the given documents (the API's ready list) and chunks from the
+ * current embedding model are read; hits below the floor are dropped.
+ */
+export async function searchChunks(scope: ChunkScope, vector: number[], options: SearchOptions): Promise<SearchHit[]> {
+  if (options.documentIds.length === 0 || options.limit < 1) {
+    return []
+  }
+
+  const rows = await db()
+    .select({
+      documentId: documentChunks.documentId,
+      page: documentChunks.page,
+      position: documentChunks.position,
+      content: documentChunks.content,
+      embedding: documentChunks.embedding,
+    })
+    .from(documentChunks)
+    .where(
+      and(
+        eq(documentChunks.ownerId, scope.ownerId),
+        eq(documentChunks.requestId, scope.requestId),
+        inArray(documentChunks.documentId, options.documentIds),
+        eq(documentChunks.embeddingModel, options.model),
+        eq(documentChunks.embeddingDims, vector.length),
+      ),
+    )
+
+  return rows
+    .map(({ embedding, ...row }) => ({ ...row, score: cosineSimilarity(vector, embedding) }))
+    .filter((hit) => hit.score >= options.minSimilarity)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, options.limit)
 }

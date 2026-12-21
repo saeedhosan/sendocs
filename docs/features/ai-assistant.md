@@ -260,7 +260,8 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 - **Models** - Builds the embedding and chat models from `config/ai.ts` with the AI SDK.
 - **Extractor** - `extract(stream, mimeType): Promise<Page[]>`
 - **Chunker** - `chunk(pages): Chunk[]`
-- **ChunkStore** - `replace(documentId, generation, chunks)`, `search(scope, vector, k)`
+- **ChunkStore** - `replaceChunks(scope, documentId, generation, model, chunks)`, `searchChunks(scope, vector, options)`
+- **Retriever** - `retrieve({ ownerId, requestId, documentIds, question })`: embed, then search.
 - **Answerer** - Builds the prompt, streams the answer, checks citations.
 
 ## Low-Level Design
@@ -353,6 +354,8 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 - The AI service loads chunks matching owner, request, and `documentIds`.
 - It ranks them by cosine similarity and keeps the top 8.
 - Hits below a similarity floor are dropped; none left means "not found" with no chat call.
+- The floor is `AI_MIN_SIMILARITY` (default 0.70), tuned against real questions per embedding model.
+- Chunks from another embedding model or of another vector length are never ranked.
 
 **Answering**
 
