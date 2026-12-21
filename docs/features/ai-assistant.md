@@ -220,16 +220,19 @@ Response:  AI service  ->  API (relay, map citations)  ->  UI
 
 Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SERVICE_TOKEN>`.
 
-| Endpoint                    | Payload                                                                       | Response                                          |
-| --------------------------- | ----------------------------------------------------------------------------- | ------------------------------------------------- |
-| `POST /v1/ingest`           | `documentId`, `requestId`, `ownerId`, `generation`, `mimeType`, `downloadUrl` | `{ status: ready \| unsupported, chunks, model }` |
-| `POST /v1/answer`           | `requestId`, `ownerId`, `documentIds`, `question`                             | `text/event-stream`, citations by `documentId`    |
-| `DELETE /v1/documents/{id}` | none                                                                          | `204`, idempotent                                 |
-| `DELETE /v1/requests/{id}`  | none                                                                          | `204`, idempotent                                 |
-| `DELETE /v1/owners/{id}`    | none                                                                          | `204`, chunks and usage events                    |
-| `GET /health`               | none                                                                          | `200`                                             |
+| Endpoint                    | Payload                                                                                   | Response                                                        |
+| --------------------------- | ----------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| `POST /v1/ingest`           | `documentId`, `requestId`, `ownerId`, `generation`, `mimeType`, `downloadUrl`, `maxBytes` | `{ status: ready \| unsupported \| superseded, chunks, model }` |
+| `POST /v1/answer`           | `requestId`, `ownerId`, `documentIds`, `question`                                         | `text/event-stream`, citations by `documentId`                  |
+| `DELETE /v1/documents/{id}` | none                                                                                      | `204`, idempotent                                               |
+| `DELETE /v1/requests/{id}`  | none                                                                                      | `204`, idempotent                                               |
+| `DELETE /v1/owners/{id}`    | none                                                                                      | `204`, chunks and usage events                                  |
+| `GET /health`               | none                                                                                      | `200`                                                           |
 
 - `documentIds` lists the request's `ready` documents, resolved by the API.
+- `superseded` means a newer generation is stored; the API leaves the ingestion row alone.
+- Errors use the shared envelope: `401 unauthenticated`, `422 validation_failed` or `download_refused`.
+- `502 download_failed` and `503 ai_unavailable` are retried by the job.
 
 ### Core Components
 
@@ -295,12 +298,16 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 - PDF text by page; DOCX and TXT as plain text; XLSX and CSV as rows.
 - Images, PDFs with no text layer, and empty text are `unsupported`.
 - Chunks are about 800 tokens with 100 overlap and never cross a page.
+- Tokens are estimated by a local helper that splits text like provider tokenizers.
 
 **File Download and Parsing**
 
-- The URL must be `https` on a host in `AI_STORAGE_HOSTS`; redirects are not followed.
+- Only the API calls the service, with `AI_SERVICE_TOKEN`; any other caller gets `401`.
+- The API verifies the document belongs to the owner before it sends `ownerId` and a URL.
+- The job signs `downloadUrl` with the internal `s3` disk (`AWS_ENDPOINT`), never a browser endpoint.
+- The service fetches only that URL, over http(s), and refuses any redirect.
 - Timeouts: 5 s to connect, 60 s total.
-- Size is checked while streaming against the plan's file-size limit (subscription.md).
+- Size is checked while streaming against `maxBytes`, the plan's file-size limit (subscription.md).
 - Limits: 300 PDF pages, 2 million extracted characters, 50 MB uncompressed for DOCX and XLSX.
 - Parsing runs in a child process: non-root, no network, no secrets.
 - It has a read-only filesystem except a temp dir, 512 MB memory, 60 s CPU.

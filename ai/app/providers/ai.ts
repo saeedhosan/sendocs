@@ -28,6 +28,8 @@ interface ProviderConfig {
 export interface Models {
   chat: LanguageModel
   embedding: EmbeddingModel
+  /** Stored with each chunk, such as "openai/text-embedding-3-small". */
+  embeddingModelName: string
   chatOptions: ChatOptions
   embeddingOptions: EmbeddingOptions
 }
@@ -85,6 +87,7 @@ function build(): Models {
   return {
     chat: provider(chatName, chat).languageModel(chat.models.chat),
     embedding: provider(embeddingName, embedding).embeddingModel(embedding.models.embedding),
+    embeddingModelName: `${embeddingName}/${embedding.models.embedding}`,
     chatOptions: chat.driver === 'openai' ? { openai: { store: chat.store ?? false } } : {},
     embeddingOptions: {
       [optionsKey(embeddingName, embedding)]:
