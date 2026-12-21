@@ -138,15 +138,15 @@ describe('retrieve', () => {
     useModels()
   })
 
-  it('embeds the question and returns the ranked excerpts', async () => {
+  it('embeds the question and returns the ranked excerpts above the 0.70 floor', async () => {
     const embedding = useEmbeddings()
     const target = scope()
-    const documentId = await store(target, [0.5, 0.9])
+    const documentId = await store(target, [0.5, 0.9, 0.75])
 
     const hits = await retrieve({ ...target, documentIds: [documentId], question: 'When is rent due?' })
 
     expect(embedding.doEmbedCalls.flatMap((call) => call.values)).toEqual(['When is rent due?'])
-    expect(hits.map((hit) => hit.content)).toEqual(['Score 0.9', 'Score 0.5'])
+    expect(hits.map((hit) => hit.content)).toEqual(['Score 0.9', 'Score 0.75'])
   })
 
   it('makes no provider call when no document is ready', async () => {
