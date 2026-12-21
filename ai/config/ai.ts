@@ -211,4 +211,12 @@ export default {
   answer: {
     maxOutputTokens: 800,
   },
+  observability: {
+    prices: JSON.parse(env('AI_MODEL_PRICES', '{}')) as Record<string, { inputPerMillion: number; outputPerMillion: number }>,
+    alerts: {
+      failureRate: env('AI_ALERT_FAILURE_RATE_PERCENT', 0),
+      firstTokenP95: env('AI_ALERT_P95_FIRST_TOKEN_MS', 0),
+      dailyCost: env('AI_ALERT_DAILY_COST_MICROS', 0),
+    },
+  },
 }
