@@ -85,7 +85,9 @@ describe('POST /v1/ingest', () => {
     const response = await ingest(body)
 
     expect(response.statusCode).toBe(422)
-    expect(response.json()).toMatchObject({ error: { code: 'validation_failed' } })
+    expect(response.json()).toMatchObject({
+      error: { code: 'validation_failed', details: { ownerId: expect.any(String) as string } },
+    })
   })
 
   it('rejects ids that are not UUIDs', async () => {

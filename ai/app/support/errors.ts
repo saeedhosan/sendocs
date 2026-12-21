@@ -36,17 +36,6 @@ export function registerErrorHandler(app: FastifyInstance): void {
         .send({ error: { code: error.code, message: error.message, details: error.details } })
     }
 
-    if (error.validation !== undefined) {
-      const fields = Object.fromEntries(
-        error.validation.map((issue) => [issue.instancePath.replace(/^\//, '') || 'body', issue.message]),
-      )
-      const invalid = ApiError.validation(fields)
-
-      return reply
-        .status(invalid.status)
-        .send({ error: { code: invalid.code, message: invalid.message, details: invalid.details } })
-    }
-
     // Fastify's own client errors, such as malformed JSON or a body over the limit.
     const status = error.statusCode ?? 500
 

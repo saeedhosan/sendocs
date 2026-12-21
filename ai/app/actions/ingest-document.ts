@@ -2,18 +2,13 @@ import { embedMany } from 'ai'
 
 import { models } from '../providers/ai.js'
 import { chunk } from '../services/chunker.js'
-import { type ChunkScope, replaceChunks } from '../services/chunk-store.js'
+import type { IngestRequest } from '../http/validators/ingest.js'
+import { replaceChunks } from '../services/chunk-store.js'
 import { download, FileTooLargeError } from '../services/downloader.js'
 import { extract } from '../services/extractor.js'
 import { ApiError } from '../support/errors.js'
 
-export interface IngestInput extends ChunkScope {
-  documentId: string
-  generation: number
-  mimeType: string
-  downloadUrl: string
-  maxBytes: number
-}
+export type IngestInput = IngestRequest
 
 export interface IngestResult {
   status: 'ready' | 'unsupported' | 'superseded'

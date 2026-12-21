@@ -8,7 +8,7 @@ Internal service for the AI assistant (Ask AI). Fastify 5, strict TypeScript 6. 
 - `app/foundation/server.ts` - low-level Fastify setup: create, listen, graceful shutdown.
 - `config/` - one file per area, like Laravel's `config/`: a default-exported object with a comment block per key, read through `env()` from `app/support/env.ts`. Shared keys (`APP_ENV`, `APP_DEBUG`, `LOG_LEVEL`) come from the root `.env`; keys for this service only use the `AI_` prefix.
 - `routes/` - route files; `health.ts` serves `GET /health`, `v1.ts` the token-checked API routes (`POST /v1/ingest`).
-- `app/http/` - `middleware/service-token.ts`, `validators/` (JSON schemas), thin `controllers/` that call one action in `app/actions/`.
+- `app/http/` - `middleware/service-token.ts`, `validators/` (Zod schemas, checked with `validate()` from `app/support/validate.ts`, like `$request->validate()`), thin `controllers/` that call one action in `app/actions/`.
 - `app/services/` - `downloader`, `extractor`, `chunker`, `chunk-store` (the only code that touches `document_chunks`). `app/support/tokens.ts` estimates tokens; `errors.ts` sends the `{ error: { code, message, details? } }` envelope.
 - `app/models/` - Drizzle tables. `app/providers/database.ts` - `db()`, one pooled connection per process, closed on shutdown.
 - `config/ai.ts` + `app/providers/ai.ts` - `models()` returns the chat model of `AI_PROVIDER` and the embedding model of `AI_EMBEDDING_PROVIDER` and the provider options every call passes; tests swap in the AI SDK's mock models with `useModels()`. Never call a live provider in tests; `tests/unit/ai-requests.test.ts` stubs `fetch` to check what each provider is sent.

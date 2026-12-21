@@ -5,15 +5,8 @@ export interface ListenOptions {
   port: number
 }
 
-/**
- * Validation is strict: unknown fields are rejected, not silently dropped,
- * and values are never coerced, so "123" is not accepted as a number.
- */
 export function createServer(options: FastifyServerOptions = {}): FastifyInstance {
-  return Fastify({
-    ajv: { customOptions: { removeAdditional: false, coerceTypes: false } },
-    ...options,
-  })
+  return Fastify(options)
 }
 
 export async function startServer(app: FastifyInstance, { host, port }: ListenOptions): Promise<void> {
