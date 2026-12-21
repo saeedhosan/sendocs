@@ -110,8 +110,8 @@ describe('answer', () => {
   })
 
   it.each([
-    [['NOT_FOUND\\n'], 'one delta with trailing newline'],
-    [['NOT_FOUND', ' \\n'], 'split sentinel with trailing whitespace'],
+    [['NOT_FOUND\n'], 'one delta with trailing newline'],
+    [['NOT_FOUND', ' \n'], 'split sentinel with trailing whitespace'],
   ])('does not stream NOT_FOUND with trailing whitespace (%s)', async (deltas) => {
     useChat(deltas)
 
