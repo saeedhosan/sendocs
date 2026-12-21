@@ -1,0 +1,211 @@
+import { randomUUID } from 'node:crypto'
+
+import { MockEmbeddingModelV4 } from 'ai/test'
+import { eq } from 'drizzle-orm'
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { documentChunks } from '../../app/models/document-chunk.js'
+import { models, useModels } from '../../app/providers/ai.js'
+import { db } from '../../app/providers/database.js'
+import { buildApp } from '../../bootstrap/app.js'
+
+const token = 'test-service-token'
+const vector = Array.from({ length: 1536 }, () => 0.01)
+
+function serve(body: string | null, init: ResponseInit = {}): void {
+  vi.stubGlobal('fetch', () => Promise.resolve(new Response(body, init)))
+}
+
+function useEmbeddings(fail = false): MockEmbeddingModelV4 {
+  const embedding = new MockEmbeddingModelV4({
+    modelId: 'mock-embedding',
+    doEmbed: ({ values }) => {
+      if (fail) {
+        return Promise.reject(new Error('provider down'))
+      }
+
+      return Promise.resolve({ embeddings: values.map(() => vector), warnings: [] })
+    },
+  })
+
+  useModels({ ...models(), embedding, embeddingModelName: 'mock/mock-embedding' })
+
+  return embedding
+}
+
+function payload(overrides: Record<string, unknown> = {}) {
+  return {
+    documentId: randomUUID(),
+    requestId: randomUUID(),
+    ownerId: randomUUID(),
+    generation: 1,
+    mimeType: 'text/plain',
+    downloadUrl: 'http://rustfs:9000/sendocs-private/file?X-Amz-Signature=abc',
+    maxBytes: 1024,
+    ...overrides,
+  }
+}
+
+describe('POST /v1/ingest', () => {
+  const app = buildApp()
+
+  const ingest = (body: unknown, headers: Record<string, string> = { authorization: `Bearer ${token}` }) =>
+    app.inject({ method: 'POST', url: '/v1/ingest', payload: body as object, headers })
+
+  const chunksOf = (documentId: string) =>
+    db().select().from(documentChunks).where(eq(documentChunks.documentId, documentId))
+
+  beforeEach(() => {
+    useEmbeddings()
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    useModels()
+  })
+
+  afterAll(async () => {
+    await app.close()
+  })
+
+  it.each([
+    ['no token', {}],
+    ['a wrong token', { authorization: 'Bearer wrong' }],
+    ['a token without Bearer', { authorization: token }],
+  ])('rejects %s', async (_name, headers) => {
+    const response = await ingest(payload(), headers)
+
+    expect(response.statusCode).toBe(401)
+    expect(response.json()).toMatchObject({ error: { code: 'unauthenticated' } })
+  })
+
+  it('rejects a call without an owner before any query', async () => {
+    const body: Partial<ReturnType<typeof payload>> = payload()
+    delete body.ownerId
+    const response = await ingest(body)
+
+    expect(response.statusCode).toBe(422)
+    expect(response.json()).toMatchObject({ error: { code: 'validation_failed' } })
+  })
+
+  it('rejects ids that are not UUIDs', async () => {
+    const response = await ingest(payload({ requestId: 'not-a-uuid' }))
+
+    expect(response.statusCode).toBe(422)
+  })
+
+  it('stores chunks for a text file and reports ready', async () => {
+    serve('The rent is due on the first day of each month.')
+    const body = payload()
+
+    const response = await ingest(body)
+    const rows = await chunksOf(body.documentId)
+
+    expect(response.statusCode).toBe(200)
+    expect(response.json()).toEqual({ status: 'ready', chunks: 1, model: 'mock/mock-embedding' })
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toMatchObject({
+      ownerId: body.ownerId,
+      requestId: body.requestId,
+      generation: 1,
+      position: 1,
+      page: null,
+      content: 'The rent is due on the first day of each month.',
+      embeddingModel: 'mock/mock-embedding',
+      embeddingDims: 1536,
+    })
+  })
+
+  it('embeds all chunks of a document in batches', async () => {
+    const embedding = useEmbeddings()
+    serve(Array.from({ length: 3000 }, (_, index) => `word${String(index)}`).join(' '))
+    const body = payload({ maxBytes: 100_000 })
+
+    const response = await ingest(body)
+    const { chunks } = response.json<{ chunks: number }>()
+
+    expect(chunks).toBeGreaterThan(1)
+    expect(embedding.doEmbedCalls.flatMap((call) => call.values)).toHaveLength(chunks)
+    expect(await chunksOf(body.documentId)).toHaveLength(chunks)
+  })
+
+  it.each([
+    ['an unsupported type', 'PNG', { mimeType: 'image/png' }],
+    ['an empty file', '   ', {}],
+    ['a file over the size limit', 'x'.repeat(2048), {}],
+  ])('reports %s as unsupported with no chunks or embedding call', async (_name, file, overrides) => {
+    const embedding = useEmbeddings()
+    serve(file)
+    const body = payload(overrides)
+
+    const response = await ingest(body)
+
+    expect(response.json()).toMatchObject({ status: 'unsupported', chunks: 0 })
+    expect(embedding.doEmbedCalls).toHaveLength(0)
+    expect(await chunksOf(body.documentId)).toHaveLength(0)
+  })
+
+  it('stops reading as soon as the stream passes the size limit', async () => {
+    const stream = new ReadableStream({
+      pull(controller) {
+        controller.enqueue(new Uint8Array(512))
+      },
+    })
+    vi.stubGlobal('fetch', () => Promise.resolve(new Response(stream)))
+
+    const response = await ingest(payload())
+
+    expect(response.json()).toMatchObject({ status: 'unsupported' })
+  })
+
+  it('reports an older generation as superseded and keeps the newer chunks', async () => {
+    const body = payload({ generation: 2 })
+    serve('Newer text.')
+    await ingest(body)
+
+    serve('Older text.')
+    const response = await ingest({ ...body, generation: 1 })
+    const rows = await chunksOf(body.documentId)
+
+    expect(response.json()).toMatchObject({ status: 'superseded', chunks: 0 })
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toMatchObject({ generation: 2, content: 'Newer text.' })
+  })
+
+  it('refuses a redirect from storage', async () => {
+    serve(null, { status: 302, headers: { location: 'http://169.254.169.254/' } })
+
+    const response = await ingest(payload())
+
+    expect(response.statusCode).toBe(422)
+    expect(response.json()).toMatchObject({ error: { code: 'download_refused' } })
+  })
+
+  it('refuses a URL that is not http or https', async () => {
+    const response = await ingest(payload({ downloadUrl: 'file:///etc/passwd' }))
+
+    expect(response.statusCode).toBe(422)
+    expect(response.json()).toMatchObject({ error: { code: 'download_refused' } })
+  })
+
+  it('answers 502 when storage fails, so the API retries', async () => {
+    serve('missing', { status: 403 })
+
+    const response = await ingest(payload())
+
+    expect(response.statusCode).toBe(502)
+    expect(response.json()).toMatchObject({ error: { code: 'download_failed' } })
+  })
+
+  it('answers 503 when the embedding provider fails, and stores nothing', async () => {
+    useEmbeddings(true)
+    serve('Some text.')
+    const body = payload()
+
+    const response = await ingest(body)
+
+    expect(response.statusCode).toBe(503)
+    expect(response.json()).toMatchObject({ error: { code: 'ai_unavailable' } })
+    expect(await chunksOf(body.documentId)).toHaveLength(0)
+  })
+})

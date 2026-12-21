@@ -51,4 +51,17 @@ export default {
   host: env('AI_HOST', '0.0.0.0'),
 
   port: env('AI_PORT', 3001),
+
+  /*
+  |--------------------------------------------------------------------------
+  | Service Token
+  |--------------------------------------------------------------------------
+  |
+  | The shared secret the API sends as a Bearer token on every call. Every
+  | route except GET /health requires it; with no token set, every call is
+  | refused.
+  |
+  */
+
+  serviceToken: env('AI_SERVICE_TOKEN', ''),
 }
