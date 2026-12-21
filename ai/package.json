@@ -18,7 +18,9 @@
     "test": "bun run test:types && bun run test:lint && bun run test:unit",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
-    "db:migrate:dist": "node --env-file-if-exists=.env dist/database/migrate.js"
+    "db:migrate:dist": "node --env-file-if-exists=.env dist/database/migrate.js",
+    "eval": "bun --bun run eval/run.ts",
+    "eval:live": "bun --bun run eval/run.ts --live"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "^4.0.126",

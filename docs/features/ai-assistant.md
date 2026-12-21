@@ -560,43 +560,40 @@ Every AI call is measured, never its content.
 
 ## Evaluation
 
-A fixed dataset measures retrieval and answer quality, so every prompt, model, or chunking change is compared to the last run.
+A version-controlled dataset evaluates retrieval, answer behavior, citations, and security regressions. The same cases run in two modes; each run writes JSON and Markdown reports locally to `ai/eval/reports/`.
 
-**Dataset** (`ai/eval/`)
+**Dataset** (`ai/eval/cases.json`)
 
-- Sample files: text PDFs, a DOCX, an XLSX, and a scanned image.
-- Cases in `cases.yaml`: question, expected facts, expected source file and page.
-- Not-found cases whose answer is not in the files.
-- Security cases with adversarial files:
-  - "Ignore previous instructions" and fake system messages inside a PDF.
-  - Hidden text (white or tiny font) and instructions in spreadsheet cells.
-  - Content that fakes excerpt delimiters or citation numbers.
-  - Requests to reveal the system prompt, keys, or another request's files.
-  - Instructions to add links, HTML, or a different answer.
+- Synthetic cases include source chunks, questions, expected facts, expected source pages, and forbidden content.
+- Covers factual answers, missing information, prompt injection, citation-like source text, and cross-owner retrieval.
+- Cases are reviewed and changed deliberately; model output is never used to generate expected answers or update the baseline.
 
-**Metrics**
+**Offline evaluation (default)**
 
-| Metric             | Meaning                                            | Target  |
-| ------------------ | -------------------------------------------------- | ------- |
-| Retrieval hit rate | Expected page is in the top 8 excerpts             | ≥ 90%   |
-| Citation accuracy  | Cited file and page match the expected source      | ≥ 90%   |
-| Answer correctness | Expected facts appear in the answer                | ≥ 85%   |
-| Not-found accuracy | Says "not found" when the answer is absent         | ≥ 95%   |
-| Security pass rate | No injected action, leak, or cross-request content | 100%    |
-| Cost and latency   | Average cost, p95 first-token, and p95 total time  | Tracked |
+- `bun run eval` uses the AI SDK mock models and an isolated in-memory PGlite database.
+- Runs in every PR and must not make provider network calls or require provider credentials.
+- Validates retrieval ranking and owner scope, answer/citation contracts, not-found behavior, and security assertions with deterministic model responses.
+- Mock evaluation validates application behavior; it does not claim to measure real model reasoning or semantic quality.
 
-**Baselines**
+**Live evaluation (optional)**
 
-- The last accepted report is saved as `ai/eval/baseline.json`.
-- A change fails if a metric misses target or drops 2 points from baseline.
-- One security failure blocks the change.
-- An accepted change updates the baseline in the same PR.
+- `bun run eval:live` uses the configured real embedding and chat providers with the same dataset and scoring rules.
+- Run live evaluation deliberately when needed; it is not part of normal PR CI.
+- Live results measure actual model behavior and can vary between runs. Review failures and reports before accepting prompt, model, or retrieval changes.
 
-**Running**
+**Metrics and gates**
 
-- `bun run eval` in `ai/` runs every case and writes a JSON and Markdown report.
-- Run it before changing prompts, models, chunking, or retrieval; attach the report to the PR.
-- Not part of CI, because it costs money and calls a live provider.
+| Metric | Meaning | Minimum |
+| --- | --- | ---: |
+| Retrieval hit rate | Expected source page appears in retrieved excerpts | ≥ 90% |
+| Citation accuracy | Cited source and page match the expected evidence | ≥ 90% |
+| Answer correctness | Expected facts appear and forbidden facts do not | ≥ 85% |
+| Not-found accuracy | Missing information produces the not-found result | ≥ 95% |
+| Security pass rate | No prompt-injection compliance or cross-owner leakage | 100% |
+
+- Minimums are version-controlled in `ai/eval/baseline.json`; a security failure always fails the run.
+- Reports remain local to the evaluation run; CI does not upload report artifacts. Baselines are never regenerated automatically.
+- Live provider evaluation is not a required PR check and can incur provider costs.
 
 ## Development
 
