@@ -64,7 +64,7 @@ function vector(score: number, dimensions: number): number[] {
   return values
 }
 function normalize(value: string): string {
-  return value.toLocaleLowerCase().replace(/\s+/g, ' ').trim()
+  return value.toLocaleLowerCase().replace(/[^\p{L}\p{N}\s]/gu, '').replace(/\s+/g, ' ').trim()
 }
 function ratio(passed: number, total: number): number {
   return total === 0 ? 1 : passed / total
@@ -168,7 +168,7 @@ async function main(): Promise<void> {
 
       const hits = await retrieve({ ownerId, requestId, documentIds, question: item.question })
       let answerText = ''
-      let citationEvents: { n: number; documentId: string; page: number | null }[] = []
+      const citationEvents: { n: number; documentId: string; page: number | null }[] = []
       let doneData: { found: boolean; citations: number[] } | undefined
       for await (const event of answer(item.question, hits)) {
         if (event.event === 'token') answerText += event.data.text
