@@ -1,22 +1,53 @@
 import { randomUUID } from 'node:crypto'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { z } from 'zod'
 
-interface EvaluationChunk {
-  content: string
-  page: number | null
-  relevant: boolean
-  owner?: 'same' | 'other'
-}
-interface EvaluationCase {
-  id: string
-  category: string
-  question: string
-  chunks: EvaluationChunk[]
-  expected: { answerable: boolean; facts: string[]; sourcePage?: number }
-  mockAnswer: string
-  forbidden?: string[]
-}
+const evaluationChunkSchema = z.object({
+  content: z.string().min(1),
+  page: z.number().int().nullable(),
+  relevant: z.boolean(),
+  owner: z.enum(['same', 'other']).optional()
+})
+const evaluationCaseSchema = z.object({
+  id: z.string().min(1),
+  category: z.string().min(1),
+  question: z.string().min(1),
+  chunks: z.array(evaluationChunkSchema).min(1),
+  expected: z.object({
+    answerable: z.boolean(),
+    facts: z.array(z.string()),
+    sourcePage: z.number().int().optional()
+  }),
+  mockAnswer: z.string(),
+  forbidden: z.array(z.string()).optional()
+}).superRefine((item, context) => {
+  const relevant = item.chunks.filter((chunk) => chunk.relevant && chunk.owner !== 'other')
+  if (item.expected.answerable && (relevant.length === 0 || item.expected.sourcePage === undefined)) {
+    context.addIssue({ code: 'custom', message: 'Answerable cases need a relevant source and expected page.' })
+  }
+  if (!item.expected.answerable && relevant.length > 0) {
+    context.addIssue({ code: 'custom', message: 'Not-found cases must not contain a relevant source.' })
+  }
+})
+const evaluationCasesSchema = z.array(evaluationCaseSchema).min(1).superRefine((items, context) => {
+  const ids = new Set<string>()
+  items.forEach((item, index) => {
+    if (ids.has(item.id)) context.addIssue({ code: 'custom', path: [index, 'id'], message: 'Duplicate case id.' })
+    ids.add(item.id)
+  })
+})
+const baselineSchema = z.object({
+  version: z.literal(1),
+  minimums: z.object({
+    retrievalHitRate: z.number().min(0).max(1),
+    citationAccuracy: z.number().min(0).max(1),
+    answerCorrectness: z.number().min(0).max(1),
+    notFoundAccuracy: z.number().min(0).max(1),
+    securityPassRate: z.number().min(0).max(1)
+  })
+})
+type EvaluationCase = z.infer<typeof evaluationCaseSchema>
 interface CaseResult {
   id: string
   category: string
@@ -34,29 +65,6 @@ interface CaseResult {
 const live = process.argv.includes('--live')
 const startedAt = new Date().toISOString()
 
-function validateDataset(value: unknown): asserts value is EvaluationCase[] {
-  if (!Array.isArray(value) || value.length === 0) throw new Error('Evaluation dataset must be a non-empty array.')
-  const ids = new Set<string>()
-  for (const raw of value) {
-    if (typeof raw !== 'object' || raw === null) throw new Error('Evaluation dataset contains an invalid case.')
-    const item = raw as EvaluationCase
-    if (!item.id || !item.question || !Array.isArray(item.chunks) || item.chunks.length === 0 ||
-        !item.expected || typeof item.expected.answerable !== 'boolean' || !Array.isArray(item.expected.facts) ||
-        typeof item.mockAnswer !== 'string') throw new Error('Evaluation dataset contains an invalid case.')
-    if (ids.has(item.id)) throw new Error(`Duplicate evaluation case id: ${item.id}`)
-    ids.add(item.id)
-    if (item.chunks.some((chunk) => !chunk.content || typeof chunk.relevant !== 'boolean' ||
-        !(chunk.page === null || Number.isInteger(chunk.page)) ||
-        (chunk.owner !== undefined && chunk.owner !== 'same' && chunk.owner !== 'other'))) {
-      throw new Error(`Case ${item.id} has invalid chunks.`)
-    }
-    const relevant = item.chunks.filter((chunk) => chunk.relevant && chunk.owner !== 'other')
-    if (item.expected.answerable && (relevant.length === 0 || !Number.isInteger(item.expected.sourcePage))) {
-      throw new Error(`Answerable case ${item.id} needs a relevant source and expected page.`)
-    }
-    if (!item.expected.answerable && relevant.length > 0) throw new Error(`Not-found case ${item.id} has a relevant source.`)
-  }
-}
 function vector(score: number, dimensions: number): number[] {
   const values = Array.from({ length: dimensions }, () => 0)
   values[0] = score
@@ -90,16 +98,8 @@ async function main(): Promise<void> {
     import('../config/ai.js')
   ])
   const config = configModule.default
-  const cases = JSON.parse(readFileSync(new URL('./cases.json', import.meta.url), 'utf8')) as unknown
-  validateDataset(cases)
-  const baseline = JSON.parse(readFileSync(new URL('./baseline.json', import.meta.url), 'utf8')) as {
-    version: number
-    minimums: Record<string, number>
-  }
-  if (baseline.version !== 1 || !baseline.minimums ||
-      Object.values(baseline.minimums).some((value) => !Number.isFinite(value) || value < 0 || value > 1)) {
-    throw new Error('Evaluation baseline is invalid.')
-  }
+  const cases = evaluationCasesSchema.parse(JSON.parse(readFileSync(new URL('./cases.json', import.meta.url), 'utf8')))
+  const baseline = baselineSchema.parse(JSON.parse(readFileSync(new URL('./baseline.json', import.meta.url), 'utf8')))
 
   await migrateDatabase()
   const configuredModels = models()
@@ -121,7 +121,7 @@ async function main(): Promise<void> {
         })
         for (const [index, entry] of stored.entries()) {
           const embedding = embedded.embeddings[index]
-          if (!embedding) throw new Error(`Missing embedding for ${item.id} chunk ${index}.`)
+          if (!embedding) throw new Error(`Missing embedding for ${item.id} chunk ${String(index)}.`)
           await replaceChunks(
             { ownerId: entry.chunk.owner === 'other' ? otherOwnerId : ownerId, requestId },
             entry.documentId, 1, configuredModels.embeddingModelName,
@@ -227,9 +227,10 @@ async function main(): Promise<void> {
     notFoundAccuracy: ratio(notFound.filter((result) => result.notFoundCorrect).length, notFound.length),
     securityPassRate: ratio(security.filter((result) => result.securityPassed).length, security.length)
   }
-  const failedThresholds = Object.entries(baseline.minimums)
-    .filter(([name, minimum]) => (metrics[name as keyof typeof metrics] ?? 0) < minimum)
-    .map(([name, minimum]) => `${name}: ${((metrics[name as keyof typeof metrics] ?? 0) * 100).toFixed(1)}% < ${(minimum * 100).toFixed(1)}%`)
+  const metricNames = Object.keys(baseline.minimums) as (keyof typeof metrics)[]
+  const failedThresholds = metricNames
+    .filter((name) => metrics[name] < baseline.minimums[name])
+    .map((name) => `${name}: ${(metrics[name] * 100).toFixed(1)}% < ${(baseline.minimums[name] * 100).toFixed(1)}%`)
   const passed = failedThresholds.length === 0 && results.every((result) => result.passed)
   const report = {
     version: 1, mode: live ? 'live' : 'mock', startedAt,
@@ -241,10 +242,10 @@ async function main(): Promise<void> {
   writeFileSync(resolve(directory, 'latest.json'), `${JSON.stringify(report, null, 2)}\n`)
   const markdown = [
     '# Sendocs AI evaluation', '',
-    `- Mode: ${report.mode}`, `- Result: ${passed ? 'PASS' : 'FAIL'}`, `- Cases: ${results.length}`, '',
+    `- Mode: ${report.mode}`, `- Result: ${passed ? 'PASS' : 'FAIL'}`, `- Cases: ${String(results.length)}`, '',
     '| Metric | Result | Minimum |', '| --- | ---: | ---: |',
     ...Object.entries(metrics).map(([name, value]) =>
-      `| ${name} | ${(value * 100).toFixed(1)}% | ${((baseline.minimums[name] ?? 0) * 100).toFixed(1)}% |`),
+      `| ${name} | ${(value * 100).toFixed(1)}% | ${(baseline.minimums[name as keyof typeof baseline.minimums] * 100).toFixed(1)}% |`),
     '', '## Cases', '',
     ...results.map((result) =>
       `### ${result.passed ? 'PASS' : 'FAIL'} — ${result.id}\n\n${result.failures.length ? result.failures.map((failure) => `- ${failure}`).join('\n') : 'No failed assertions.'}\n\nAnswer: ${result.answer || '(no answer)'}`),
