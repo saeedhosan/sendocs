@@ -8,5 +8,5 @@ import { ingestRequest } from '../validators/ingest.js'
  * POST /v1/ingest: ingest one document and report its status.
  */
 export function ingest(request: FastifyRequest): Promise<IngestResult> {
-  return ingestDocument(validate(ingestRequest, request.body), request.log)
+  return ingestDocument(validate(ingestRequest, request.body), request.log, request.id)
 }

@@ -30,18 +30,20 @@ async function fetchText(input: IngestInput) {
   }
 }
 
-async function embed(values: string[], input: IngestInput, logger?: FastifyBaseLogger): Promise<number[][]> {
+async function embed(values: string[], input: IngestInput, logger?: FastifyBaseLogger, correlationId?: string): Promise<number[][]> {
   if (values.length === 0) {
     return []
   }
 
-  const { embedding, embeddingOptions, embeddingProviderName, embeddingModelId } = models()\n  const started = performance.now()
+  const { embedding, embeddingOptions, embeddingProviderName, embeddingModelId } = models()
+  const started = performance.now()
 
   try {
     const result = await embedMany({ model: embedding, values, providerOptions: embeddingOptions, maxRetries: 3 })
-
+    if (logger) await recordUsage({ ownerId: input.ownerId, requestId: input.requestId, correlationId: correlationId ?? input.requestId, kind: 'embed_document', provider: embeddingProviderName, model: embeddingModelId, inputTokens: result.usage.tokens, latencyMs: Math.round(performance.now() - started), status: 'ok' }, logger)
     return result.embeddings
   } catch {
+    if (logger) await recordUsage({ ownerId: input.ownerId, requestId: input.requestId, correlationId: correlationId ?? input.requestId, kind: 'embed_document', provider: embeddingProviderName, model: embeddingModelId, inputTokens: 0, latencyMs: Math.round(performance.now() - started), status: 'failed', errorCode: 'ai_unavailable' }, logger)
     throw new ApiError('ai_unavailable', 'The embedding provider is unavailable.', 503)
   }
 }
@@ -53,7 +55,7 @@ async function embed(values: string[], input: IngestInput, logger?: FastifyBaseL
  * document, request, or owner was deleted or a newer generation is stored:
  * checked before the download, before embedding, and again when saving.
  */
-export async function ingestDocument(input: IngestInput, logger?: FastifyBaseLogger): Promise<IngestResult> {
+export async function ingestDocument(input: IngestInput, logger?: FastifyBaseLogger, correlationId?: string): Promise<IngestResult> {
   const model = models().embeddingModelName
   const scope = { ownerId: input.ownerId, requestId: input.requestId }
   const superseded: IngestResult = { status: 'superseded', chunks: 0, model }
@@ -69,7 +71,7 @@ export async function ingestDocument(input: IngestInput, logger?: FastifyBaseLog
     return superseded
   }
 
-  const vectors = await embed(chunks.map((item) => item.content), input, logger)
+  const vectors = await embed(chunks.map((item) => item.content), input, logger, correlationId)
 
   const stored = await replaceChunks(
     scope,

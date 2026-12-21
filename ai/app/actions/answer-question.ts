@@ -1,4 +1,6 @@
-import type { FastifyBaseLogger } from 'fastify'\n\nimport type { AnswerRequest } from '../http/validators/answer.js'
+import type { FastifyBaseLogger } from 'fastify'
+
+import type { AnswerRequest } from '../http/validators/answer.js'
 import { type AnswerEvent, answer } from '../services/answerer.js'
 import { retrieve } from '../services/retriever.js'
 
@@ -7,8 +9,8 @@ import { retrieve } from '../services/retriever.js'
  * cited answer. Retrieval runs first, so its failures can still be sent
  * as a normal error response.
  */
-export async function answerQuestion(input: AnswerRequest, signal?: AbortSignal): Promise<AsyncGenerator<AnswerEvent>> {
-  const hits = await retrieve(input)
+export async function answerQuestion(input: AnswerRequest, signal?: AbortSignal, logger?: FastifyBaseLogger, correlationId = input.requestId): Promise<AsyncGenerator<AnswerEvent>> {
+  const hits = await retrieve(input, logger)
 
-  return answer(input.question, hits, signal)
+  return answer(input.question, hits, signal, { ownerId: input.ownerId, requestId: input.requestId, correlationId }, logger)
 }
