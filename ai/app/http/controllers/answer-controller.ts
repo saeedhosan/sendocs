@@ -13,7 +13,7 @@ import { answerRequest } from '../validators/answer.js'
 export async function answer(request: FastifyRequest, reply: FastifyReply): Promise<void> {
   const input = validate(answerRequest, request.body)
   const abort = new AbortController()
-  const events = await answerQuestion(input, abort.signal)
+  const events = await answerQuestion(input, abort.signal, request.log)
   const response = reply.raw
 
   response.on('close', () => {

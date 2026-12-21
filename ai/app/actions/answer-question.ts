@@ -1,4 +1,4 @@
-import type { AnswerRequest } from '../http/validators/answer.js'
+import type { FastifyBaseLogger } from 'fastify'\n\nimport type { AnswerRequest } from '../http/validators/answer.js'
 import { type AnswerEvent, answer } from '../services/answerer.js'
 import { retrieve } from '../services/retriever.js'
 

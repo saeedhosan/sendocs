@@ -1,4 +1,5 @@
 import { embedMany } from 'ai'
+import type { FastifyBaseLogger } from 'fastify'
 
 import { models } from '../providers/ai.js'
 import { chunk } from '../services/chunker.js'
@@ -7,6 +8,7 @@ import { isOutdated, replaceChunks } from '../services/chunk-store.js'
 import { download, FileTooLargeError } from '../services/downloader.js'
 import { extract } from '../services/extractor.js'
 import { ApiError } from '../support/errors.js'
+import { recordUsage } from '../services/usage-recorder.js'
 
 export type IngestInput = IngestRequest
 
@@ -28,12 +30,12 @@ async function fetchText(input: IngestInput) {
   }
 }
 
-async function embed(values: string[]): Promise<number[][]> {
+async function embed(values: string[], input: IngestInput, logger?: FastifyBaseLogger): Promise<number[][]> {
   if (values.length === 0) {
     return []
   }
 
-  const { embedding, embeddingOptions } = models()
+  const { embedding, embeddingOptions, embeddingProviderName, embeddingModelId } = models()\n  const started = performance.now()
 
   try {
     const result = await embedMany({ model: embedding, values, providerOptions: embeddingOptions, maxRetries: 3 })
@@ -51,7 +53,7 @@ async function embed(values: string[]): Promise<number[][]> {
  * document, request, or owner was deleted or a newer generation is stored:
  * checked before the download, before embedding, and again when saving.
  */
-export async function ingestDocument(input: IngestInput): Promise<IngestResult> {
+export async function ingestDocument(input: IngestInput, logger?: FastifyBaseLogger): Promise<IngestResult> {
   const model = models().embeddingModelName
   const scope = { ownerId: input.ownerId, requestId: input.requestId }
   const superseded: IngestResult = { status: 'superseded', chunks: 0, model }
@@ -67,7 +69,7 @@ export async function ingestDocument(input: IngestInput): Promise<IngestResult> 
     return superseded
   }
 
-  const vectors = await embed(chunks.map((item) => item.content))
+  const vectors = await embed(chunks.map((item) => item.content), input, logger)
 
   const stored = await replaceChunks(
     scope,

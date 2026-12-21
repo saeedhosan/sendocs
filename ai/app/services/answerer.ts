@@ -1,7 +1,9 @@
 import { streamText } from 'ai'
+import type { FastifyBaseLogger } from 'fastify'
 
 import config from '../../config/ai.js'
 import { models } from '../providers/ai.js'
+import { recordUsage } from './usage-recorder.js'
 import type { SearchHit } from './chunk-store.js'
 
 /** What the model writes when the excerpts do not hold the answer. */
@@ -72,14 +74,14 @@ export function citedNumbers(text: string, excerpts: number): number[] {
  * answer with no valid citation, ends with `found: false`. A provider
  * failure ends with one `error` event.
  */
-export async function* answer(question: string, hits: SearchHit[], signal?: AbortSignal): AsyncGenerator<AnswerEvent> {
+export async function* answer(question: string, hits: SearchHit[], signal?: AbortSignal, scope?: { ownerId: string; requestId: string; correlationId: string }, logger?: FastifyBaseLogger): AsyncGenerator<AnswerEvent> {
   if (hits.length === 0) {
     yield notFoundEvent
 
     return
   }
 
-  const { chat, chatOptions } = models()
+  const { chat, chatOptions, chatProviderName, chatModelName } = models()\n  const started = performance.now()\n  let firstTokenMs: number | null = null
   const result = streamText({
     model: chat,
     instructions: systemPrompt,
@@ -104,7 +106,7 @@ export async function* answer(question: string, hits: SearchHit[], signal?: Abor
         continue
       }
 
-      text += part.text
+      firstTokenMs ??= Math.round(performance.now() - started)\n      text += part.text
 
       if (streaming) {
         yield { event: 'token', data: { text: part.text } }
