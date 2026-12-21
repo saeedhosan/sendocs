@@ -8,9 +8,9 @@
     "bun": ">=1.2"
   },
   "scripts": {
-    "dev": "tsx watch bootstrap/app.ts",
+    "dev": "tsx watch --env-file-if-exists=.env bootstrap/app.ts",
     "build": "tsc",
-    "start": "node dist/bootstrap/app.js",
+    "start": "node --env-file-if-exists=.env dist/bootstrap/app.js",
     "lint": "eslint . --fix",
     "test:types": "tsc --noEmit",
     "test:lint": "eslint .",
@@ -18,10 +18,18 @@
     "test": "bun run test:types && bun run test:lint && bun run test:unit",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
-    "db:migrate:dist": "node dist/database/migrate.js"
+    "db:migrate:dist": "node --env-file-if-exists=.env dist/database/migrate.js"
   },
   "dependencies": {
+    "@ai-sdk/anthropic": "^4.0.126",
+    "@ai-sdk/deepseek": "^3.0.103",
+    "@ai-sdk/google": "^4.0.146",
+    "@ai-sdk/groq": "^4.0.100",
+    "@ai-sdk/openai": "^4.0.141",
+    "@ai-sdk/openai-compatible": "^3.0.110",
+    "@ai-sdk/xai": "^5.0.68",
     "@electric-sql/pglite": "^0.6.3",
+    "ai": "^7.1.15",
     "drizzle-orm": "^0.45.4",
     "fastify": "^5.12.10",
     "postgres": "^4.3.0"
