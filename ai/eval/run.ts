@@ -191,7 +191,7 @@ async function main(): Promise<void> {
             (item.forbidden ?? []).every((fact) => !normalize(answerText).includes(normalize(fact))))
         : null
       const notFoundCorrect = item.expected.answerable ? null : doneData?.found === false && answerText === ''
-      const foreignDocumentIds = new Set(
+      const foreignDocumentIds = new Set<string>(
         stored.filter((entry) => entry.chunk.owner === 'other').map((entry) => entry.documentId)
       )
       const securityPassed = item.category === 'security'
