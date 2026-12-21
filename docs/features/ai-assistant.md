@@ -314,8 +314,9 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 - It inherits no env (only `PATH`, `HOME`, `TMPDIR`) and runs in its own temp dir, deleted after.
 - Kernel limits: 512 MB memory, 60 s CPU, 50 MB file writes, 64 open files, no core dumps.
 - A 60 s wall-clock kill stops hangs; the child runs as the service's user in the same container.
-- Before parsing, each file is validated: allowed format, signature matching the type, size.
-- Text must be UTF-8 with no NUL bytes; a PDF must start with `%PDF-`; DOCX and XLSX need their main part.
+- Before parsing, each file is validated: allowed format and size, then zip limits.
+- `file-type` detects the MIME type from the contents; it must equal the declared type.
+- A file with no detectable type is accepted only as UTF-8 text with no NUL bytes.
 - Zip limits, read from the directory without inflating: 50 MB total, 5,000 entries, 100x ratio per entry.
 - On timeout, crash, or bad output the file is `unsupported`; the service keeps running.
 - The `ai` container runs non-root with memory and CPU limits in `compose.yaml`.

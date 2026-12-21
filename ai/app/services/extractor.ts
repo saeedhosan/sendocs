@@ -89,7 +89,7 @@ const extractors: Record<string, Extract> = {
 export async function extract(file: Uint8Array, mimeType: string): Promise<Page[] | null> {
   const type = mimeType.split(';')[0]?.trim().toLowerCase() ?? ''
 
-  if (!isValidFile(file, type)) {
+  if (!(await isValidFile(file, type))) {
     return null
   }
 
