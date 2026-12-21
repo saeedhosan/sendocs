@@ -310,8 +310,10 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 - Timeouts: 5 s to connect, 60 s total.
 - Size is checked while streaming against `maxBytes`, the plan's file-size limit (subscription.md).
 - Limits: 300 PDF pages, 2 million extracted characters, 50 MB uncompressed for DOCX and XLSX.
-- PDF, DOCX, and XLSX are parsed in a child process with no env secrets.
-- The child has a 512 MB heap (on Node) and is killed after 60 s.
+- PDF, DOCX, and XLSX are parsed in a restricted child process; the file arrives on stdin.
+- It inherits no env (only `PATH`, `HOME`, `TMPDIR`) and runs in its own temp dir, deleted after.
+- Kernel limits: 512 MB memory, 60 s CPU, 50 MB file writes, 64 open files, no core dumps.
+- A 60 s wall-clock kill stops hangs; the child runs as the service's user in the same container.
 - DOCX and XLSX zips are refused when their declared size passes 50 MB, before inflating.
 - On timeout, crash, or bad output the file is `unsupported`; the service keeps running.
 - The `ai` container runs non-root with memory and CPU limits in `compose.yaml`.
