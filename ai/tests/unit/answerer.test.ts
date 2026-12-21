@@ -109,6 +109,18 @@ describe('answer', () => {
     expect(events).toEqual([{ event: 'done', data: { found: false, citations: [] } }])
   })
 
+  it.each([
+    [['NOT_FOUND\\n'], 'one delta with trailing newline'],
+    [['NOT_FOUND', ' \\n'], 'split sentinel with trailing whitespace'],
+  ])('does not stream NOT_FOUND with trailing whitespace (%s)', async (deltas) => {
+    useChat(deltas)
+
+    const events = await collect('What is the pet policy?')
+
+    expect(events).toEqual([{ event: 'done', data: { found: false, citations: [] } }])
+    expect(tokens(events)).toBe('')
+  })
+
   it('turns an answer with no valid citation into not found', async () => {
     useChat(['The fee is $50 [99].'])
 
