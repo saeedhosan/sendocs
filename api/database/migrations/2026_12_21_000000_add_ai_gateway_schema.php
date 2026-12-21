@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-use Illuminate\\Database\\Migrations\\Migration;
-use Illuminate\\Database\\Schema\\Blueprint;
-use Illuminate\\Support\\Facades\\Schema;
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
 {
@@ -15,7 +15,8 @@ return new class extends Migration
         });
 
         Schema::create('document_ingestions', function (Blueprint $table): void {
-            $table->foreignUuid('document_id')->primary()->constrained('documents')->cascadeOnDelete();
+            $table->uuid('document_id')->primary();
+            $table->foreign('document_id')->references('id')->on('documents')->cascadeOnDelete();
             $table->string('status', 20);
             $table->string('error_code', 50)->nullable();
             $table->smallInteger('attempts')->default(0);
