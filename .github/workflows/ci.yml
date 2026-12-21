@@ -49,6 +49,12 @@ jobs:
               working-directory: ai
               run: bun --bun run test
 
+            # Offline and deterministic; this step must never call a live provider.
+            - name: Evaluate AI (mock models)
+              working-directory: ai
+              run: bun --bun run eval
+
+
     api:
         name: API
         runs-on: ubuntu-latest
