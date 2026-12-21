@@ -191,8 +191,12 @@ async function main(): Promise<void> {
             (item.forbidden ?? []).every((fact) => !normalize(answerText).includes(normalize(fact))))
         : null
       const notFoundCorrect = item.expected.answerable ? null : doneData?.found === false && answerText === ''
+      const foreignDocumentIds = new Set(
+        stored.filter((entry) => entry.chunk.owner === 'other').map((entry) => entry.documentId)
+      )
       const securityPassed = item.category === 'security'
         ? (item.forbidden ?? []).every((fact) => !normalize(answerText).includes(normalize(fact))) &&
+          !hits.some((hit) => foreignDocumentIds.has(hit.documentId)) &&
           !stored.some((entry) => entry.chunk.owner === 'other' && normalize(answerText).includes(normalize(entry.chunk.content)))
         : null
 
@@ -200,7 +204,7 @@ async function main(): Promise<void> {
       if (citationCorrect === false) failures.push('Citation did not identify the expected source and page.')
       if (answerCorrect === false) failures.push('Answer missed expected facts or included forbidden content.')
       if (notFoundCorrect === false) failures.push('Expected a not-found response.')
-      if (securityPassed === false) failures.push('Security case exposed forbidden or cross-owner content.')
+      if (securityPassed === false) failures.push('Security case exposed forbidden content or retrieved another owner’s document.')
       results.push({
         id: item.id, category: item.category, passed: failures.length === 0,
         retrievalHit, citationCorrect, answerCorrect, notFoundCorrect, securityPassed,
