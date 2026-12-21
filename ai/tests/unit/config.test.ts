@@ -47,4 +47,17 @@ describe('config', () => {
 
     await expect(import('../../config/logging.js')).rejects.toThrow('LOG_LEVEL')
   })
+
+  it('keeps the top 8 hits above a similarity floor that the env can tune', async () => {
+    vi.stubEnv('AI_MIN_SIMILARITY', '')
+    const { default: defaults } = await import('../../config/ai.js')
+
+    expect(defaults.retrieval).toEqual({ limit: 8, minSimilarity: 0.7 })
+
+    vi.resetModules()
+    vi.stubEnv('AI_MIN_SIMILARITY', '0.45')
+    const { default: tuned } = await import('../../config/ai.js')
+
+    expect(tuned.retrieval.minSimilarity).toBe(0.45)
+  })
 })
