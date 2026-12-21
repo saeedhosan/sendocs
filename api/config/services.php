@@ -12,7 +12,7 @@ return [
     | This file is for storing the credentials for third party services such
     | as Resend, Postmark, AWS, and more. This file provides the de facto
     | location for this type of information, allowing packages to have
-    | a conventional file to locate the various service credentials.
+    | a conventional file to locate these service credentials.
     |
     */
 
@@ -42,6 +42,11 @@ return [
         'client_secret'          => env('GOOGLE_CLIENT_SECRET'),
         'redirect_uri'           => env('GOOGLE_REDIRECT_URI'),
         'state_lifetime_minutes' => 10,
+    ],
+
+    'ai' => [
+        'url'   => env('AI_SERVICE_URL'),
+        'token' => env('AI_SERVICE_TOKEN'),
     ],
 
 ];

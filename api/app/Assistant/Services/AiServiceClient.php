@@ -1,0 +1,125 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Assistant\Services;
+
+use App\Exceptions\ApiException;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Http\Client\Response;
+use Illuminate\Support\Facades\Http;
+use RuntimeException;
+
+/**
+ * The authenticated HTTP boundary between the Laravel API and the AI service.
+ */
+final class AiServiceClient
+{
+    /**
+     * Ingest one document and return its processing result.
+     *
+     * @param  array{documentId: string, requestId: string, ownerId: string, generation: int, mimeType: string, downloadUrl: string, maxBytes: int}  $payload
+     * @return array<string, mixed>
+     */
+    public function ingest(array $payload): array
+    {
+        $response = $this->send(fn (): Response => $this->request()->post('/v1/ingest', $payload));
+        $result = $response->json();
+
+        if (! is_array($result)) {
+            throw $this->unavailable();
+        }
+
+        return $result;
+    }
+
+    /**
+     * Start a streamed answer response. The caller is responsible for relaying
+     * the response body to the browser without buffering it.
+     *
+     * @param  array{requestId: string, ownerId: string, documentIds: list<string>, question: string}  $payload
+     */
+    public function answer(array $payload): Response
+    {
+        return $this->send(
+            fn (): Response => $this->request()
+                ->withOptions(['stream' => true])
+                ->post('/v1/answer', $payload),
+        );
+    }
+
+    public function deleteDocument(string $id): void
+    {
+        $this->delete('/v1/documents/'.$id);
+    }
+
+    public function deleteRequest(string $id): void
+    {
+        $this->delete('/v1/requests/'.$id);
+    }
+
+    public function deleteOwner(string $id): void
+    {
+        $this->delete('/v1/owners/'.$id);
+    }
+
+    private function delete(string $path): void
+    {
+        $response = $this->send(fn (): Response => $this->request()->delete($path));
+
+        if ($response->status() !== 204) {
+            throw $this->unavailable();
+        }
+    }
+
+    private function request(): PendingRequest
+    {
+        $url = (string) config('services.ai.url');
+        $token = (string) config('services.ai.token');
+
+        if ($url === '' || $token === '') {
+            throw $this->unavailable();
+        }
+
+        return Http::baseUrl(rtrim($url, '/'))
+            ->acceptJson()
+            ->withToken($token)
+            ->connectTimeout(5)
+            ->timeout(60);
+    }
+
+    /**
+     * Convert transport and upstream failures to one safe public API error.
+     *
+     * @param  callable(): Response  $call
+     */
+    private function send(callable $call): Response
+    {
+        try {
+            $response = $call();
+        } catch (ConnectionException $exception) {
+            report($exception);
+
+            throw $this->unavailable($exception);
+        }
+
+        if (! $response->successful()) {
+            report(new RuntimeException('AI service returned HTTP '.$response->status()));
+
+            throw $this->unavailable();
+        }
+
+        return $response;
+    }
+
+    private function unavailable(?ConnectionException $previous = null): ApiException
+    {
+        return new ApiException(
+            'ai_unavailable',
+            'The AI service is temporarily unavailable. Try again in a moment.',
+            503,
+            previous: $previous,
+        );
+    }
+}
