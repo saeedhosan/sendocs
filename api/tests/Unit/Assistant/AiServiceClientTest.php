@@ -26,7 +26,7 @@ test('sends the service token and ingest payload and returns the result', functi
         'ownerId'    => '00000000-0000-4000-8000-000000000003',
         'generation' => 1,
         'mimeType'   => 'application/pdf',
-        'downloadUrl' => 'https://storage.example.test/document',
+        'downloadUrl'  => 'https://storage.example.test/document',
         'maxBytes'   => 10485760,
     ];
 
@@ -96,6 +96,36 @@ test('maps connection failures to the public unavailable error', function (): vo
 
 test('refuses to call the service when credentials are not configured', function (): void {
     config(['services.ai.token' => '']);
+
+    expect(fn () => app(AiServiceClient::class)->deleteOwner('00000000-0000-4000-8000-000000000001'))
+        ->toThrow(ApiException::class, 'The AI service is temporarily unavailable.');
+
+    Http::assertNothingSent();
+});
+
+test('maps an invalid ingest response to the public unavailable error', function (): void {
+    Http::fake(['*' => Http::response('not-json')]);
+
+    expect(fn () => app(AiServiceClient::class)->ingest([
+        'documentId' => '00000000-0000-4000-8000-000000000001',
+        'requestId'  => '00000000-0000-4000-8000-000000000002',
+        'ownerId'    => '00000000-0000-4000-8000-000000000003',
+        'generation' => 1,
+        'mimeType'   => 'application/pdf',
+        'downloadUrl' => 'https://storage.example.test/document',
+        'maxBytes'   => 10485760,
+    ]))->toThrow(ApiException::class, 'The AI service is temporarily unavailable.');
+});
+
+test('requires deletion endpoints to return no content', function (): void {
+    Http::fake(['*' => Http::response(null, 200)]);
+
+    expect(fn () => app(AiServiceClient::class)->deleteOwner('00000000-0000-4000-8000-000000000001'))
+        ->toThrow(ApiException::class, 'The AI service is temporarily unavailable.');
+});
+
+test('refuses to call the service when its URL is not configured', function (): void {
+    config(['services.ai.url' => '']);
 
     expect(fn () => app(AiServiceClient::class)->deleteOwner('00000000-0000-4000-8000-000000000001'))
         ->toThrow(ApiException::class, 'The AI service is temporarily unavailable.');
