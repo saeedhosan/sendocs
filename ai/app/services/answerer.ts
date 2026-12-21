@@ -23,6 +23,13 @@ export type AnswerEvent =
 
 const notFoundEvent: AnswerEvent = { event: 'done', data: { found: false, citations: [] } }
 
+/** Keep buffering while the response could still be the NOT_FOUND sentinel. */
+function couldBeNotFound(text: string): boolean {
+  const candidate = text.trimStart()
+
+  return notFound.startsWith(candidate) || (candidate.startsWith(notFound) && candidate.slice(notFound.length).trim() === '')
+}
+
 /**
  * Neutralize text that could pass for prompt structure: excerpt or
  * question tags, and citation numbers such as "[3]".
@@ -101,7 +108,7 @@ export async function* answer(question: string, hits: SearchHit[], signal?: Abor
 
       if (streaming) {
         yield { event: 'token', data: { text: part.text } }
-      } else if (!notFound.startsWith(text.trimStart())) {
+      } else if (!couldBeNotFound(text)) {
         // Not the NOT_FOUND reply: send the excerpts, then what is held back.
         streaming = true
 
