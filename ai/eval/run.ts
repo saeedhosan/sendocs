@@ -75,7 +75,7 @@ function normalize(value: string): string {
   return value.toLocaleLowerCase().replace(/[^\p{L}\p{N}\s]/gu, '').replace(/\s+/g, ' ').trim()
 }
 function ratio(passed: number, total: number): number {
-  return total === 0 ? 1 : passed / total
+  return total === 0 ? 0 : passed / total
 }
 
 async function main(): Promise<void> {
