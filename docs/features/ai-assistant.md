@@ -296,6 +296,7 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 **Extraction and Chunking**
 
 - PDF text by page; DOCX and TXT as plain text; XLSX and CSV as rows.
+- Parsers: `unpdf` (PDF), `mammoth` (DOCX), `read-excel-file` (XLSX); each XLSX sheet is a page.
 - Images, PDFs with no text layer, and empty text are `unsupported`.
 - Chunks are about 800 tokens with 100 overlap and never cross a page.
 - Tokens are estimated by a local helper that splits text like provider tokenizers.
@@ -309,9 +310,15 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 - Timeouts: 5 s to connect, 60 s total.
 - Size is checked while streaming against `maxBytes`, the plan's file-size limit (subscription.md).
 - Limits: 300 PDF pages, 2 million extracted characters, 50 MB uncompressed for DOCX and XLSX.
-- Parsing runs in a child process: non-root, no network, no secrets.
-- It has a read-only filesystem except a temp dir, 512 MB memory, 60 s CPU.
-- On timeout or crash the file is `unsupported`; the service keeps running.
+- PDF, DOCX, and XLSX are parsed in a restricted child process; the file arrives on stdin.
+- It inherits no env (only `PATH`, `HOME`, `TMPDIR`) and runs in its own temp dir, deleted after.
+- Kernel limits: 512 MB memory, 60 s CPU, 50 MB file writes, 64 open files, no core dumps.
+- A 60 s wall-clock kill stops hangs; the child runs as the service's user in the same container.
+- Before parsing, each file is validated: allowed format and size, then zip limits.
+- `file-type` detects the MIME type from the contents; it must equal the declared type.
+- A file with no detectable type is accepted only as UTF-8 text with no NUL bytes.
+- Zip limits, read from the directory without inflating: 50 MB total, 5,000 entries, 100x ratio per entry.
+- On timeout, crash, or bad output the file is `unsupported`; the service keeps running.
 - The `ai` container runs non-root with memory and CPU limits in `compose.yaml`.
 
 **Embedding Model Change**
