@@ -1,4 +1,3 @@
-import { unzipSync } from 'fflate'
 import mammoth from 'mammoth'
 import readXlsxFile from 'read-excel-file/universal'
 import { extractText, getDocumentProxy } from 'unpdf'
@@ -8,26 +7,6 @@ import type { Page } from './chunker.js'
 
 /** Most PDF pages read from one file. */
 export const maxPdfPages = 300
-
-/** Most uncompressed bytes in a DOCX or XLSX zip, against zip bombs. */
-export const maxUnzippedBytes = 50 * 1024 * 1024
-
-/**
- * Sum the uncompressed sizes a zip declares, without inflating anything.
- */
-function unzippedSize(file: Uint8Array): number {
-  let total = 0
-
-  unzipSync(file, {
-    filter: (entry) => {
-      total += entry.originalSize
-
-      return false
-    },
-  })
-
-  return total
-}
 
 async function pdf(file: Uint8Array): Promise<Page[] | null> {
   const document = await getDocumentProxy(file)
@@ -42,20 +21,12 @@ async function pdf(file: Uint8Array): Promise<Page[] | null> {
 }
 
 async function docx(file: Uint8Array): Promise<Page[] | null> {
-  if (unzippedSize(file) > maxUnzippedBytes) {
-    return null
-  }
-
   const { value } = await mammoth.extractRawText({ buffer: Buffer.from(file) })
 
   return [{ page: null, text: value }]
 }
 
 async function xlsx(file: Uint8Array): Promise<Page[] | null> {
-  if (unzippedSize(file) > maxUnzippedBytes) {
-    return null
-  }
-
   const sheets = await readXlsxFile(file)
 
   // Each sheet is cited as a page, numbered from 1.

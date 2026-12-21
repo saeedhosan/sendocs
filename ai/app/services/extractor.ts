@@ -1,5 +1,6 @@
 import { labelRows } from '../support/rows.js'
 import type { Page } from './chunker.js'
+import { isValidFile } from './file-validator.js'
 import { binaryTypes } from './parser-types.js'
 import { parseInSandbox } from './sandbox.js'
 
@@ -79,13 +80,19 @@ const extractors: Record<string, Extract> = {
 }
 
 /**
- * Extract a file's text as pages. Text formats are read here; PDF, DOCX,
+ * Extract a file's text as pages. The file is validated first (format,
+ * signature, size, archive limits). Text formats are read here; PDF, DOCX,
  * and XLSX are parsed in a sandboxed child process. Returns null when the
  * type is not supported, the file has no text or cannot be parsed, or it
  * has more than `maxCharacters`.
  */
 export async function extract(file: Uint8Array, mimeType: string): Promise<Page[] | null> {
   const type = mimeType.split(';')[0]?.trim().toLowerCase() ?? ''
+
+  if (!isValidFile(file, type)) {
+    return null
+  }
+
   const extractor = extractors[type]
   let pages: Page[] | null
 
