@@ -1,7 +1,9 @@
 import { streamText } from 'ai'
+import type { FastifyBaseLogger } from 'fastify'
 
 import config from '../../config/ai.js'
 import { models } from '../providers/ai.js'
+import { recordUsage } from './usage-recorder.js'
 import type { SearchHit } from './chunk-store.js'
 
 /** What the model writes when the excerpts do not hold the answer. */
@@ -72,14 +74,16 @@ export function citedNumbers(text: string, excerpts: number): number[] {
  * answer with no valid citation, ends with `found: false`. A provider
  * failure ends with one `error` event.
  */
-export async function* answer(question: string, hits: SearchHit[], signal?: AbortSignal): AsyncGenerator<AnswerEvent> {
+export async function* answer(question: string, hits: SearchHit[], signal?: AbortSignal, scope?: { ownerId: string; requestId: string; correlationId: string }, logger?: FastifyBaseLogger): AsyncGenerator<AnswerEvent> {
   if (hits.length === 0) {
     yield notFoundEvent
 
     return
   }
 
-  const { chat, chatOptions } = models()
+  const { chat, chatOptions, chatProviderName, chatModelName } = models()
+  const started = performance.now()
+  let firstTokenMs: number | null = null
   const result = streamText({
     model: chat,
     instructions: systemPrompt,
@@ -104,6 +108,7 @@ export async function* answer(question: string, hits: SearchHit[], signal?: Abor
         continue
       }
 
+      firstTokenMs ??= Math.round(performance.now() - started)
       text += part.text
 
       if (streaming) {
@@ -120,12 +125,20 @@ export async function* answer(question: string, hits: SearchHit[], signal?: Abor
       }
     }
   } catch {
+    if (scope && logger) {
+      const usage = await Promise.resolve(result.usage).catch(() => null)
+      await recordUsage({ ...scope, kind: 'answer', provider: chatProviderName, model: chatModelName, inputTokens: usage?.inputTokens ?? 0, outputTokens: usage?.outputTokens ?? 0, latencyMs: Math.round(performance.now() - started), firstTokenMs, status: 'failed', errorCode: 'ai_unavailable' }, logger)
+    }
     yield { event: 'error', data: { error: { code: 'ai_unavailable', message: 'The answer could not be completed.' } } }
 
     return
   }
 
   const citations = streaming ? citedNumbers(text, hits.length) : []
+  const usage = await result.usage
+  if (scope && logger) {
+    await recordUsage({ ...scope, kind: 'answer', provider: chatProviderName, model: chatModelName, inputTokens: usage.inputTokens ?? 0, outputTokens: usage.outputTokens ?? 0, latencyMs: Math.round(performance.now() - started), firstTokenMs, status: citations.length > 0 ? 'ok' : 'not_found' }, logger)
+  }
 
   yield citations.length > 0 ? { event: 'done', data: { found: true, citations } } : notFoundEvent
 }
