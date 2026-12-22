@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\DocumentRequests\Actions;
 
+use App\Assistant\Services\AiDeletionOutbox;
 use App\Exceptions\ApiException;
 use App\Models\DocumentRequest;
 use App\Models\RequestItem;
@@ -14,6 +15,7 @@ final readonly class DeleteDocument
 {
     public function __construct(
         private StorageDeletionOutbox $storageDeletionOutbox,
+        private AiDeletionOutbox $aiDeletionOutbox,
     ) {}
 
     public function execute(DocumentRequest $request, string $itemId): void
@@ -37,6 +39,8 @@ final readonly class DeleteDocument
                 'owner_id'    => (string) $request->owner_id,
                 'size_bytes'  => $document->size_bytes,
             ]]);
+
+            $this->aiDeletionOutbox->enqueue('document', (string) $document->getKey());
 
             $item->document()->delete();
         });
