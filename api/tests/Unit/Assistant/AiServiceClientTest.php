@@ -21,13 +21,13 @@ test('sends the service token and ingest payload and returns the result', functi
     ]);
 
     $payload = [
-        'documentId' => '00000000-0000-4000-8000-000000000001',
-        'requestId'  => '00000000-0000-4000-8000-000000000002',
-        'ownerId'    => '00000000-0000-4000-8000-000000000003',
-        'generation' => 1,
-        'mimeType'   => 'application/pdf',
-        'downloadUrl'  => 'https://storage.example.test/document',
-        'maxBytes'   => 10485760,
+        'documentId'  => '00000000-0000-4000-8000-000000000001',
+        'requestId'   => '00000000-0000-4000-8000-000000000002',
+        'ownerId'     => '00000000-0000-4000-8000-000000000003',
+        'generation'  => 1,
+        'mimeType'    => 'application/pdf',
+        'downloadUrl' => 'https://storage.example.test/document',
+        'maxBytes'    => 10485760,
     ];
 
     expect(app(AiServiceClient::class)->ingest($payload))->toBe([
@@ -63,7 +63,7 @@ test('calls all idempotent deletion endpoints', function (): void {
     Http::fake(['*' => Http::response(null, 204)]);
 
     $client = app(AiServiceClient::class);
-    $id = '00000000-0000-4000-8000-000000000001';
+    $id     = '00000000-0000-4000-8000-000000000001';
 
     $client->deleteDocument($id);
     $client->deleteRequest($id);
@@ -71,11 +71,11 @@ test('calls all idempotent deletion endpoints', function (): void {
 
     Http::assertSentCount(3);
     Http::assertSent(fn (Request $request): bool => $request->method() === 'DELETE'
-        && $request->url() === 'http://ai:3001/v1/documents/'.$id);
+        && $request->url()                                             === 'http://ai:3001/v1/documents/'.$id);
     Http::assertSent(fn (Request $request): bool => $request->method() === 'DELETE'
-        && $request->url() === 'http://ai:3001/v1/requests/'.$id);
+        && $request->url()                                             === 'http://ai:3001/v1/requests/'.$id);
     Http::assertSent(fn (Request $request): bool => $request->method() === 'DELETE'
-        && $request->url() === 'http://ai:3001/v1/owners/'.$id);
+        && $request->url()                                             === 'http://ai:3001/v1/owners/'.$id);
 });
 
 test('maps upstream errors to the public unavailable error', function (): void {
@@ -107,13 +107,13 @@ test('maps an invalid ingest response to the public unavailable error', function
     Http::fake(['*' => Http::response('not-json')]);
 
     expect(fn () => app(AiServiceClient::class)->ingest([
-        'documentId' => '00000000-0000-4000-8000-000000000001',
-        'requestId'  => '00000000-0000-4000-8000-000000000002',
-        'ownerId'    => '00000000-0000-4000-8000-000000000003',
-        'generation' => 1,
-        'mimeType'   => 'application/pdf',
+        'documentId'  => '00000000-0000-4000-8000-000000000001',
+        'requestId'   => '00000000-0000-4000-8000-000000000002',
+        'ownerId'     => '00000000-0000-4000-8000-000000000003',
+        'generation'  => 1,
+        'mimeType'    => 'application/pdf',
         'downloadUrl' => 'https://storage.example.test/document',
-        'maxBytes'   => 10485760,
+        'maxBytes'    => 10485760,
     ]))->toThrow(ApiException::class, 'The AI service is temporarily unavailable.');
 });
 

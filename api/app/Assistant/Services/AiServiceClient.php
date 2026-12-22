@@ -25,7 +25,7 @@ final class AiServiceClient
     public function ingest(array $payload): array
     {
         $response = $this->send(fn (): Response => $this->request()->post('/v1/ingest', $payload));
-        $result = $response->json();
+        $result   = $response->json();
 
         if (! is_array($result)) {
             throw $this->unavailable();
@@ -75,7 +75,7 @@ final class AiServiceClient
 
     private function request(): PendingRequest
     {
-        $url = (string) config('services.ai.url');
+        $url   = (string) config('services.ai.url');
         $token = (string) config('services.ai.token');
 
         if ($url === '' || $token === '') {
@@ -98,10 +98,10 @@ final class AiServiceClient
     {
         try {
             $response = $call();
-        } catch (ConnectionException $exception) {
-            report($exception);
+        } catch (ConnectionException $connectionException) {
+            report($connectionException);
 
-            throw $this->unavailable($exception);
+            throw $this->unavailable($connectionException);
         }
 
         if (! $response->successful()) {
