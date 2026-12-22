@@ -103,6 +103,7 @@ function addCompletedQuestions(User $owner, ?string $requestId, int $count, Carb
 function postAsAssistantOwner(User $owner, string $requestId): TestResponse
 {
     $session = issueSessionFor($owner);
+    test()->withCredentials();
     useDevice(queuedSessionToken());
 
     return test()->postJson(
@@ -125,6 +126,7 @@ test('requires the session-bound csrf token before running assistant guards', fu
     $owner   = User::factory()->create();
     $request = makeGuardRequest($owner);
     $session = issueSessionFor($owner);
+    test()->withCredentials();
     useDevice(queuedSessionToken());
 
     test()->postJson("/api/test/assistant/{$request->getKey()}")
@@ -145,6 +147,7 @@ test('rejects an expired owner session before running assistant guards', functio
     $request = makeGuardRequest($owner);
     $session = issueSessionFor($owner);
     $token   = queuedSessionToken();
+    test()->withCredentials();
 
     $session->forceFill(['expires_at' => now()->subSecond()])->save();
     useDevice($token);
@@ -253,6 +256,7 @@ test('rate limits questions to ten per minute per owner', function (): void {
     $session = issueSessionFor($owner);
     $csrf    = csrfFor($session);
     $token   = queuedSessionToken();
+    test()->withCredentials();
 
     for ($number = 1; $number <= 10; $number++) {
         useDevice($token);
