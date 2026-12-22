@@ -19,13 +19,6 @@ use Symfony\Component\HttpFoundation\Response;
  */
 final class EnsureQuestionAllowed
 {
-    private readonly QuestionGuard $guard;
-
-    public function __construct(QuestionGuard $guard)
-    {
-        $this->guard = $guard;
-    }
-
     /**
      * @param  Closure(Request): Response  $next
      */
@@ -35,7 +28,7 @@ final class EnsureQuestionAllowed
         $requestId = $request->route('requestId');
 
         if ($owner instanceof User && is_string($requestId) && $requestId !== '') {
-            $documentRequest = $this->guard->authorize($owner, $requestId);
+            $documentRequest = app(QuestionGuard::class)->authorize($owner, $requestId);
 
             $request->attributes->set('assistant_request', $documentRequest);
 
