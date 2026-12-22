@@ -64,7 +64,8 @@ test('keeps failed deletions and retries them after one minute', function (): vo
 
     expect($entry)->not->toBeNull()
         ->and($entry->attempts)->toBe(1)
-        ->and(Carbon::parse($entry->next_attempt_at)->equalTo(now()->addMinute()))->toBeTrue();
+        ->and(Carbon::parse($entry->next_attempt_at)->getTimestamp())
+        ->toBe(now()->addMinute()->getTimestamp());
 
     Http::assertSentCount(1);
 });
