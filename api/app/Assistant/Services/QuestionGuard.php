@@ -64,7 +64,7 @@ final class QuestionGuard
     private function completedQuestions(User $owner, Plan $plan): int
     {
         $periodStart = $plan->isPaid()
-            ? ($owner->planSubscription()?->current_period_start ?? Carbon::now('UTC')->startOfMonth())
+            ? ($owner->planSubscription()->current_period_start ?? Carbon::now('UTC')->startOfMonth())
             : Carbon::now('UTC')->startOfMonth();
 
         return DB::table('assistant_questions')
