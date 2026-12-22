@@ -47,15 +47,15 @@ final class AiDeletionOutbox
 
                 switch ($entry->scope) {
                     case 'document':
-                        $client->deleteDocument($entry->target_id);
+                        $client->deleteDocument((string) $entry->target_id);
                         break;
 
                     case 'request':
-                        $client->deleteRequest($entry->target_id);
+                        $client->deleteRequest((string) $entry->target_id);
                         break;
 
                     case 'owner':
-                        $client->deleteOwner($entry->target_id);
+                        $client->deleteOwner((string) $entry->target_id);
                         break;
 
                     default:
@@ -71,7 +71,7 @@ final class AiDeletionOutbox
                 DB::table('ai_deletion_outbox')
                     ->where('id', $entry->id)
                     ->update([
-                        'attempts'        => DB::raw('attempts + 1'),
+                        'attempts'        => min(32767, (int) $entry->attempts + 1),
                         'next_attempt_at' => now()->addMinute(),
                     ]);
 
