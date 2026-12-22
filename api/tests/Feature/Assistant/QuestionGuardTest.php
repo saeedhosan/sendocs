@@ -275,6 +275,8 @@ test('rate limits questions to ten per minute per owner', function (): void {
         [],
         ['X-CSRF-Token' => $csrf],
     )->assertStatus(429)->assertJsonPath('error.code', 'rate_limited');
+
+    Http::assertSentCount(11);
 });
 
 test('plan question quotas match the subscription contract', function (): void {

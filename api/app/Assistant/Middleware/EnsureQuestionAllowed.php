@@ -17,11 +17,14 @@ use Symfony\Component\HttpFoundation\Response;
  * The route must also use auth:owner, VerifyCsrfToken, and
  * throttle:assistant.questions.
  */
-final readonly class EnsureQuestionAllowed
+final class EnsureQuestionAllowed
 {
-    public function __construct(
-        private QuestionGuard $guard,
-    ) {}
+    private readonly QuestionGuard $guard;
+
+    public function __construct(QuestionGuard $guard)
+    {
+        $this->guard = $guard;
+    }
 
     /**
      * @param  Closure(Request): Response  $next
