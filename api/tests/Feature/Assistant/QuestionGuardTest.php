@@ -215,15 +215,18 @@ test('counts only completed questions in the current UTC calendar month for Free
 test('uses the paid subscription period for Pro and Max question quotas', function (Plan $plan, int $quota): void {
     $this->travelTo(Carbon::parse('2026-12-22 12:00:00', 'UTC'));
 
-    $owner        = User::factory()->create();
-    $subscription = subscribe($owner, $plan, [
-        'current_period_start' => now()->subDays(10),
+    $owner       = User::factory()->create();
+    $periodStart = now()->subDays(10);
+
+    subscribe($owner, $plan, [
+        'current_period_start' => $periodStart,
         'current_period_end'   => now()->addDays(20),
     ]);
+
     $request = makeGuardRequest($owner);
 
-    addCompletedQuestions($owner, $request->getKey(), $quota - 1, $subscription->current_period_start);
-    addCompletedQuestions($owner, $request->getKey(), 1, $subscription->current_period_start->copy()->subSecond());
+    addCompletedQuestions($owner, $request->getKey(), $quota - 1, $periodStart);
+    addCompletedQuestions($owner, $request->getKey(), 1, $periodStart->copy()->subSecond());
 
     postAsAssistantOwner($owner, $request->getKey())->assertOk();
 
