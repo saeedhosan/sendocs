@@ -14,7 +14,7 @@ final class AiDeletionOutbox
     /**
      * Record the deletion in the caller's transaction.
      *
-     * @param 'document'|'request'|'owner' $scope
+     * @param  'document'|'request'|'owner'  $scope
      */
     public function enqueue(string $scope, string $targetId): void
     {

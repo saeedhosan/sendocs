@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Assistant\Services\AiDeletionOutbox;
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 
@@ -63,7 +64,7 @@ test('keeps failed deletions and retries them after one minute', function (): vo
 
     expect($entry)->not->toBeNull()
         ->and($entry->attempts)->toBe(1)
-        ->and(\Illuminate\Support\Carbon::parse($entry->next_attempt_at)->equalTo(now()->addMinute()))->toBeTrue();
+        ->and(Carbon::parse($entry->next_attempt_at)->equalTo(now()->addMinute()))->toBeTrue();
 
     Http::assertSentCount(1);
 });
