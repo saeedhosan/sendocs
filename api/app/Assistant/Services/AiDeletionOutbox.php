@@ -45,12 +45,22 @@ final class AiDeletionOutbox
             try {
                 $client = app(AiServiceClient::class);
 
-                match ($entry->scope) {
-                    'document' => $client->deleteDocument($entry->target_id),
-                    'request'  => $client->deleteRequest($entry->target_id),
-                    'owner'    => $client->deleteOwner($entry->target_id),
-                    default    => throw new RuntimeException('Unknown AI deletion scope.'),
-                };
+                switch ($entry->scope) {
+                    case 'document':
+                        $client->deleteDocument($entry->target_id);
+                        break;
+
+                    case 'request':
+                        $client->deleteRequest($entry->target_id);
+                        break;
+
+                    case 'owner':
+                        $client->deleteOwner($entry->target_id);
+                        break;
+
+                    default:
+                        throw new RuntimeException('Unknown AI deletion scope.');
+                }
 
                 DB::table('ai_deletion_outbox')
                     ->where('id', $entry->id)
