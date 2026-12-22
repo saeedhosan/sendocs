@@ -39,6 +39,18 @@ enum Plan: string
         };
     }
 
+    /**
+     * Completed AI questions allowed in the current quota period.
+     */
+    public function assistantQuestionQuota(): int
+    {
+        return match ($this) {
+            self::Free => 10,
+            self::Pro  => 300,
+            self::Max  => 600,
+        };
+    }
+
     public function itemsPerRequestLimit(): int
     {
         return match ($this) {
