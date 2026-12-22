@@ -44,4 +44,9 @@ return [
         'state_lifetime_minutes' => 10,
     ],
 
+    'ai' => [
+        'url'   => env('AI_SERVICE_URL'),
+        'token' => env('AI_SERVICE_TOKEN'),
+    ],
+
 ];
