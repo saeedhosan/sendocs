@@ -24,7 +24,7 @@ final class EnsureQuestionAllowed
      */
     public function handle(Request $request, Closure $next): Response
     {
-        $owner = $request->user();
+        $owner     = $request->user();
         $requestId = $request->route('requestId');
 
         if ($owner instanceof User && is_string($requestId) && $requestId !== '') {
