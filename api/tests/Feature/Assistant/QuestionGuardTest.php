@@ -117,7 +117,6 @@ test('requires the session-bound csrf token before running assistant guards', fu
     expect($session->exists)->toBeTrue();
 });
 
-
 test('rejects an expired owner session before running assistant guards', function (): void {
     $owner   = User::factory()->create();
     $request = makeGuardRequest($owner);
