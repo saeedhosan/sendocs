@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\DocumentRequests\Actions;
 
+use App\Assistant\Services\AiDeletionOutbox;
 use App\Exceptions\ApiException;
 use App\Models\Document;
 use App\Models\DocumentRequest;
@@ -15,6 +16,7 @@ final readonly class DeleteRequest
 {
     public function __construct(
         private StorageDeletionOutbox $storageDeletionOutbox,
+        private AiDeletionOutbox $aiDeletionOutbox,
     ) {}
 
     public function execute(DocumentRequest $request): void
@@ -53,6 +55,7 @@ final readonly class DeleteRequest
             )->all();
 
             $this->storageDeletionOutbox->enqueue($entries);
+            $this->aiDeletionOutbox->enqueue('request', (string) $lockedRequest->getKey());
 
             $lockedRequest->delete();
         });

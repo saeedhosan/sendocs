@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Auth\Actions;
 
+use App\Assistant\Services\AiDeletionOutbox;
 use App\Auth\Services\SessionService;
 use App\Exceptions\ApiException;
 use App\Models\RequestItem;
@@ -18,6 +19,7 @@ final readonly class DeleteAccount
     public function __construct(
         private SessionService $sessions,
         private StorageDeletionOutbox $storageDeletionOutbox,
+        private AiDeletionOutbox $aiDeletionOutbox,
     ) {}
 
     public function handle(User $user, array $attributes): void
@@ -85,6 +87,7 @@ final readonly class DeleteAccount
             )->all();
 
             $this->storageDeletionOutbox->enqueue($entries);
+            $this->aiDeletionOutbox->enqueue('owner', (string) $lockedUser->getKey());
 
             $lockedUser->delete();
         });
