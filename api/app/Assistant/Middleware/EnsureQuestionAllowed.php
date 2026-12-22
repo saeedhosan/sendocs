@@ -31,14 +31,14 @@ final readonly class EnsureQuestionAllowed
         $owner = $request->user();
         $requestId = $request->route('requestId');
 
-        if (! $owner instanceof User || ! is_string($requestId) || $requestId === '') {
-            throw ApiException::unauthenticated();
+        if ($owner instanceof User && is_string($requestId) && $requestId !== '') {
+            $documentRequest = $this->guard->authorize($owner, $requestId);
+
+            $request->attributes->set('assistant_request', $documentRequest);
+
+            return $next($request);
         }
 
-        $documentRequest = $this->guard->authorize($owner, $requestId);
-
-        $request->attributes->set('assistant_request', $documentRequest);
-
-        return $next($request);
+        throw ApiException::unauthenticated();
     }
 }

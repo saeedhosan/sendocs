@@ -90,7 +90,7 @@ function postAsAssistantOwner(User $owner, string $requestId): TestResponse
 }
 
 test('requires a valid owner session before running assistant guards', function (): void {
-    $owner = User::factory()->create();
+    $owner   = User::factory()->create();
     $request = makeGuardRequest($owner);
 
     test()->postJson("/api/test/assistant/{$request->getKey()}")
@@ -99,7 +99,7 @@ test('requires a valid owner session before running assistant guards', function 
 });
 
 test('requires the session-bound csrf token before running assistant guards', function (): void {
-    $owner = User::factory()->create();
+    $owner   = User::factory()->create();
     $request = makeGuardRequest($owner);
     $session = issueSessionFor($owner);
     useDevice(queuedSessionToken());
@@ -119,10 +119,10 @@ test('requires the session-bound csrf token before running assistant guards', fu
 
 
 test('rejects an expired owner session before running assistant guards', function (): void {
-    $owner = User::factory()->create();
+    $owner   = User::factory()->create();
     $request = makeGuardRequest($owner);
     $session = issueSessionFor($owner);
-    $token = queuedSessionToken();
+    $token   = queuedSessionToken();
 
     $session->forceFill(['expires_at' => now()->subSecond()])->save();
     useDevice($token);
@@ -135,10 +135,10 @@ test('rejects an expired owner session before running assistant guards', functio
 });
 
 test('returns the same not-found response for unknown and another owners request', function (): void {
-    $owner = User::factory()->create();
-    $otherOwner = User::factory()->create();
+    $owner          = User::factory()->create();
+    $otherOwner     = User::factory()->create();
     $privateRequest = makeGuardRequest($otherOwner);
-    $unknownId = (string) Str::uuid();
+    $unknownId      = (string) Str::uuid();
 
     Http::fake();
 
@@ -156,7 +156,7 @@ test('returns the same not-found response for unknown and another owners request
 });
 
 test('requires at least one ready document and rejects processing-only requests', function (): void {
-    $owner = User::factory()->create();
+    $owner   = User::factory()->create();
     $request = makeGuardRequest($owner, 'processing');
 
     Http::fake();
@@ -169,7 +169,7 @@ test('requires at least one ready document and rejects processing-only requests'
 });
 
 test('allows a request when at least one of its documents is ready', function (): void {
-    $owner = User::factory()->create();
+    $owner   = User::factory()->create();
     $request = makeGuardRequest($owner, 'failed');
     addGuardDocument($request, 'ready');
 
@@ -182,7 +182,7 @@ test('allows a request when at least one of its documents is ready', function ()
 test('counts only completed questions in the current UTC calendar month for Free', function (): void {
     $this->travelTo(Carbon::parse('2026-12-22 12:00:00', 'UTC'));
 
-    $owner = User::factory()->create();
+    $owner   = User::factory()->create();
     $request = makeGuardRequest($owner);
 
     addCompletedQuestions($owner, $request->getKey(), 9, Carbon::parse('2026-12-01 00:00:00', 'UTC'));
@@ -204,7 +204,7 @@ test('counts only completed questions in the current UTC calendar month for Free
 test('uses the paid subscription period for Pro and Max question quotas', function (Plan $plan, int $quota): void {
     $this->travelTo(Carbon::parse('2026-12-22 12:00:00', 'UTC'));
 
-    $owner = User::factory()->create();
+    $owner        = User::factory()->create();
     $subscription = subscribe($owner, $plan, [
         'current_period_start' => now()->subDays(10),
         'current_period_end'   => now()->addDays(20),
@@ -231,11 +231,11 @@ test('uses the paid subscription period for Pro and Max question quotas', functi
 ]);
 
 test('rate limits questions to ten per minute per owner', function (): void {
-    $owner = User::factory()->create();
+    $owner   = User::factory()->create();
     $request = makeGuardRequest($owner);
     $session = issueSessionFor($owner);
-    $csrf = csrfFor($session);
-    $token = queuedSessionToken();
+    $csrf    = csrfFor($session);
+    $token   = queuedSessionToken();
 
     for ($number = 1; $number <= 10; $number++) {
         useDevice($token);
@@ -247,10 +247,10 @@ test('rate limits questions to ten per minute per owner', function (): void {
         )->assertOk();
     }
 
-    $otherOwner = User::factory()->create();
+    $otherOwner   = User::factory()->create();
     $otherRequest = makeGuardRequest($otherOwner);
     $otherSession = issueSessionFor($otherOwner);
-    $otherToken = queuedSessionToken();
+    $otherToken   = queuedSessionToken();
     useDevice($otherToken);
 
     test()->postJson(
