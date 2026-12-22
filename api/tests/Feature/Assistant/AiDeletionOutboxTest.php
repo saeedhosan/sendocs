@@ -3,10 +3,16 @@
 declare(strict_types=1);
 
 use App\Assistant\Services\AiDeletionOutbox;
-use App\Assistant\Services\AiServiceClient;
+use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 
 beforeEach(function (): void {
+    config([
+        'services.ai.url'   => 'http://ai:3001',
+        'services.ai.token' => 'test-service-token',
+    ]);
+
     $this->outbox = app(AiDeletionOutbox::class);
 });
 
@@ -33,14 +39,15 @@ test('delivers each deletion to its matching AI endpoint and removes successful 
     $this->outbox->enqueue('request', $requestId);
     $this->outbox->enqueue('owner', $ownerId);
 
-    $client = Mockery::mock(AiServiceClient::class);
-    $client->shouldReceive('deleteDocument')->once()->with($documentId);
-    $client->shouldReceive('deleteRequest')->once()->with($requestId);
-    $client->shouldReceive('deleteOwner')->once()->with($ownerId);
-    app()->instance(AiServiceClient::class, $client);
+    Http::fake(['*' => Http::response(null, 204)]);
 
     expect($this->outbox->processBatch())->toBe(3)
         ->and(DB::table('ai_deletion_outbox')->count())->toBe(0);
+
+    Http::assertSentCount(3);
+    Http::assertSent(fn (Request $request): bool => $request->url() === 'http://ai:3001/v1/documents/'.$documentId);
+    Http::assertSent(fn (Request $request): bool => $request->url() === 'http://ai:3001/v1/requests/'.$requestId);
+    Http::assertSent(fn (Request $request): bool => $request->url() === 'http://ai:3001/v1/owners/'.$ownerId);
 });
 
 test('keeps failed deletions and retries them after one minute', function (): void {
@@ -48,12 +55,7 @@ test('keeps failed deletions and retries them after one minute', function (): vo
 
     $this->outbox->enqueue('document', $targetId);
 
-    $client = Mockery::mock(AiServiceClient::class);
-    $client->shouldReceive('deleteDocument')
-        ->once()
-        ->with($targetId)
-        ->andThrow(new RuntimeException('AI service unavailable.'));
-    app()->instance(AiServiceClient::class, $client);
+    Http::fake(['*' => Http::response(['error' => ['code' => 'internal_error']], 500)]);
 
     expect($this->outbox->processBatch())->toBe(0);
 
@@ -62,6 +64,8 @@ test('keeps failed deletions and retries them after one minute', function (): vo
     expect($entry)->not->toBeNull()
         ->and($entry->attempts)->toBe(1)
         ->and(\Illuminate\Support\Carbon::parse($entry->next_attempt_at)->equalTo(now()->addMinute()))->toBeTrue();
+
+    Http::assertSentCount(1);
 });
 
 test('does not process deletions before their retry time', function (): void {
@@ -70,10 +74,10 @@ test('does not process deletions before their retry time', function (): void {
     $this->outbox->enqueue('owner', $targetId);
     DB::table('ai_deletion_outbox')->update(['next_attempt_at' => now()->addMinute()]);
 
-    $client = Mockery::mock(AiServiceClient::class);
-    $client->shouldNotReceive('deleteOwner');
-    app()->instance(AiServiceClient::class, $client);
+    Http::fake(['*' => Http::response(null, 204)]);
 
     expect($this->outbox->processBatch())->toBe(0)
         ->and(DB::table('ai_deletion_outbox')->count())->toBe(1);
+
+    Http::assertNothingSent();
 });
