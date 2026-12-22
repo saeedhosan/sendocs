@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Assistant\Middleware\EnsureQuestionAllowed;
+use App\Assistant\Services\AiServiceClient;
 use App\Auth\Middleware\VerifyCsrfToken;
 use App\Billing\Plan;
 use App\Models\DocumentRequest;
@@ -16,6 +17,13 @@ use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 
 beforeEach(function (): void {
+    config([
+        'services.ai.url'   => 'http://ai:3001',
+        'services.ai.token' => 'test-service-token',
+    ]);
+
+    Http::fake(['*' => Http::response('stream', 200)]);
+
     Route::middleware([
         'auth:owner',
         VerifyCsrfToken::class,
@@ -24,6 +32,16 @@ beforeEach(function (): void {
     ])->post('/api/test/assistant/{requestId}', function (Request $request) {
         /** @var DocumentRequest $documentRequest */
         $documentRequest = $request->attributes->get('assistant_request');
+
+        /** @var User $owner */
+        $owner = $request->user();
+
+        app(AiServiceClient::class)->answer([
+            'requestId'   => $documentRequest->getKey(),
+            'ownerId'     => $owner->getKey(),
+            'documentIds' => [],
+            'question'    => 'guard test',
+        ]);
 
         return response()->json([
             'allowed'   => true,
@@ -139,8 +157,6 @@ test('returns the same not-found response for unknown and another owners request
     $privateRequest = makeGuardRequest($otherOwner);
     $unknownId      = (string) Str::uuid();
 
-    Http::fake();
-
     $foreign = postAsAssistantOwner($owner, $privateRequest->getKey())
         ->assertNotFound()
         ->assertExactJson(['error' => ['code' => 'not_found', 'message' => 'Not found.']]);
@@ -157,8 +173,6 @@ test('returns the same not-found response for unknown and another owners request
 test('requires at least one ready document and rejects processing-only requests', function (): void {
     $owner   = User::factory()->create();
     $request = makeGuardRequest($owner, 'processing');
-
-    Http::fake();
 
     postAsAssistantOwner($owner, $request->getKey())
         ->assertStatus(409)
@@ -191,13 +205,11 @@ test('counts only completed questions in the current UTC calendar month for Free
 
     addCompletedQuestions($owner, $request->getKey(), 1, Carbon::parse('2026-12-22 11:00:00', 'UTC'));
 
-    Http::fake();
-
     postAsAssistantOwner($owner, $request->getKey())
         ->assertStatus(409)
         ->assertJsonPath('error.code', 'question_quota_exhausted');
 
-    Http::assertNothingSent();
+    Http::assertSentCount(1);
 });
 
 test('uses the paid subscription period for Pro and Max question quotas', function (Plan $plan, int $quota): void {
@@ -217,13 +229,11 @@ test('uses the paid subscription period for Pro and Max question quotas', functi
 
     addCompletedQuestions($owner, $request->getKey(), 1, now());
 
-    Http::fake();
-
     postAsAssistantOwner($owner, $request->getKey())
         ->assertStatus(409)
         ->assertJsonPath('error.code', 'question_quota_exhausted');
 
-    Http::assertNothingSent();
+    Http::assertSentCount(1);
 })->with([
     'Pro' => [Plan::Pro, 300],
     'Max' => [Plan::Max, 600],
