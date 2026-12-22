@@ -76,7 +76,12 @@ function addGuardDocument(DocumentRequest $request, string $status): void
 
 function makeGuardRequest(User $owner, string $status = 'ready'): DocumentRequest
 {
-    $request = DocumentRequest::factory()->create(['owner_id' => $owner->getKey()]);
+    $request = DocumentRequest::query()->create([
+        'owner_id'   => $owner->getKey(),
+        'title'      => 'AI guard test',
+        'token_hash' => hash('sha256', Str::random(64)),
+        'expires_at' => now()->addDays(14),
+    ]);
 
     addGuardDocument($request, $status);
 
