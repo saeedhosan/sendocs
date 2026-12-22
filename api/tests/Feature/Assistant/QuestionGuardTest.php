@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
+use Illuminate\Testing\TestResponse;
 
 beforeEach(function (): void {
     Route::middleware([
@@ -76,7 +77,7 @@ function addCompletedQuestions(User $owner, ?string $requestId, int $count, Carb
     }
 }
 
-function postAsAssistantOwner(User $owner, string $requestId)
+function postAsAssistantOwner(User $owner, string $requestId): TestResponse
 {
     $session = issueSessionFor($owner);
     useDevice(queuedSessionToken());
@@ -114,6 +115,23 @@ test('requires the session-bound csrf token before running assistant guards', fu
     )->assertForbidden()->assertJsonPath('error.code', 'csrf_failed');
 
     expect($session->exists)->toBeTrue();
+});
+
+
+test('rejects an expired owner session before running assistant guards', function (): void {
+    $owner = User::factory()->create();
+    $request = makeGuardRequest($owner);
+    $session = issueSessionFor($owner);
+    $token = queuedSessionToken();
+
+    $session->forceFill(['expires_at' => now()->subSecond()])->save();
+    useDevice($token);
+
+    test()->postJson(
+        "/api/test/assistant/{$request->getKey()}",
+        [],
+        ['X-CSRF-Token' => csrfFor($session)],
+    )->assertUnauthorized()->assertJsonPath('error.code', 'unauthenticated');
 });
 
 test('returns the same not-found response for unknown and another owners request', function (): void {
@@ -228,6 +246,18 @@ test('rate limits questions to ten per minute per owner', function (): void {
             ['X-CSRF-Token' => $csrf],
         )->assertOk();
     }
+
+    $otherOwner = User::factory()->create();
+    $otherRequest = makeGuardRequest($otherOwner);
+    $otherSession = issueSessionFor($otherOwner);
+    $otherToken = queuedSessionToken();
+    useDevice($otherToken);
+
+    test()->postJson(
+        "/api/test/assistant/{$otherRequest->getKey()}",
+        [],
+        ['X-CSRF-Token' => csrfFor($otherSession)],
+    )->assertOk();
 
     useDevice($token);
 
