@@ -18,10 +18,15 @@ export function useQaStatusPolling(
   items: RequestItem[],
   onUpdate: (items: RequestItem[]) => void,
 ): void {
-  const preparing = items.some(({ document }) => isPreparing(document?.qaStatus ?? null))
+  // Polling restarts when this changes. A reply requested before a file started
+  // is then dropped, as it would still carry that file's old status.
+  const preparing = items
+    .filter(({ document }) => isPreparing(document?.qaStatus ?? null))
+    .map(({ id }) => id)
+    .join()
 
   useEffect(() => {
-    if (!preparing) {
+    if (preparing === '') {
       return
     }
 

@@ -173,6 +173,26 @@ describe('Ask AI on a file row', () => {
     expect(calls('GET')).toHaveLength(settled)
   })
 
+  it('ignores a status check that began before the file started', async () => {
+    serve(item('i1', 'Bank statement', null), item('i2', 'Payslip', 'processing'))
+    enable = () => json({ documentId: 'doc-i1', qaStatus: 'pending' })
+    await openPage()
+    await press('Ask AI about Bank statement')
+
+    let reply: (response: Response) => void = () => undefined
+    fetchMock.mockReturnValueOnce(new Promise((resolve) => (reply = resolve)))
+    await advance(3_000)
+    const outdated = json(detail)
+    await ask('What is the total?')
+    reply(outdated)
+    await advance(0)
+    expect(screen.getByText('Reading…')).toBeInTheDocument()
+
+    serve(item('i1', 'Bank statement', 'ready'), item('i2', 'Payslip', 'processing'))
+    await advance(3_000)
+    expect(screen.getByText('Not in here.')).toBeInTheDocument()
+  })
+
   it('waits for a file that is already being prepared', async () => {
     serve(item('i1', 'Bank statement', 'processing'))
     await openPage()
