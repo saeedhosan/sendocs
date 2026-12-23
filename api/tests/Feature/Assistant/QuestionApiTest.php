@@ -61,8 +61,6 @@ function postQuestionApiRequest(User $owner, string $requestId, array $payload =
 }
 
 beforeEach(function (): void {
-    Http::fake();
-
     config([
         'services.ai.url'   => 'http://ai:3001',
         'services.ai.token' => 'test-service-token',
@@ -168,6 +166,8 @@ test('keeps partial output but does not count a failed stream', function (): voi
 });
 
 test('validates question length before calling the AI service', function (): void {
+    Http::fake();
+
     $owner            = User::factory()->create();
     [$request, $item] = makeQuestionApiRequest($owner);
     addQuestionApiDocument($item);
