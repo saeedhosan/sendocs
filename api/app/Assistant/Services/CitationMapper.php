@@ -18,9 +18,9 @@ final class CitationMapper
      */
     public function map(array $citation, Collection $documents): ?array
     {
-        $number = $citation['n'] ?? null;
+        $number     = $citation['n']          ?? null;
         $documentId = $citation['documentId'] ?? null;
-        $page = $citation['page'] ?? null;
+        $page       = $citation['page']       ?? null;
 
         if (is_int($number) === false || $number < 1 || is_string($documentId) === false) {
             return null;
