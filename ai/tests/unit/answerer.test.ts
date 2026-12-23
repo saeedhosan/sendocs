@@ -80,6 +80,7 @@ describe('answerer helpers', () => {
 
   it('keeps only cited numbers that match an excerpt, in first-use order', () => {
     expect(citedNumbers('A [2], B [1], again [2], fake [99] and [0].', 2)).toEqual([2, 1])
+    expect(citedNumbers('Grouped [1, 3,99].', 3)).toEqual([1, 3])
   })
 })
 

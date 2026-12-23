@@ -16,6 +16,10 @@ export interface RetrieveInput extends ChunkScope {
  * Find the excerpts that best answer a question about one request: embed
  * the question with the current embedding model, then rank that
  * request's ready chunks. An empty result means "not found".
+ *
+ * With one document, the owner already chose where to look, so its opening
+ * and best chunks always reach the chat model, which decides if they hold
+ * the answer. The similarity floor only filters across several documents.
  */
 export async function retrieve(input: RetrieveInput, logger?: FastifyBaseLogger): Promise<SearchHit[]> {
   if (input.documentIds.length === 0) {
@@ -35,10 +39,20 @@ export async function retrieve(input: RetrieveInput, logger?: FastifyBaseLogger)
     throw new ApiError('ai_unavailable', 'The embedding provider is unavailable.', 503)
   }
 
-  return searchChunks({ ownerId: input.ownerId, requestId: input.requestId }, vector, {
+  const oneDocument = input.documentIds.length === 1
+  const hits = await searchChunks({ ownerId: input.ownerId, requestId: input.requestId }, vector, {
     documentIds: input.documentIds,
     model: embeddingModelName,
     limit: config.retrieval.limit,
-    minSimilarity: config.retrieval.minSimilarity,
+    minSimilarity: oneDocument ? null : config.retrieval.minSimilarity,
+    includeOpening: oneDocument,
   })
+
+  // Scores only: never the question or a chunk's text.
+  logger?.info(
+    { event: 'ai.retrieval', requestId: input.requestId, documents: input.documentIds.length, hits: hits.length, topScore: hits[0]?.score ?? null },
+    'AI retrieval',
+  )
+
+  return hits
 }

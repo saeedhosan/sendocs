@@ -206,7 +206,8 @@ export default {
   |--------------------------------------------------------------------------
   |
   | A question is answered from the most similar chunks of one request.
-  | Hits scoring below the floor are dropped; when none are left, the
+  | The floor applies only when several files are searched; a question about
+  | one file always reaches the chat model. Hits scoring below the floor are dropped; when none are left, the
   | answer is "not found" without calling the chat model. Scores differ
   | by embedding model, so tune AI_MIN_SIMILARITY against real questions
   | to balance relevance and recall.

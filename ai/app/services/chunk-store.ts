@@ -175,13 +175,16 @@ export interface SearchOptions {
   documentIds: string[]
   model: string
   limit: number
-  minSimilarity: number
+  /** Null keeps every chunk, however weak its match. */
+  minSimilarity: number | null
+  /** Always include the first chunk, which usually says what a file is. */
+  includeOpening?: boolean
 }
 
 /**
  * Rank one request's chunks by cosine similarity to a question vector.
  * Only the given documents (the API's ready list) and chunks from the
- * current embedding model are read; hits below the floor are dropped.
+ * current embedding model are read; hits below the floor, if any, are dropped.
  */
 export async function searchChunks(scope: ChunkScope, vector: number[], options: SearchOptions): Promise<SearchHit[]> {
   if (options.documentIds.length === 0 || options.limit < 1) {
@@ -207,9 +210,12 @@ export async function searchChunks(scope: ChunkScope, vector: number[], options:
       ),
     )
 
-  return rows
+  const { limit, minSimilarity } = options
+  const ranked = rows
     .map(({ embedding, ...row }) => ({ ...row, score: cosineSimilarity(vector, embedding) }))
-    .filter((hit) => hit.score >= options.minSimilarity)
     .sort((a, b) => b.score - a.score)
-    .slice(0, options.limit)
+  const hits = ranked.filter((hit) => minSimilarity === null || hit.score >= minSimilarity).slice(0, limit)
+  const opening = options.includeOpening ? ranked.find((hit) => hit.position === 1) : undefined
+
+  return opening === undefined || hits.includes(opening) ? hits : [...hits.slice(0, limit - 1), opening]
 }

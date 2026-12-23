@@ -368,7 +368,8 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 - The question is embedded with the current embedding model.
 - The AI service loads chunks matching owner, request, and `documentIds`.
 - It ranks them by cosine similarity and keeps the top 8.
-- Hits below a similarity floor are dropped; none left means "not found" with no chat call.
+- With one file, its first chunk and best matches always go to the chat model.
+- With several files, hits below a similarity floor are dropped; none left means "not found" with no chat call.
 - The floor is `AI_MIN_SIMILARITY` (default 0.70), tuned against real questions per embedding model.
 - Chunks from another embedding model or of another vector length are never ranked.
 
@@ -376,7 +377,7 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 
 - The prompt says: answer only from the numbered excerpts, cite as `[n]`, or say "not found".
 - Excerpts are passed as quoted data; the model has no tools.
-- Citation numbers with no matching excerpt are dropped.
+- Citation numbers with no matching excerpt are dropped; grouped ones such as `[1, 2]` count.
 - Answers are capped at 800 output tokens.
 - The AI service streams `citation` (`n`, `documentId`, `page`) for every excerpt, then `token`, then `done`.
 - A `NOT_FOUND` reply is held back, so it streams no tokens and ends with `found: false`.
@@ -541,7 +542,8 @@ Every AI call is measured, never its content.
 - Extractor handles text PDFs and reports scans and photos as `scan`.
 - Scan reader keeps page numbers, enforces limits, and separates refusals from outages.
 - Search always applies both scope filters.
-- Low-similarity hits return "not found" with no chat call.
+- Low-similarity hits across several files return "not found" with no chat call.
+- One file always sends its opening and best chunks, however weak the match.
 - Unknown citation numbers are dropped; models are faked with the AI SDK's mock models.
 - Excerpts containing delimiter text or fake citations are escaped in the prompt.
 - Vectors of the wrong length are rejected; chunks from another model are never searched.
