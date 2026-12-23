@@ -210,7 +210,7 @@ function Chat({
         <p className="text-xs text-ink-muted">
           {voice.listening
             ? 'Listening. Your browser may send your voice to its maker to turn it into text.'
-            : 'Answers come from your client’s file. Check them against the original.'}
+            : 'Answers come from your client’s file. AI can make mistakes.'}
         </p>
       </form>
     </>
