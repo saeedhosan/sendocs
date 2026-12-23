@@ -83,7 +83,7 @@ test('explicitly enables and queues only the selected document', function (): vo
 test('enabling the same document again is idempotent while it is already enabled', function (): void {
     Queue::fake();
 
-    $owner            = User::factory()->create();
+    $owner             = User::factory()->create();
     [$request, $items] = makeAssistantOptInRequest($owner);
 
     enableAssistantForItem($owner, $request->getKey(), $items[0]->getKey())->assertOk();
@@ -98,7 +98,7 @@ test('enabling the same document again is idempotent while it is already enabled
 test('does not enable documents uploaded later unless explicitly requested', function (): void {
     Queue::fake();
 
-    $owner            = User::factory()->create();
+    $owner             = User::factory()->create();
     [$request, $items] = makeAssistantOptInRequest($owner, 1);
 
     enableAssistantForItem($owner, $request->getKey(), $items[0]->getKey())->assertOk();
@@ -125,7 +125,7 @@ test('does not enable documents uploaded later unless explicitly requested', fun
 test('returns the same not-found response for another owners request and an unknown item', function (): void {
     Queue::fake();
 
-    $owner            = User::factory()->create();
+    $owner             = User::factory()->create();
     $otherOwner        = User::factory()->create();
     [$request, $items] = makeAssistantOptInRequest($otherOwner);
 
@@ -147,7 +147,7 @@ test('returns the same not-found response for another owners request and an unkn
 });
 
 test('requires an authenticated session and csrf token', function (): void {
-    $owner            = User::factory()->create();
+    $owner             = User::factory()->create();
     [$request, $items] = makeAssistantOptInRequest($owner);
 
     test()->postJson("/api/v1/requests/{$request->getKey()}/items/{$items[0]->getKey()}/assistant")

@@ -89,9 +89,9 @@ final class IngestDocumentJob implements ShouldQueue
                 ->where('document_id', $this->documentId)
                 ->where('generation', $ingestion->generation)
                 ->update([
-                    'status'      => 'processing',
-                    'attempts'    => $attempt,
-                    'generation'  => $generation,
+                    'status'     => 'processing',
+                    'attempts'   => $attempt,
+                    'generation' => $generation,
                     // The lease exceeds the 75-second job timeout and expires
                     // before the database queue's 90-second retry_after.
                     'lease_until' => now()->addSeconds(85),
@@ -147,7 +147,7 @@ final class IngestDocumentJob implements ShouldQueue
                     'lease_until'     => null,
                     'updated_at'      => now(),
                 ]);
-        } catch (Throwable $exception) {
+        } catch (Throwable $throwable) {
             DB::table('document_ingestions')
                 ->where('document_id', $this->documentId)
                 ->where('generation', $claim['generation'])
@@ -158,7 +158,7 @@ final class IngestDocumentJob implements ShouldQueue
                     'updated_at'  => now(),
                 ]);
 
-            throw $exception;
+            throw $throwable;
         }
     }
 

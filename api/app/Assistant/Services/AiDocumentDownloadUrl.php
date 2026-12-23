@@ -15,9 +15,12 @@ final class AiDocumentDownloadUrl
     {
         // The AI service runs inside the private network and must receive a URL
         // signed against the internal storage endpoint, never the browser host.
-        $disk = config('filesystems.default') === 's3'
+        $defaultDisk = (string) config('filesystems.default');
+        $defaultDriver = config("filesystems.disks.{$defaultDisk}.driver");
+
+        $disk = $defaultDriver === 's3'
             ? Storage::disk('s3')
-            : Storage::disk();
+            : Storage::disk($defaultDisk);
 
         return $disk->temporaryUrl(
             $document->storage_key,

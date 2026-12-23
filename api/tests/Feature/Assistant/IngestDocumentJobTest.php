@@ -16,7 +16,7 @@ test('ingests only an enabled document using a fresh signed URL and stores its r
     config([
         'services.ai.url'     => 'http://ai:3001',
         'services.ai.token'   => 'test-service-token',
-        'filesystems.default' => 's3',
+        'filesystems.default' => 's3-browser',
     ]);
 
     $disk = Mockery::mock();
@@ -77,13 +77,13 @@ test('ingests only an enabled document using a fresh signed URL and stores its r
     Http::assertSent(function (ClientRequest $request) use ($document, $owner, $requestId): bool {
         $payload = $request->data();
 
-        return $request->url() === 'http://ai:3001/v1/ingest'
+        return $request->url()                  === 'http://ai:3001/v1/ingest'
             && ($payload['documentId'] ?? null) === $document->getKey()
-            && ($payload['ownerId'] ?? null) === $owner->getKey()
-            && ($payload['requestId'] ?? null) === $requestId
-            && ($payload['maxBytes'] ?? null) === $owner->effectivePlan()->maxFileSizeBytes()
+            && ($payload['ownerId'] ?? null)    === $owner->getKey()
+            && ($payload['requestId'] ?? null)  === $requestId
+            && ($payload['maxBytes'] ?? null)   === $owner->effectivePlan()->maxFileSizeBytes()
             && is_string($payload['downloadUrl'] ?? null)
-            && $payload['downloadUrl'] === 'https://internal-storage.test/private/identity.pdf?signature=fresh'
+            && $payload['downloadUrl']                  === 'https://internal-storage.test/private/identity.pdf?signature=fresh'
             && array_key_exists('storageKey', $payload) === false;
     });
 });

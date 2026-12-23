@@ -69,7 +69,7 @@ final class EnableDocumentAssistant
                 $status         = 'pending';
                 $shouldDispatch = true;
             } else {
-                $status         = (string) $ingestion->status;
+                $status = (string) $ingestion->status;
             }
 
             if ($shouldDispatch) {
