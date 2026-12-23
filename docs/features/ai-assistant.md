@@ -390,6 +390,8 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 - A question makes one embedding and one answer of at most 800 tokens.
 - Embedding cost is bounded by plan limits and only applies where Ask AI was opened.
 - The rate limit stops bursts; a provider billing limit is the last safety net.
+- `AI_SANDBOX=true` skips the monthly quota for local testing, only when `APP_ENV=local`.
+- Sandbox questions are still recorded, rate limited, and sent to the real provider.
 
 **Streaming**
 
