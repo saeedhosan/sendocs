@@ -6,7 +6,6 @@ import type { RequestItem } from "../types";
 
 export type ItemRowProps = {
     item: RequestItem;
-    enabling: boolean;
     onAsk: (item: RequestItem) => void;
     onDelete: (item: RequestItem) => void;
     onDownload: (item: RequestItem) => void;
@@ -14,7 +13,6 @@ export type ItemRowProps = {
 
 export function ItemRow({
     item,
-    enabling,
     onAsk,
     onDelete,
     onDownload,
@@ -41,7 +39,6 @@ export function ItemRow({
                         <AskAiAction
                             label={item.label}
                             qaStatus={file.qaStatus}
-                            enabling={enabling}
                             onAsk={() => onAsk(item)}
                         />
                     </div>

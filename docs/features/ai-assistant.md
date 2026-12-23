@@ -67,13 +67,13 @@ Owner Downloads a Cited File Through Its Signed URL
 - Closing the chat keeps its questions until another file is asked about.
 - A typing bubble names the real stage: "Reading…" while the first question prepares the file.
 - Then it says "Finding…", and "Thinking…" until the first words arrive.
-- The button is the only status: outlined, then loading, then filled when ready.
+- The button is outlined, then filled when the file is ready; it never shows progress.
 - Failed or unreadable files and other errors are explained under the question, with a retry.
 
 **Discovery Screens**
 
 - Nothing uploaded: no Ask AI button.
-- While an explicitly enabled document is being ingested, its button shows "Preparing…".
+- While an enabled document is being ingested, only the chat shows progress.
 - The row updates itself: the page refetches every 3 s, then every 15 s after a minute.
 - Not in the file: the AI says what is missing and suggests what to ask; a fixed text is the fallback.
 - Quota used up: message linking to `/account/billing`.
@@ -655,10 +655,10 @@ The bridge between the UI and the AI service; it keeps the public API in one pla
 
 **AI UI and UX** (`web/`)
 
-- **Ask AI Button** - Add a button per uploaded file on `/requests/{id}` with live preparation status.
+- **Ask AI Button** - Add a button per uploaded file on `/requests/{id}` that opens its chat.
 - **Streamed Answer** - Render tokens as escaped plain text, with an incomplete state on failure.
 - **Citations** - List item label, file name, and page; download the file through its signed URL.
-- **States** - Show preparing and ready on the button; show failures, "not found", quota, and unavailable in the chat.
+- **States** - Show ready on the button; show progress, failures, "not found", quota, and unavailable in the chat.
 - **End-to-End Tests** - Cover ask, cite, not found, and no trace in the portal.
 
 **Project Structure**

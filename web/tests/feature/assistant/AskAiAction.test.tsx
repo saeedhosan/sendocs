@@ -150,7 +150,8 @@ describe('Ask AI on a file row', () => {
     await ask('What is the total?')
 
     const button = screen.getByRole('button', { name: 'Ask AI about Bank statement' })
-    expect(button).toHaveTextContent('Preparing…')
+    // Progress shows only in the chat.
+    expect(button).toHaveTextContent(/^Ask AI$/)
     expect(screen.getByText('What is the total?')).toBeInTheDocument()
     expect(screen.getByText('Reading…')).toBeInTheDocument()
     expect(posted()).toEqual([enableUrl])
@@ -162,7 +163,7 @@ describe('Ask AI on a file row', () => {
     expect(posted()).toEqual([enableUrl, questionsUrl])
     await press('Ask AI about Bank statement')
     expect(screen.getByText('Not in here.')).toBeInTheDocument()
-    expect(button).toHaveTextContent('Ask AI')
+    expect(screen.getByText('Bank statement is ready for questions')).toBeInTheDocument()
 
     await ask('And the date?')
     expect(posted()).toEqual([enableUrl, questionsUrl, questionsUrl])

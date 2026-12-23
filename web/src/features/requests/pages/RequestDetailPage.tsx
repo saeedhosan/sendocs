@@ -57,7 +57,6 @@ export function RequestDetailPage() {
   const [chat, setChat] = useState<{ itemId: string; open: boolean } | null>(null)
   // Shown in the chat of the file it happened to.
   const [chatError, setChatError] = useState<{ itemId: string; message: string } | null>(null)
-  const [enablingItemId, setEnablingItemId] = useState<string | null>(null)
 
   const load = useCallback(
     (requestId: string) => {
@@ -159,16 +158,10 @@ export function RequestDetailPage() {
 
   /** Send a file to be prepared for Ask AI; the chat shows any failure. */
   async function prepareForAi(item: RequestItem): Promise<QaStatus> {
-    setEnablingItemId(item.id)
+    const enabled = await assistantApi.enableDocument(id, item.id)
+    updateQaStatus(enabled.documentId, enabled.qaStatus)
 
-    try {
-      const enabled = await assistantApi.enableDocument(id, item.id)
-      updateQaStatus(enabled.documentId, enabled.qaStatus)
-
-      return enabled.qaStatus
-    } finally {
-      setEnablingItemId((current) => (current === item.id ? null : current))
-    }
+    return enabled.qaStatus
   }
 
   /** Open the chat about a file. Nothing is sent until the first question. */
@@ -322,7 +315,6 @@ export function RequestDetailPage() {
         </h2>
         <ItemList
           items={request.items}
-          enablingItemId={enablingItemId}
           onAsk={askAbout}
           onDeleteDocument={(item) =>
             setConfirm({ kind: 'delete-document', item })
