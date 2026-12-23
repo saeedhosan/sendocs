@@ -83,7 +83,7 @@ test('explicitly enables and queues only the selected document', function (): vo
 test('enabling the same document again is idempotent while it is already enabled', function (): void {
     Queue::fake();
 
-    $owner = User::factory()->create();
+    $owner            = User::factory()->create();
     [$request, $items] = makeAssistantOptInRequest($owner);
 
     enableAssistantForItem($owner, $request->getKey(), $items[0]->getKey())->assertOk();

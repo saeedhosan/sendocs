@@ -132,7 +132,7 @@ final class IngestDocumentJob implements ShouldQueue
                 return;
             }
 
-            if (! in_array($status, ['ready', 'unsupported'], true)) {
+            if (in_array($status, ['ready', 'unsupported'], true) === false) {
                 throw new RuntimeException('AI service returned an invalid ingestion status.');
             }
 
