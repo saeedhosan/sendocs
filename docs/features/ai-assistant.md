@@ -1,7 +1,7 @@
 # AI Assistant - Technical Design
 
-The AI assistant lets an owner ask a question about one request's uploaded files and get a streamed answer that cites the file and page it came from.
-It answers only from that request's files and says so when they do not hold the answer. In the UI, it is the "Ask AI" panel.
+The AI assistant lets an owner ask a question about documents in one request that they have explicitly enabled for Ask AI, with a streamed answer citing the file and page.
+It answers only from that request's enabled files and says so when they do not hold the answer. In the UI, it is the "Ask AI" panel.
 
 References:
 docs/features/document-requests.md,
@@ -14,7 +14,7 @@ issue #188
 
 **In Scope**
 
-- Ingesting a request's files once the owner opens Ask AI.
+- Explicitly enabling Ask AI for individual uploaded documents.
 - Ask AI: extract text, chunk, embed, store
 - Per-document ingestion status.
 - Asking a question about one request, with a streamed, cited answer.
@@ -42,9 +42,9 @@ issue #188
 **User Flow**
 
 ```text
-Owner Opens Ask AI on a Request (First Time)
+Owner Explicitly Enables Ask AI for One Uploaded Document
   |
-API Enables the Assistant and Queues Ingestion for Uploaded Files
+API Queues Ingestion for That Document Only
   |
 AI Service Extracts, Chunks, and Embeds
   |
@@ -66,7 +66,7 @@ Owner Opens a Cited File Through Its Signed URL
 **Discovery Screens**
 
 - Nothing uploaded: panel disabled.
-- First open: "Preparing your files" while ingestion runs.
+- While an explicitly enabled document is being ingested: "Preparing this document".
 - Some files processing: panel open, with a note that they are not searched yet.
 - Not in the files: "I couldn't find this in the uploaded files".
 - Quota used up: message linking to `/account/billing`.
@@ -76,7 +76,7 @@ Owner Opens a Cited File Through Its Signed URL
 
 The two services never share a database. They talk only over HTTP.
 
-- **Laravel database** - `assistant_enabled_at`, `document_ingestions`, `assistant_questions`, `ai_deletion_outbox`.
+- **Laravel database** - `document_ingestions`, `assistant_questions`, `ai_deletion_outbox`.
 - **AI database** (`sendocs_ai`) - `document_chunks`, `ai_usage_events`, `ai_deletions`.
 
 ### Laravel Database
@@ -171,7 +171,7 @@ The two services never share a database. They talk only over HTTP.
 
 **Rules:**
 
-- `document_requests` gains `assistant_enabled_at` (`TIMESTAMPTZ`, nullable), set on first Ask AI open.
+- A `document_ingestions` row is the explicit per-document Ask AI opt-in. No row means the document must never be sent to the AI service.
 - Laravel migrations own the Laravel tables; Drizzle (`drizzle-kit`) owns the AI database.
 - `sendocs_ai` lives on the same PostgreSQL server, with its own role and `AI_DB_*` keys.
 - The AI database has no foreign keys to Laravel; ids come from the API.
@@ -184,12 +184,12 @@ The two services never share a database. They talk only over HTTP.
 
 ### Owner Endpoints
 
-**POST /api/v1/requests/{id}/assistant** - Enable Ask AI and start ingestion.
+**POST /api/v1/requests/{requestId}/items/{itemId}/assistant** - Explicitly enable Ask AI for one uploaded document.
 
 - **Payload:** none; session cookie plus CSRF header
-- **Response:** `200` - `assistantEnabledAt` and each item's `qaStatus`
-- **Behavior:** idempotent; the first call queues ingestion for every uploaded file
-- **Failure:** `401`, `403`, `404`, `409`, `429` - see Error Handling
+- **Response:** `200` - `documentId` and `qaStatus`
+- **Behavior:** idempotent while pending, processing, ready, or unsupported; a failed document can be retried by enabling it again. Only the selected document is queued.
+- **Failure:** `401`, `403`, `404`, `429` - see Error Handling
 
 **POST /api/v1/requests/{id}/questions** - Ask a question and stream the answer.
 
@@ -197,7 +197,7 @@ The two services never share a database. They talk only over HTTP.
 - **Response:** `200` - `text/event-stream`
 - **Failure:** `401`, `403`, `404`, `409`, `422`, `429`, `503` - see Error Handling
 
-**GET /api/v1/requests/{id}** - Existing; gains `assistantEnabledAt`, and each item with a document gains `qaStatus`.
+**GET /api/v1/requests/{id}** - Existing; per-document `qaStatus` is added separately in issue #224.
 
 **Stream Events**
 
@@ -238,7 +238,7 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 | `DELETE /v1/owners/{id}`    | none                                                                                      | `204`, chunks and usage events                                  |
 | `GET /health`               | none                                                                                      | `200`                                                           |
 
-- `documentIds` lists the request's `ready` documents, resolved by the API.
+- `documentIds` lists only explicitly enabled documents in the request whose ingestion status is `ready`, resolved by the API.
 - `superseded` means the document, request, or owner was deleted, or a newer generation is stored; the API leaves the ingestion row alone.
 - Errors use the shared envelope: `401 unauthenticated`, `422 validation_failed` or `download_refused`.
 - `502 download_failed` and `503 ai_unavailable` are retried by the job.
@@ -247,7 +247,7 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 
 **API (Laravel)**
 
-- **AssistantController** - `enable(Request $r, string $id): JsonResponse`
+- **DocumentAssistantController** - `enable(Request $r, string $requestId, string $itemId): JsonResponse`
 - **QuestionController** - `store(Request $r, string $id): StreamedResponse`
 - **QuestionService** - Authorize, check readiness and quota, relay the stream.
 - **AiServiceClient** - `ingest(...)`, `answer(...)`, and the three `delete` calls.
@@ -281,10 +281,10 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 
 **Ingestion**
 
-- Nothing is embedded until the owner opens Ask AI on that request.
-- Unused requests send no file text to the provider.
-- Enabling inserts a `pending` row per uploaded file and dispatches jobs after commit.
-- Later uploads to the same request are ingested the same way.
+- Nothing is embedded until the owner explicitly enables Ask AI for that document.
+- Documents without a `document_ingestions` row send no file text to the provider.
+- Enabling inserts one `pending` row for the selected document and dispatches its job after commit.
+- Future uploads remain disabled and are never ingested automatically.
 - The job sends a fresh signed URL, never a storage key or credential.
 - **Claim:** in Laravel, a job sets `processing` and a 15-minute lease for its `generation`.
 - The claim only takes `pending` or `stale` rows; no row means another job owns it.
@@ -292,7 +292,7 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 - It locks per document, so an old job never overwrites a newer result.
 - **Finish:** Laravel sets `ready` only if the row still has the job's `generation`.
 - **Self-stop:** a job aborts when its lease passes; leases outlast all timeouts.
-- **Reset:** the scheduler redispatches rows with expired leases, bumping `generation`.
+- **Reset:** the scheduler redispatches rows with expired leases, bumping `generation` so an older worker cannot overwrite them.
 - After 3 attempts the row is `failed`.
 - Provider failures retry 3 times with backoff, then `failed`.
 
@@ -304,7 +304,7 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 - Each delete records its id in `ai_deletions`, then removes chunks; owner deletes also remove usage events.
 - Ingest checks for a delete or newer generation before download, before embedding, and before saving.
 - Saving takes shared request and owner locks; a delete takes them exclusive, so no chunk outlives it.
-- Search only uses `documentIds` from the API, so pending deletes are never searched.
+- Search only uses `documentIds` from the API, so unenabled documents and pending deletes are never searched.
 
 **Extraction and Chunking**
 
@@ -400,7 +400,7 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 **Ingest When Ask AI Opens**
 
 - Benefit: no embedding cost or provider exposure for requests that never use AI.
-- Cost: the first answer on a request may wait a few seconds for ingestion.
+- Cost: the first answer using a newly enabled document may wait for ingestion.
 - Alternative: ingest on every upload, rejected as cost and data sent for unused files.
 - Alternative: ingest on the first question, rejected because that answer could wait up to a minute.
 
@@ -533,9 +533,9 @@ Every AI call is measured, never its content.
 
 **Feature Tests (Pest)**
 
-- Uploads to a request without Ask AI enabled create no ingestion.
-- Enabling creates a `pending` ingestion per uploaded file after commit; a second call queues nothing new.
-- Uploads after enabling are ingested.
+- Uploads without explicit per-document Ask AI enablement create no ingestion.
+- Enabling creates one `pending` ingestion for the selected document after commit; repeated calls queue nothing new, while a failed document can be explicitly retried.
+- Future uploads remain disabled until each document is explicitly enabled.
 - A job that exhausts its retries marks the ingestion `failed`.
 - Another owner's request returns 404 and never reaches the AI service.
 - No ready document returns 409; a bad question returns 422; the 11th per minute returns 429.
@@ -618,21 +618,21 @@ A version-controlled dataset evaluates retrieval, answer behavior, citations, an
 
 The bridge between the UI and the AI service; it keeps the public API in one place and holds no AI logic.
 
-- **Schema** - Add `assistant_enabled_at`, `document_ingestions`, `assistant_questions`, and `ai_deletion_outbox`.
+- **Schema** - Add `document_ingestions`, `assistant_questions`, and `ai_deletion_outbox`.
 - **Service Client** - Add `AiServiceClient` with the service token, timeouts, and error mapping.
 - **Deletion Outbox** - Record AI deletes with each delete and retry them every minute.
 - **Guards** - Check session, CSRF, ownership, monthly quota, and rate limit before any AI call.
-- **Enable Ask AI** - Add `POST /api/v1/requests/{id}/assistant`; queue `IngestDocumentJob`, which calls `/v1/ingest`.
+- **Enable Ask AI** - Add `POST /api/v1/requests/{requestId}/items/{itemId}/assistant`; queue `IngestDocumentJob` for that document only.
 - **Question API** - Add `POST /api/v1/requests/{id}/questions`, relay the stream, map citations, and update `openapi.yaml`.
 - **Status** - Expose `qaStatus` on the request detail from `document_ingestions`.
 - **Gateway Tests** - Prove guards, error mapping, and that other owners never reach the service.
 
 **AI UI and UX** (`web/`)
 
-- **Ask AI Panel** - Add the panel on `/requests/{id}` that enables the assistant on first open.
+- **Ask AI Panel** - Add the panel on `/requests/{id}` with explicit per-document enablement; opening the panel alone does not ingest files.
 - **Streamed Answer** - Render tokens as escaped plain text, with an incomplete state on failure.
 - **Citations** - List item label, file name, and page; open the file through its signed URL.
-- **States** - Show ingestion badges, "Preparing your files", "not found", quota, and unavailable states.
+- **States** - Show per-document ingestion badges, "Preparing this document", "not found", quota, and unavailable states.
 - **End-to-End Tests** - Cover ask, cite, not found, and no trace in the portal.
 
 **Project Structure**
@@ -674,10 +674,10 @@ The bridge between the UI and the AI service; it keeps the public API in one pla
 │   └── package.json
 ├── api/
 │   ├── app/Assistant/
-│   │   ├── Controllers/        # AssistantController, QuestionController
-│   │   ├── Services/           # QuestionService, AiServiceClient, CitationMapper, outbox
+│   │   ├── Controllers/        # DocumentAssistantController, QuestionController
+│   │   ├── Services/           # QuestionService, AiServiceClient, AiDocumentDownloadUrl, CitationMapper, outbox
 │   │   └── Jobs/               # IngestDocumentJob
-│   ├── database/migrations/    # assistant_enabled_at and the three Laravel AI tables
+│   ├── database/migrations/    # the three Laravel AI tables
 │   └── tests/                  # Feature/Assistant and Unit/Assistant
 ├── web/src/features/assistant/ # Ask AI panel, stream client, and citation list
 ├── compose.yaml                # Internal ai service; worker runs default,ai queues

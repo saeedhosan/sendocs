@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\Schedule;
 
 Schedule::command('storage:cleanup')->everyMinute()->withoutOverlapping();
 Schedule::command('ai:deletions:process')->everyMinute()->withoutOverlapping();
+Schedule::command('ai:ingestions:retry')->everyMinute()->withoutOverlapping();
 
 Artisan::command('inspire', function (): void {
     $this->comment(Inspiring::quote());
