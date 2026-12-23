@@ -42,9 +42,9 @@ issue #188
 **User Flow**
 
 ```text
-Owner Opens Ask AI on a Request (First Time)
+Owner Explicitly Enables Ask AI for One Uploaded Document
   |
-API Enables the Assistant and Queues Ingestion for Uploaded Files
+API Queues Ingestion for That Document Only
   |
 AI Service Extracts, Chunks, and Embeds
   |
@@ -171,7 +171,7 @@ The two services never share a database. They talk only over HTTP.
 
 **Rules:**
 
-- `document_requests` gains `assistant_enabled_at` (`TIMESTAMPTZ`, nullable), set on first Ask AI open.
+- A `document_ingestions` row is the explicit per-document Ask AI opt-in. No row means the document must never be sent to the AI service.
 - Laravel migrations own the Laravel tables; Drizzle (`drizzle-kit`) owns the AI database.
 - `sendocs_ai` lives on the same PostgreSQL server, with its own role and `AI_DB_*` keys.
 - The AI database has no foreign keys to Laravel; ids come from the API.
@@ -286,8 +286,8 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 - Enabling inserts one `pending` row for the selected document and dispatches its job after commit.
 - Future uploads remain disabled and are never ingested automatically.
 - The job sends a fresh signed URL, never a storage key or credential.
-- **Claim:** in Laravel, a job sets `processing` and a 15-minute lease for its `generation`.
-- The claim only takes `pending` or `stale` rows; no row means another job owns it.
+- **Claim:** in Laravel, a job sets `processing` and an 85-second lease for its `generation`.
+- The claim takes `pending` or `stale` rows, or a `processing` row whose lease expired; an active lease means another job owns it.
 - **Write:** the AI service replaces chunks only if no newer `generation` is stored.
 - It locks per document, so an old job never overwrites a newer result.
 - **Finish:** Laravel sets `ready` only if the row still has the job's `generation`.
@@ -618,7 +618,7 @@ A version-controlled dataset evaluates retrieval, answer behavior, citations, an
 
 The bridge between the UI and the AI service; it keeps the public API in one place and holds no AI logic.
 
-- **Schema** - Add `assistant_enabled_at`, `document_ingestions`, `assistant_questions`, and `ai_deletion_outbox`.
+- **Schema** - Add `document_ingestions`, `assistant_questions`, and `ai_deletion_outbox`.
 - **Service Client** - Add `AiServiceClient` with the service token, timeouts, and error mapping.
 - **Deletion Outbox** - Record AI deletes with each delete and retry them every minute.
 - **Guards** - Check session, CSRF, ownership, monthly quota, and rate limit before any AI call.
@@ -677,7 +677,7 @@ The bridge between the UI and the AI service; it keeps the public API in one pla
 │   │   ├── Controllers/        # AssistantController, QuestionController
 │   │   ├── Services/           # QuestionService, AiServiceClient, CitationMapper, outbox
 │   │   └── Jobs/               # IngestDocumentJob
-│   ├── database/migrations/    # assistant_enabled_at and the three Laravel AI tables
+│   ├── database/migrations/    # the three Laravel AI tables
 │   └── tests/                  # Feature/Assistant and Unit/Assistant
 ├── web/src/features/assistant/ # Ask AI panel, stream client, and citation list
 ├── compose.yaml                # Internal ai service; worker runs default,ai queues

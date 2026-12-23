@@ -13,6 +13,7 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
 use Throwable;
@@ -35,17 +36,21 @@ final class IngestDocumentJob implements ShouldQueue
 
     public function handle(AiServiceClient $client, AiDocumentDownloadUrl $downloadUrls): void
     {
+        /** @var array{document: Document, owner: User, requestId: string, generation: int, attempt: int}|null $claim */
         $claim = DB::transaction(function (): ?array {
             $ingestion = DB::table('document_ingestions')
                 ->where('document_id', $this->documentId)
                 ->lockForUpdate()
                 ->first();
 
-            if (
-                $ingestion === null
-                || ! in_array($ingestion->status, ['pending', 'stale'], true)
-                || $ingestion->attempts >= $this->tries
-            ) {
+            if ($ingestion === null || $ingestion->attempts >= $this->tries) {
+                return null;
+            }
+
+            $expiredProcessing = $ingestion->status === 'processing'
+                && ($ingestion->lease_until === null || Carbon::parse($ingestion->lease_until)->isPast());
+
+            if (! in_array($ingestion->status, ['pending', 'stale'], true) && ! $expiredProcessing) {
                 return null;
             }
 
@@ -58,6 +63,11 @@ final class IngestDocumentJob implements ShouldQueue
             }
 
             $attempt = $ingestion->attempts + 1;
+            $generation = (int) $ingestion->generation;
+
+            if ($ingestion->status === 'stale' || $expiredProcessing) {
+                $generation++;
+            }
 
             DB::table('document_ingestions')
                 ->where('document_id', $this->documentId)
@@ -65,7 +75,10 @@ final class IngestDocumentJob implements ShouldQueue
                 ->update([
                     'status'      => 'processing',
                     'attempts'    => $attempt,
-                    'lease_until' => now()->addMinutes(15),
+                    'generation'  => $generation,
+                    // The lease exceeds the 75-second job timeout and expires
+                    // before the database queue's 90-second retry_after.
+                    'lease_until' => now()->addSeconds(85),
                     'updated_at'  => now(),
                 ]);
 
@@ -73,7 +86,7 @@ final class IngestDocumentJob implements ShouldQueue
                 'document'   => $document,
                 'owner'      => $document->requestItem->request->owner,
                 'requestId'  => (string) $document->requestItem->request->getKey(),
-                'generation' => (int) $ingestion->generation,
+                'generation' => $generation,
                 'attempt'    => $attempt,
             ];
         });
@@ -94,7 +107,7 @@ final class IngestDocumentJob implements ShouldQueue
                 'ownerId'    => (string) $owner->getKey(),
                 'generation' => $claim['generation'],
                 'mimeType'   => $document->mime_type,
-                'downloadUrl'=> $downloadUrls->for($document),
+                'downloadUrl' => $downloadUrls->for($document),
                 'maxBytes'   => $owner->effectivePlan()->maxFileSizeBytes(),
             ]);
 
@@ -133,7 +146,7 @@ final class IngestDocumentJob implements ShouldQueue
         }
     }
 
-    public function failed(?Throwable $exception): void
+    public function failed(Throwable $exception): void
     {
         DB::table('document_ingestions')
             ->where('document_id', $this->documentId)
