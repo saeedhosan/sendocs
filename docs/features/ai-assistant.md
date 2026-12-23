@@ -535,7 +535,7 @@ Every AI call is measured, never its content.
 
 - Uploads without explicit per-document Ask AI enablement create no ingestion.
 - Enabling creates one `pending` ingestion for the selected document after commit; repeated calls queue nothing new, while a failed document can be explicitly retried.
-- Uploads after enabling are ingested.
+- Future uploads remain disabled until each document is explicitly enabled.
 - A job that exhausts its retries marks the ingestion `failed`.
 - Another owner's request returns 404 and never reaches the AI service.
 - No ready document returns 409; a bad question returns 422; the 11th per minute returns 429.
@@ -632,7 +632,7 @@ The bridge between the UI and the AI service; it keeps the public API in one pla
 - **Ask AI Panel** - Add the panel on `/requests/{id}` with explicit per-document enablement; opening the panel alone does not ingest files.
 - **Streamed Answer** - Render tokens as escaped plain text, with an incomplete state on failure.
 - **Citations** - List item label, file name, and page; open the file through its signed URL.
-- **States** - Show ingestion badges, "Preparing your files", "not found", quota, and unavailable states.
+- **States** - Show per-document ingestion badges, "Preparing this document", "not found", quota, and unavailable states.
 - **End-to-End Tests** - Cover ask, cite, not found, and no trace in the portal.
 
 **Project Structure**
