@@ -5,7 +5,8 @@ import { LinkOffIcon, TrashIcon } from '../../../components/icons'
 import { PageHeader } from "@/components/PageHeader"
 import { Progress } from "@/components/ui/progress"
 import { toast } from "@/components/ui/toast"
-import { AskAiPanel } from '@/features/assistant/components/AskAiPanel'
+import { useQaStatusPolling } from '@/features/assistant/hooks/useQaStatusPolling'
+import { mergeQaStatus } from '@/features/assistant/status'
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { ApiError } from '../../../lib/api/client'
@@ -79,6 +80,15 @@ export function RequestDetailPage() {
   useEffect(() => {
     void load(id)
   }, [id, load])
+
+  const mergeItems = useCallback((latest: RequestItem[]) => {
+    // Only statuses are merged, so a slow poll cannot undo a delete or revoke.
+    setRequest((current) =>
+      current && { ...current, items: mergeQaStatus(current.items, latest) },
+    )
+  }, [])
+
+  useQaStatusPolling(id, request?.items ?? [], mergeItems)
 
   async function run(action: () => Promise<void>) {
     setBusy(true)
@@ -254,20 +264,21 @@ export function RequestDetailPage() {
           Requested Documents
         </h2>
         <ItemList
+          requestId={request.id}
           items={request.items}
+          onQaStatusChange={updateQaStatus}
           onDeleteDocument={(item) =>
             setConfirm({ kind: 'delete-document', item })
           }
           onDownloadDocument={downloadDocument}
         />
+        {request.uploaded > 0 ? (
+          <p className="px-1 text-xs text-ink-muted">
+            Ask AI sends only the files you choose to our AI provider, which keeps data
+            under its own API terms.
+          </p>
+        ) : null}
       </section>
-
-      <AskAiPanel
-        key={request.id}
-        requestId={request.id}
-        items={request.items}
-        onStatusChange={updateQaStatus}
-      />
 
       <ConfirmDialog
         open={confirm !== null}

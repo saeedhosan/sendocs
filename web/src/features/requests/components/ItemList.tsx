@@ -1,14 +1,18 @@
 import { ItemRow } from './ItemRow'
-import type { RequestItem } from '../types'
+import type { QaStatus, RequestItem } from '../types'
 
 export type ItemListProps = {
+  requestId: string
   items: RequestItem[]
+  onQaStatusChange: (documentId: string, qaStatus: QaStatus) => void
   onDeleteDocument: (item: RequestItem) => void
   onDownloadDocument: (item: RequestItem) => void
 }
 
 export function ItemList({
+  requestId,
   items,
+  onQaStatusChange,
   onDeleteDocument,
   onDownloadDocument,
 }: ItemListProps) {
@@ -17,7 +21,9 @@ export function ItemList({
       {items.map((item) => (
         <ItemRow
           key={item.id}
+          requestId={requestId}
           item={item}
+          onQaStatusChange={onQaStatusChange}
           onDelete={onDeleteDocument}
           onDownload={onDownloadDocument}
         />

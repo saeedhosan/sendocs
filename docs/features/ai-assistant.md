@@ -1,7 +1,7 @@
 # AI Assistant - Technical Design
 
 The AI assistant lets an owner ask a question about documents in one request that they have explicitly enabled for Ask AI, with a streamed answer citing the file and page.
-It answers only from that request's enabled files and says so when they do not hold the answer. In the UI, it is the "Ask AI" panel.
+It answers only from that request's enabled files and says so when they do not hold the answer. In the UI, each uploaded file has an "Ask AI" button; the chat opens once a file is ready.
 
 References:
 docs/features/document-requests.md,
@@ -26,7 +26,7 @@ issue #188
 
 - Monthly question quotas per plan, owned by subscription.md.
 - Upload validation, storage, and signed URLs, owned by document-requests.md.
-- Request detail layout outside the panel, owned by owner-dashboard.md.
+- Request detail layout outside Ask AI, owned by owner-dashboard.md.
 - Questions across several requests, stored history, and follow-ups.
 - OCR for scanned files in the first version.
 - Summaries, form extraction, or any AI write action.
@@ -37,7 +37,7 @@ issue #188
 
 **Routes**
 
-- None of its own; the Ask AI panel lives on `/requests/{id}`.
+- None of its own; the Ask AI buttons and chat live on `/requests/{id}`.
 
 **User Flow**
 
@@ -59,15 +59,17 @@ Owner Opens a Cited File Through Its Signed URL
 
 **Foundation Screens**
 
-- Ask AI panel: one text field, a send button, and the streamed answer.
+- Ask AI button on each uploaded file; pressing it enables only that file.
+- Ask AI chat: one text field, a send button, and the streamed answer.
 - Citation list: item label, file name, and page.
 - Per-item badge: processing, ready, failed, or not supported.
 
 **Discovery Screens**
 
-- Nothing uploaded: panel disabled.
-- While an explicitly enabled document is being ingested: "Preparing this document".
-- Some files processing: panel open, with a note that they are not searched yet.
+- Nothing uploaded: no Ask AI button.
+- While an explicitly enabled document is being ingested: "Preparing for AI".
+- The row updates itself: the page refetches every 3 s, then every 15 s after a minute.
+- Some files processing: chat open, with a note that they are not searched yet.
 - Not in the files: "I couldn't find this in the uploaded files".
 - Quota used up: message linking to `/account/billing`.
 - AI unavailable: error with retry; the rest of the page still works.
@@ -340,7 +342,7 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 - Search reads only chunks made by the current `AI_EMBEDDING_MODEL`.
 - Every minute the scheduler marks `ready` rows from another model `stale`.
 - It then dispatches `stale` rows 100 at a time.
-- The panel shows "Preparing your files" until re-embedding is done.
+- The file's row shows it is being prepared until re-embedding is done.
 
 **Asking**
 
@@ -453,7 +455,7 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 **Provider and Logging**
 
 - File text is sent to the provider only to embed and to answer.
-- Retention follows the provider's API terms, stated on the panel.
+- Retention follows the provider's API terms, stated under the file list.
 - Logs never carry questions, answers, chunk text, or signed URLs.
 
 ### AI Security
@@ -476,7 +478,7 @@ These controls reduce risk; they do not make the model immune. When an answer fa
 - If it appears in the output, the answer is withheld with `answer_blocked`.
 - **Links or markup** - stripped; the answer is plain text only.
 - **Residual risk** - a file can still mislead answers about its own request.
-- The panel says answers come from client files; every claim links to its page.
+- The chat says answers come from client files; every claim links to its page.
 
 ## Performance
 
@@ -629,10 +631,10 @@ The bridge between the UI and the AI service; it keeps the public API in one pla
 
 **AI UI and UX** (`web/`)
 
-- **Ask AI Panel** - Add the panel on `/requests/{id}` with explicit per-document enablement; opening the panel alone does not ingest files.
+- **Ask AI Button** - Add a button per uploaded file on `/requests/{id}` with live preparation status.
 - **Streamed Answer** - Render tokens as escaped plain text, with an incomplete state on failure.
 - **Citations** - List item label, file name, and page; open the file through its signed URL.
-- **States** - Show per-document ingestion badges, "Preparing this document", "not found", quota, and unavailable states.
+- **States** - Show per-document ingestion badges, "Preparing for AI", "not found", quota, and unavailable states.
 - **End-to-End Tests** - Cover ask, cite, not found, and no trace in the portal.
 
 **Project Structure**
@@ -679,7 +681,7 @@ The bridge between the UI and the AI service; it keeps the public API in one pla
 │   │   └── Jobs/               # IngestDocumentJob
 │   ├── database/migrations/    # the three Laravel AI tables
 │   └── tests/                  # Feature/Assistant and Unit/Assistant
-├── web/src/features/assistant/ # Ask AI panel, stream client, and citation list
+├── web/src/features/assistant/ # Ask AI button, chat, stream client, and citation list
 ├── compose.yaml                # Internal ai service; worker runs default,ai queues
 └── .env.example                # AI_SERVICE_URL, AI_SERVICE_TOKEN; AI_DB_* and provider key for ai only
 ```
