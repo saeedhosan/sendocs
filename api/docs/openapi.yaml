@@ -848,8 +848,7 @@ paths:
                     type: string
                     format: uuid
                   qaStatus:
-                    type: string
-                    enum: [pending, processing, ready, failed, unsupported, stale]
+                    $ref: "#/components/schemas/QaStatus"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
@@ -1636,7 +1635,7 @@ components:
 
     Document:
       type: object
-      required: [id, originalName, mimeType, sizeBytes, uploadedAt]
+      required: [id, originalName, mimeType, sizeBytes, uploadedAt, qaStatus]
       properties:
         id:
           type: string
@@ -1664,6 +1663,17 @@ components:
 
             Owner surface only, so this field never appears in `PortalView`: the portal
             has its own item schema that carries no URL, key, or `mimeType`.
+        qaStatus:
+          description: |
+            Ask AI ingestion status, or null when the owner has not enabled Ask AI for
+            this document. Owner surface only; it never appears in `PortalView`.
+          oneOf:
+            - $ref: "#/components/schemas/QaStatus"
+            - type: "null"
+
+    QaStatus:
+      type: string
+      enum: [pending, processing, ready, failed, unsupported, stale]
 
     RequestItem:
       type: object

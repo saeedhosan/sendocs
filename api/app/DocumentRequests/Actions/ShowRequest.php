@@ -15,7 +15,7 @@ final readonly class ShowRequest
         $request = DocumentRequest::query()
             ->whereKey($requestId)
             ->where('owner_id', $owner->getKey())
-            ->with('items.document')
+            ->with('items.document.ingestion')
             ->first();
 
         if ($request === null) {
