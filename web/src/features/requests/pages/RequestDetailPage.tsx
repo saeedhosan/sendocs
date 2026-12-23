@@ -157,29 +157,24 @@ export function RequestDetailPage() {
     )
   }
 
-  async function enableAskAi(item: RequestItem) {
-    setChatError(null)
+  /** Send a file to be prepared for Ask AI; the chat shows any failure. */
+  async function prepareForAi(item: RequestItem): Promise<QaStatus> {
     setEnablingItemId(item.id)
 
     try {
       const enabled = await assistantApi.enableDocument(id, item.id)
       updateQaStatus(enabled.documentId, enabled.qaStatus)
-    } catch (error) {
-      setChatError({ itemId: item.id, message: errorMessage(error) })
+
+      return enabled.qaStatus
     } finally {
       setEnablingItemId((current) => (current === item.id ? null : current))
     }
   }
 
-  /** Open the chat about a file, preparing a new one. The chat offers retries. */
+  /** Open the chat about a file. Nothing is sent until the first question. */
   function askAbout(item: RequestItem) {
     setChat({ itemId: item.id, open: true })
-
     setChatError(null)
-
-    if (item.document?.qaStatus === null && enablingItemId !== item.id) {
-      void enableAskAi(item)
-    }
   }
 
   /** Download a cited file. Signed URLs last five minutes, so sign a fresh one. */
@@ -336,8 +331,8 @@ export function RequestDetailPage() {
         />
         {request.uploaded > 0 ? (
           <p className="px-1 text-xs text-ink-muted">
-            Ask AI sends only the files you choose to our AI provider, which keeps data
-            under its own API terms.
+            Ask AI sends a file to our AI provider only once you ask about it. The provider
+            keeps data under its own API terms.
           </p>
         ) : null}
       </section>
@@ -348,9 +343,8 @@ export function RequestDetailPage() {
           requestId={request.id}
           item={{ ...chatItem, document: chatItem.document }}
           open={chat?.open ?? false}
-          enabling={enablingItemId === chatItem.id}
           error={chatError?.itemId === chatItem.id ? chatError.message : null}
-          onEnable={() => void enableAskAi(chatItem)}
+          onPrepare={() => prepareForAi(chatItem)}
           onOpenCitation={({ itemId }) => void downloadSource(itemId)}
           onClose={() => setChat({ itemId: chatItem.id, open: false })}
         />

@@ -1,6 +1,6 @@
 import { Dialog as DialogPrimitive } from '@base-ui/react/dialog'
 import { SendIcon, XIcon } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type RefObject } from 'react'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -12,39 +12,37 @@ import {
 import type { QaStatus, RequestDocument, RequestItem } from '@/features/requests/types'
 import { MAX_QUESTION_LENGTH, type Citation } from '../api'
 import { useConversation, type Conversation } from '../hooks/useConversation'
-import { isPreparing } from '../status'
 import { ChatExchange } from './ChatExchange'
-import { TypingBubble } from './TypingBubble'
 
 export type AskAiPanelProps = {
   requestId: string
   item: RequestItem & { document: RequestDocument }
   open: boolean
-  enabling: boolean
   /** What went wrong with the last action, such as a failed download. */
   error: string | null
-  onEnable: () => void
+  /** Prepares the file for the first question; see `useConversation`. */
+  onPrepare: () => Promise<QaStatus>
   onOpenCitation: (citation: Citation) => void
   onClose: () => void
 }
 
 /**
- * The chat about one file, or why it cannot start yet. It sits beside the page,
- * or over it on small screens, and is not modal. It never shows the file.
+ * The chat about one file. Opening it sends nothing; the first question does.
+ * It sits beside the page, or over it on small screens, and is not modal. It
+ * never shows the file.
  */
 export function AskAiPanel({
   requestId,
   item,
   open,
-  enabling,
   error,
-  onEnable,
+  onPrepare,
   onOpenCitation,
   onClose,
 }: AskAiPanelProps) {
   const { label, document: { originalName, qaStatus } } = item
-  const conversation = useConversation(requestId, item.id)
-  const preparing = enabling || isPreparing(qaStatus)
+  const conversation = useConversation(requestId, item.id, qaStatus, onPrepare)
+  const inputRef = useRef<HTMLTextAreaElement>(null)
 
   return (
     <Dialog
@@ -54,7 +52,10 @@ export function AskAiPanel({
       disablePointerDismissal
     >
       <DialogPortal>
-        <DialogPrimitive.Popup className="fixed inset-0 z-50 flex flex-col bg-surface text-sm text-ink outline-none duration-200 data-open:animate-in data-open:slide-in-from-right data-closed:animate-out data-closed:slide-out-to-right sm:left-auto sm:top-14 sm:w-96 sm:border-l sm:border-border sm:shadow-xl">
+        <DialogPrimitive.Popup
+          initialFocus={inputRef}
+          className="fixed inset-0 z-50 flex flex-col bg-surface text-sm text-ink outline-none duration-200 data-open:animate-in data-open:slide-in-from-right data-closed:animate-out data-closed:slide-out-to-right sm:left-auto sm:top-14 sm:w-96 sm:border-l sm:border-border sm:shadow-xl"
+        >
           <header className="flex items-start justify-between gap-3 px-4 py-3 border-b border-border">
             <div className="min-w-0">
               <DialogTitle>Ask AI</DialogTitle>
@@ -69,54 +70,33 @@ export function AskAiPanel({
             </DialogClose>
           </header>
 
-          {qaStatus === 'ready' ? (
-            <Chat conversation={conversation} error={error} onOpenCitation={onOpenCitation} />
-          ) : (
-            <div role="log" aria-label="Questions and answers" className="flex flex-col flex-1 p-4">
-              {preparing ? (
-                <div className="flex flex-col gap-2">
-                  <TypingBubble label="Reading…" />
-                  <p className="text-xs text-ink-muted">
-                    You can ask questions once I have read this file.
-                  </p>
-                </div>
-              ) : (
-                <div className="flex flex-col items-start gap-2.5">
-                  <p role="alert" className="max-w-[85%] px-3 py-2 rounded-xl bg-surface-muted">
-                    {error ?? problem(qaStatus)}
-                  </p>
-                  <Button variant="outline" size="sm" onClick={onEnable}>
-                    Try again
-                  </Button>
-                </div>
-              )}
-            </div>
-          )}
+          <Chat
+            conversation={conversation}
+            ready={qaStatus === 'ready'}
+            inputRef={inputRef}
+            error={error}
+            onOpenCitation={onOpenCitation}
+          />
         </DialogPrimitive.Popup>
       </DialogPortal>
     </Dialog>
   )
 }
 
-function problem(qaStatus: QaStatus | null): string {
-  return qaStatus === 'unsupported'
-    ? 'I can’t read this file. It has no text I can find, or it is damaged or too long.'
-    : 'I couldn’t prepare this file. This is usually temporary, so please try again.'
-}
-
 function Chat({
   conversation: { exchanges, streaming, ask },
+  ready,
+  inputRef,
   error,
   onOpenCitation,
-}: Pick<AskAiPanelProps, 'error' | 'onOpenCitation'> & { conversation: Conversation }) {
+}: Pick<AskAiPanelProps, 'error' | 'onOpenCitation'> & {
+  conversation: Conversation
+  ready: boolean
+  inputRef: RefObject<HTMLTextAreaElement | null>
+}) {
   const [question, setQuestion] = useState('')
-  const inputRef = useRef<HTMLTextAreaElement>(null)
   const endRef = useRef<HTMLDivElement>(null)
   const canSend = question.trim() !== '' && !streaming
-
-  useEffect(() => {
-    inputRef.current?.focus()
-  }, [])
 
   useEffect(() => {
     endRef.current?.scrollIntoView?.({ block: 'end' })
@@ -139,7 +119,9 @@ function Chat({
       >
         {exchanges.length === 0 ? (
           <p className="m-auto max-w-60 text-center text-ink-muted">
-            Ask anything about this file. Each question is answered on its own.
+            {ready
+              ? 'Ask anything about this file. Each question is answered on its own.'
+              : 'Ask anything about this file. The first answer takes longer, because I read the file first.'}
           </p>
         ) : (
           exchanges.map((exchange) => (

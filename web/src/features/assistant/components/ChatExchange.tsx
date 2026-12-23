@@ -4,6 +4,12 @@ import type { Citation } from '../api'
 import type { Exchange } from '../hooks/useConversation'
 import { TypingBubble } from './TypingBubble'
 
+const stageLabel = {
+  reading: 'Reading…',
+  finding: 'Finding…',
+  thinking: 'Thinking…',
+} satisfies Record<Exchange['stage'], string>
+
 export type ChatExchangeProps = {
   exchange: Exchange
   /** Absent while another answer is streaming. */
@@ -28,7 +34,7 @@ export function ChatExchange({ exchange, onRetry, onOpenCitation }: ChatExchange
       </p>
 
       {status === 'streaming' && answer === '' ? (
-        <TypingBubble label={exchange.stage === 'thinking' ? 'Thinking…' : 'Finding…'} />
+        <TypingBubble label={stageLabel[exchange.stage]} />
       ) : null}
 
       {answer !== '' ? (

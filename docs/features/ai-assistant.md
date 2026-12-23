@@ -41,15 +41,15 @@ issue #188
 **User Flow**
 
 ```text
-Owner Explicitly Enables Ask AI for One Uploaded Document
+Owner Opens the Ask AI Chat for One Uploaded Document
+  |
+Owner Asks the First Question, Which Enables That Document
   |
 API Queues Ingestion for That Document Only
   |
 AI Service Extracts, Chunks, and Embeds
   |
-Ask AI Button Turns Ready and the Chat Starts
-  |
-Owner Asks a Question
+Web Client Sends the Waiting Question Once the File Is Ready
   |
 Answer Streams In with Citations
   |
@@ -58,16 +58,17 @@ Owner Downloads a Cited File Through Its Signed URL
 
 **Foundation Screens**
 
-- Ask AI button on each uploaded file; it enables only that file and opens the chat.
+- Ask AI button on each uploaded file; it opens the chat and sends nothing.
+- The first question enables only that file, waits until it is ready, then is answered.
 - Ask AI chat: one text field, a send button, and the streamed answer.
-- The chat is a panel on the right, full screen on mobile; it starts when the file is ready.
+- The chat is a panel on the right, full screen on mobile.
 - Files are never previewed in the app, for security; owners can only download them.
 - Citation list: item label, file name, and page; pressing a source downloads the file.
 - Closing the chat keeps its questions until another file is asked about.
-- A typing bubble names the real stage: "Reading…" while the file is prepared.
-- For a question it says "Finding…", then "Thinking…" until the first words arrive.
+- A typing bubble names the real stage: "Reading…" while the first question prepares the file.
+- Then it says "Finding…", and "Thinking…" until the first words arrive.
 - The button is the only status: outlined, then loading, then filled when ready.
-- Failed or unreadable files and other errors are explained in the chat, with a retry.
+- Failed or unreadable files and other errors are explained under the question, with a retry.
 
 **Discovery Screens**
 

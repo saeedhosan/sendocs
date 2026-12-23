@@ -85,13 +85,31 @@ async function press(name: string) {
   await advance(0)
 }
 
+async function ask(question: string) {
+  fireEvent.change(screen.getByLabelText('Your question'), { target: { value: question } })
+  await press('Send question')
+}
+
+function posted() {
+  return calls('POST').map(([url]) => url)
+}
+
+const enableUrl = '/api/v1/requests/r1/items/i1/assistant'
+const questionsUrl = '/api/v1/requests/r1/questions'
+
 beforeEach(() => {
   vi.useFakeTimers()
   vi.mocked(toast.add).mockReset()
   fetchMock.mockReset()
-  fetchMock.mockImplementation(async (_url, init) =>
-    init?.method === 'POST' ? enable() : json(detail),
-  )
+  fetchMock.mockImplementation(async (url, init) => {
+    if (init?.method !== 'POST') {
+      return json(detail)
+    }
+
+    return url === questionsUrl
+      ? new Response('event: done\ndata: {"found":false,"citations":[],"message":"Not in here."}\n\n')
+      : enable()
+  })
   vi.stubGlobal('fetch', fetchMock)
 })
 
@@ -111,30 +129,60 @@ describe('Ask AI on a file row', () => {
     expect(calls('GET')).toHaveLength(1)
   })
 
-  it('opens the pressed file, prepares only it, then starts the chat by itself', async () => {
+  it('opens the chat without preparing the file', async () => {
+    serve(item('i1', 'Bank statement', null))
+    await openPage()
+    await press('Ask AI about Bank statement')
+    await advance(60_000)
+
+    const chat = within(screen.getByRole('dialog', { name: 'Ask AI' }))
+    expect(chat.getByText('Bank statement · i1.pdf')).toBeInTheDocument()
+    expect(chat.getByLabelText('Your question')).toHaveFocus()
+    expect(chat.queryByText('Reading…')).not.toBeInTheDocument()
+    expect(calls('POST')).toHaveLength(0)
+  })
+
+  it('prepares only the asked file on the first question, then answers it', async () => {
     serve(item('i1', 'Bank statement', null), item('i2', 'Payslip', null))
     enable = () => json({ documentId: 'doc-i1', qaStatus: 'pending' })
     await openPage()
     await press('Ask AI about Bank statement')
+    await ask('What is the total?')
 
     const button = screen.getByRole('button', { name: 'Ask AI about Bank statement' })
     expect(button).toHaveTextContent('Preparing…')
+    expect(screen.getByText('What is the total?')).toBeInTheDocument()
+    expect(screen.getByText('Reading…')).toBeInTheDocument()
+    expect(posted()).toEqual([enableUrl])
 
-    const chat = within(screen.getByRole('dialog', { name: 'Ask AI' }))
-    expect(chat.getByText('Bank statement · i1.pdf')).toBeInTheDocument()
-    expect(chat.getByText('Reading…')).toBeInTheDocument()
-    expect(calls('POST').map(([url]) => url)).toEqual([
-      '/api/v1/requests/r1/items/i1/assistant',
-    ])
-
+    // The question waits in a closed chat too.
+    await press('Close Ask AI')
     serve(item('i1', 'Bank statement', 'ready'), item('i2', 'Payslip', null))
     await advance(3_000)
-    expect(chat.getByLabelText('Your question')).toHaveFocus()
+    expect(posted()).toEqual([enableUrl, questionsUrl])
+    await press('Ask AI about Bank statement')
+    expect(screen.getByText('Not in here.')).toBeInTheDocument()
     expect(button).toHaveTextContent('Ask AI')
+
+    await ask('And the date?')
+    expect(posted()).toEqual([enableUrl, questionsUrl, questionsUrl])
 
     const settled = calls('GET').length
     await advance(60_000)
     expect(calls('GET')).toHaveLength(settled)
+  })
+
+  it('waits for a file that is already being prepared', async () => {
+    serve(item('i1', 'Bank statement', 'processing'))
+    await openPage()
+    await press('Ask AI about Bank statement')
+    await ask('What is the total?')
+    expect(screen.getByText('Reading…')).toBeInTheDocument()
+    expect(posted()).toEqual([])
+
+    serve(item('i1', 'Bank statement', 'ready'))
+    await advance(3_000)
+    expect(posted()).toEqual([questionsUrl])
   })
 
   it('never shows the file itself', async () => {
@@ -170,47 +218,56 @@ describe('Ask AI on a file row', () => {
     expect(calls('GET')).toHaveLength(1)
   })
 
-  it('explains files AI could not use in the chat, not on the row', async () => {
+  it('shows no problem on the row, only which files are ready', async () => {
     serve(
       item('i1', 'Bank statement', 'failed'),
       item('i2', 'Payslip', 'ready'),
       item('i3', 'Photo', 'unsupported'),
     )
-    enable = () => json({ documentId: 'doc-i3', qaStatus: 'pending' })
     await openPage()
 
     expect(screen.getAllByRole('button', { name: /^Ask AI about/ })).toHaveLength(3)
     expect(screen.getByText('Payslip is ready for questions')).toBeInTheDocument()
     expect(screen.queryByText('Ready')).not.toBeInTheDocument()
     expect(screen.queryByText(/invalid|couldn’t|can’t/i)).not.toBeInTheDocument()
-
-    await press('Ask AI about Bank statement')
-    expect(screen.getByRole('alert')).toHaveTextContent('I couldn’t prepare this file.')
-
-    await press('Ask AI about Photo')
-    expect(screen.getByRole('alert')).toHaveTextContent('I can’t read this file.')
-    expect(calls('POST')).toHaveLength(0)
-
-    await press('Try again')
-    expect(calls('POST').map(([url]) => url)).toEqual([
-      '/api/v1/requests/r1/items/i3/assistant',
-    ])
-    expect(screen.getByText('Reading…')).toBeInTheDocument()
   })
 
-  it('shows an error in the chat of its file and lets the owner try again', async () => {
-    serve(item('i1', 'Bank statement', null), item('i2', 'Payslip', 'ready'))
+  it.each([
+    ['unsupported', 'I can’t read this file.'],
+    ['failed', 'I couldn’t read this file.'],
+  ] as const)('explains a file that turns out %s in the chat, and can retry', async (status, message) => {
+    // It starts from the same status, which must not end the new attempt.
+    serve(item('i1', 'Bank statement', status))
+    enable = () => json({ documentId: 'doc-i1', qaStatus: 'pending' })
+    await openPage()
+    await press('Ask AI about Bank statement')
+    await ask('What is the total?')
+    expect(screen.getByText('Reading…')).toBeInTheDocument()
+
+    await advance(3_000)
+    expect(screen.getByText(new RegExp(`^${message}`))).toBeInTheDocument()
+    expect(posted()).toEqual([enableUrl])
+
+    await press('Try again')
+    expect(screen.getByText('Reading…')).toBeInTheDocument()
+    expect(posted()).toEqual([enableUrl, enableUrl])
+
+    serve(item('i1', 'Bank statement', 'ready'))
+    await advance(3_000)
+    expect(screen.getByText('Not in here.')).toBeInTheDocument()
+  })
+
+  it('shows a failed start in the chat and lets the owner try again', async () => {
+    serve(item('i1', 'Bank statement', null))
     enable = () => json({ error: { code: 'internal_error', message: 'Boom.' } }, 500)
     await openPage()
     await press('Ask AI about Bank statement')
-    expect(screen.getByRole('alert')).toHaveTextContent('Boom.')
+    await ask('What is the total?')
+    expect(screen.getByText('Boom.')).toBeInTheDocument()
     expect(toast.add).not.toHaveBeenCalled()
 
-    await press('Ask AI about Payslip')
-    expect(screen.queryByText('Boom.')).not.toBeInTheDocument()
-
     enable = () => json({ documentId: 'doc-i1', qaStatus: 'pending' })
-    await press('Ask AI about Bank statement')
+    await press('Try again')
     expect(screen.getByText('Reading…')).toBeInTheDocument()
   })
 })

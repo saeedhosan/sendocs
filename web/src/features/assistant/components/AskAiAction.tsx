@@ -12,8 +12,8 @@ export type AskAiActionProps = {
 }
 
 /**
- * The Ask AI button of one file. It is filled once the file is ready, and
- * problems are explained in the chat it opens.
+ * The Ask AI button of one file. It opens the chat, where the first question
+ * prepares the file, and is filled once the file is ready.
  */
 export function AskAiAction({ label, qaStatus, enabling, onAsk }: AskAiActionProps) {
   const preparing = enabling || isPreparing(qaStatus)

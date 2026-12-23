@@ -50,7 +50,7 @@ function sse(events: [string, unknown][]): string {
   return events.map(([event, data]) => `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`).join('')
 }
 
-/** An owner with one uploaded file, which is ready once Ask AI is enabled. */
+/** An owner with one uploaded file, which is ready soon after the first question. */
 async function openRequest(page: Page, answer: [string, unknown][]) {
   let enabled = false
 
@@ -78,9 +78,9 @@ async function openRequest(page: Page, answer: [string, unknown][]) {
 
 async function ask(page: Page, question: string) {
   await page.getByRole('button', { name: 'Ask AI about Bank statement' }).click()
-  await expect(page.getByText('Reading…')).toBeVisible()
   await page.getByLabel('Your question').fill(question)
   await page.getByRole('button', { name: 'Send question' }).click()
+  await expect(page.getByText('Reading…')).toBeVisible()
 }
 
 const found: [string, unknown][] = [

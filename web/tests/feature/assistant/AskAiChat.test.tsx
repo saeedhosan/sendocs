@@ -29,10 +29,9 @@ function Chat({ error = null }: { error?: string | null }) {
         },
       }}
       open
-      enabling={false}
       error={error}
       onOpenCitation={onOpenCitation}
-      onEnable={() => undefined}
+      onPrepare={async () => 'ready'}
       onClose={() => undefined}
     />
   )
