@@ -61,6 +61,8 @@ function postQuestionApiRequest(User $owner, string $requestId, array $payload =
 }
 
 beforeEach(function (): void {
+    Http::fake();
+
     config([
         'services.ai.url' => 'http://ai:3001',
         'services.ai.token' => 'test-service-token',

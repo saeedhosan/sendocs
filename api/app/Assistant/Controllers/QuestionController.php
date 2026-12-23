@@ -22,12 +22,12 @@ final class QuestionController
         $owner = $request->user();
         $documentRequest = $request->attributes->get('assistant_request');
 
-        if (
-            ! $owner instanceof User
-            || ! $documentRequest instanceof DocumentRequest
-            || (string) $documentRequest->getKey() !== $requestId
-        ) {
+        if (! $owner instanceof User) {
             throw ApiException::unauthenticated();
+        }
+
+        if (! $documentRequest instanceof DocumentRequest || (string) $documentRequest->getKey() !== $requestId) {
+            throw new ApiException('not_found', 'Not found.', 404);
         }
 
         return $questions->stream($owner, $documentRequest, (string) $validated['question']);
