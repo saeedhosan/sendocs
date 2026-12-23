@@ -5,10 +5,13 @@ declare(strict_types=1);
 use App\Assistant\Jobs\IngestDocumentJob;
 use App\Auth\Services\SessionService;
 use App\Models\DocumentRequest;
+use App\Models\RequestItem;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Testing\TestResponse;
 
+/** @return array{0: DocumentRequest, 1: list<RequestItem>} */
 function makeAssistantOptInRequest(User $owner, int $itemCount = 2): array
 {
     $request = DocumentRequest::query()->create([
@@ -43,7 +46,7 @@ function makeAssistantOptInRequest(User $owner, int $itemCount = 2): array
     return [$request, $items];
 }
 
-function enableAssistantForItem(User $owner, string $requestId, string $itemId)
+function enableAssistantForItem(User $owner, string $requestId, string $itemId): TestResponse
 {
     $session = app(SessionService::class)->issue($owner);
     test()->withCredentials();

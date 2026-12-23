@@ -7,6 +7,8 @@ namespace App\Assistant\Jobs;
 use App\Assistant\Services\AiDocumentDownloadUrl;
 use App\Assistant\Services\AiServiceClient;
 use App\Models\Document;
+use App\Models\DocumentRequest;
+use App\Models\RequestItem;
 use App\Models\User;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -62,6 +64,17 @@ final class IngestDocumentJob implements ShouldQueue
                 return null;
             }
 
+            /** @var RequestItem|null $item */
+            $item = $document->requestItem;
+            /** @var DocumentRequest|null $documentRequest */
+            $documentRequest = $item?->request;
+            /** @var User|null $owner */
+            $owner = $documentRequest?->owner;
+
+            if (! $documentRequest instanceof DocumentRequest || ! $owner instanceof User) {
+                return null;
+            }
+
             $attempt = $ingestion->attempts + 1;
             $generation = (int) $ingestion->generation;
 
@@ -84,8 +97,8 @@ final class IngestDocumentJob implements ShouldQueue
 
             return [
                 'document'   => $document,
-                'owner'      => $document->requestItem->request->owner,
-                'requestId'  => (string) $document->requestItem->request->getKey(),
+                'owner'      => $owner,
+                'requestId'  => (string) $documentRequest->getKey(),
                 'generation' => $generation,
                 'attempt'    => $attempt,
             ];

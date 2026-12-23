@@ -292,7 +292,7 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 - It locks per document, so an old job never overwrites a newer result.
 - **Finish:** Laravel sets `ready` only if the row still has the job's `generation`.
 - **Self-stop:** a job aborts when its lease passes; leases outlast all timeouts.
-- **Reset:** the scheduler redispatches rows with expired leases, bumping `generation`.
+- **Reset:** a queue retry can reclaim an expired lease and bumps `generation` so an older worker cannot overwrite it.
 - After 3 attempts the row is `failed`.
 - Provider failures retry 3 times with backoff, then `failed`.
 
@@ -622,7 +622,7 @@ The bridge between the UI and the AI service; it keeps the public API in one pla
 - **Service Client** - Add `AiServiceClient` with the service token, timeouts, and error mapping.
 - **Deletion Outbox** - Record AI deletes with each delete and retry them every minute.
 - **Guards** - Check session, CSRF, ownership, monthly quota, and rate limit before any AI call.
-- **Enable Ask AI** - Add `POST /api/v1/requests/{id}/assistant`; queue `IngestDocumentJob`, which calls `/v1/ingest`.
+- **Enable Ask AI** - Add `POST /api/v1/requests/{requestId}/items/{itemId}/assistant`; queue `IngestDocumentJob` for that document only.
 - **Question API** - Add `POST /api/v1/requests/{id}/questions`, relay the stream, map citations, and update `openapi.yaml`.
 - **Status** - Expose `qaStatus` on the request detail from `document_ingestions`.
 - **Gateway Tests** - Prove guards, error mapping, and that other owners never reach the service.
@@ -674,8 +674,8 @@ The bridge between the UI and the AI service; it keeps the public API in one pla
 │   └── package.json
 ├── api/
 │   ├── app/Assistant/
-│   │   ├── Controllers/        # AssistantController, QuestionController
-│   │   ├── Services/           # QuestionService, AiServiceClient, CitationMapper, outbox
+│   │   ├── Controllers/        # DocumentAssistantController, QuestionController
+│   │   ├── Services/           # QuestionService, AiServiceClient, AiDocumentDownloadUrl, CitationMapper, outbox
 │   │   └── Jobs/               # IngestDocumentJob
 │   ├── database/migrations/    # the three Laravel AI tables
 │   └── tests/                  # Feature/Assistant and Unit/Assistant
