@@ -36,7 +36,7 @@ final class EnableDocumentAssistant
             }
 
             $documentId = (string) $document->id;
-            $ingestion = DB::table('document_ingestions')
+            $ingestion  = DB::table('document_ingestions')
                 ->where('document_id', $documentId)
                 ->lockForUpdate()
                 ->first();
@@ -52,7 +52,7 @@ final class EnableDocumentAssistant
                     'updated_at'  => now(),
                 ]);
 
-                $status = 'pending';
+                $status         = 'pending';
                 $shouldDispatch = true;
             } elseif (in_array($ingestion->status, ['failed', 'stale'], true)) {
                 DB::table('document_ingestions')
@@ -66,7 +66,7 @@ final class EnableDocumentAssistant
                         'updated_at'   => now(),
                     ]);
 
-                $status = 'pending';
+                $status         = 'pending';
                 $shouldDispatch = true;
             } else {
                 $status = (string) $ingestion->status;

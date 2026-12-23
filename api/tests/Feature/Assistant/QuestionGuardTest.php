@@ -297,9 +297,8 @@ test('plan question quotas match the subscription contract', function (): void {
         ->and(Plan::Max->assistantQuestionQuota())->toBe(600);
 });
 
-
 test('does not allow an uploaded document into AI search until explicitly enabled', function (): void {
-    $owner = User::factory()->create();
+    $owner   = User::factory()->create();
     $request = DocumentRequest::query()->create([
         'owner_id'   => $owner->getKey(),
         'title'      => 'Not opted in',

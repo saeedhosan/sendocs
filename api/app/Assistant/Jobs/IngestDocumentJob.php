@@ -34,7 +34,9 @@ final class IngestDocumentJob implements ShouldQueue
     /** @var list<int> */
     public array $backoff = [30, 120];
 
-    public function __construct(public readonly string $documentId) {}
+    public function __construct(public readonly string $documentId)
+    {
+    }
 
     public function handle(AiServiceClient $client, AiDocumentDownloadUrl $downloadUrls): void
     {
@@ -52,7 +54,7 @@ final class IngestDocumentJob implements ShouldQueue
             $expiredProcessing = $ingestion->status === 'processing'
                 && ($ingestion->lease_until === null || Carbon::parse($ingestion->lease_until)->isPast());
 
-            if (! in_array($ingestion->status, ['pending', 'stale'], true) && ! $expiredProcessing) {
+            if (in_array($ingestion->status, ['pending', 'stale'], true) === false && $expiredProcessing === false) {
                 return null;
             }
 
@@ -60,7 +62,7 @@ final class IngestDocumentJob implements ShouldQueue
                 ->with('requestItem.request.owner')
                 ->find($this->documentId);
 
-            if (! $document instanceof Document) {
+            if (($document instanceof Document) === false) {
                 return null;
             }
 
@@ -71,15 +73,15 @@ final class IngestDocumentJob implements ShouldQueue
             /** @var User|null $owner */
             $owner = $documentRequest?->owner;
 
-            if (! $documentRequest instanceof DocumentRequest || ! $owner instanceof User) {
+            if (($documentRequest instanceof DocumentRequest) === false || ($owner instanceof User) === false) {
                 return null;
             }
 
-            $attempt = $ingestion->attempts + 1;
+            $attempt    = $ingestion->attempts + 1;
             $generation = (int) $ingestion->generation;
 
             if ($ingestion->status === 'stale' || $expiredProcessing) {
-                $generation++;
+                $generation += 1;
             }
 
             DB::table('document_ingestions')
@@ -115,13 +117,13 @@ final class IngestDocumentJob implements ShouldQueue
 
         try {
             $result = $client->ingest([
-                'documentId' => $this->documentId,
-                'requestId'  => $claim['requestId'],
-                'ownerId'    => (string) $owner->getKey(),
-                'generation' => $claim['generation'],
-                'mimeType'   => $document->mime_type,
+                'documentId'  => $this->documentId,
+                'requestId'   => $claim['requestId'],
+                'ownerId'     => (string) $owner->getKey(),
+                'generation'  => $claim['generation'],
+                'mimeType'    => $document->mime_type,
                 'downloadUrl' => $downloadUrls->for($document),
-                'maxBytes'   => $owner->effectivePlan()->maxFileSizeBytes(),
+                'maxBytes'    => $owner->effectivePlan()->maxFileSizeBytes(),
             ]);
 
             $status = $result['status'] ?? null;

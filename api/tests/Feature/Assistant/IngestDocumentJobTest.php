@@ -26,14 +26,14 @@ test('ingests only an enabled document using a fresh signed URL and stores its r
         ->andReturn('https://internal-storage.test/private/identity.pdf?signature=fresh');
     Storage::shouldReceive('disk')->once()->with('s3')->andReturn($disk);
 
-    $owner = User::factory()->create();
+    $owner   = User::factory()->create();
     $request = DocumentRequest::query()->create([
         'owner_id'   => $owner->getKey(),
         'title'      => 'AI ingestion',
         'token_hash' => hash('sha256', bin2hex(random_bytes(32))),
         'expires_at' => now()->addDays(14),
     ]);
-    $item = $request->items()->create(['label' => 'Identity', 'position' => 1]);
+    $item     = $request->items()->create(['label' => 'Identity', 'position' => 1]);
     $document = $item->document()->create([
         'storage_key'   => 'private/identity.pdf',
         'original_name' => 'identity.pdf',
@@ -84,7 +84,7 @@ test('ingests only an enabled document using a fresh signed URL and stores its r
             && ($payload['maxBytes'] ?? null) === $owner->effectivePlan()->maxFileSizeBytes()
             && is_string($payload['downloadUrl'] ?? null)
             && $payload['downloadUrl'] === 'https://internal-storage.test/private/identity.pdf?signature=fresh'
-            && ! array_key_exists('storageKey', $payload);
+            && array_key_exists('storageKey', $payload) === false;
     });
 });
 
