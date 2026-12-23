@@ -46,7 +46,7 @@ final readonly class QuestionService
         $upstream = $this->client->answer([
             'requestId'   => (string) $request->getKey(),
             'ownerId'     => (string) $owner->getKey(),
-            'documentIds' => $documents->keys()->map(static fn ($id): string => (string) $id)->values()->all(),
+            'documentIds' => $documents->keys()->map(static fn (int|string $id): string => (string) $id)->values()->all(),
             'question'    => $question,
         ]);
 
