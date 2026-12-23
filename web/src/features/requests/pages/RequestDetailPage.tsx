@@ -5,6 +5,7 @@ import { LinkOffIcon, TrashIcon } from '../../../components/icons'
 import { PageHeader } from "@/components/PageHeader"
 import { Progress } from "@/components/ui/progress"
 import { toast } from "@/components/ui/toast"
+import { AskAiPanel } from '@/features/assistant/components/AskAiPanel'
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { ApiError } from '../../../lib/api/client'
@@ -21,7 +22,7 @@ import {
   progressLabel,
   statusTone,
 } from '../progress'
-import type { RequestDetail, RequestItem } from '../types'
+import type { QaStatus, RequestDetail, RequestItem } from '../types'
 
 type ConfirmState =
   | { kind: 'revoke' }
@@ -121,6 +122,21 @@ export function RequestDetailPage() {
         title: `Deleted ${item.document?.originalName ?? item.label}`,
       })
     })
+  }
+
+  function updateQaStatus(documentId: string, qaStatus: QaStatus) {
+    setRequest((current) =>
+      current === null
+        ? current
+        : {
+            ...current,
+            items: current.items.map((item) =>
+              item.document?.id === documentId
+                ? { ...item, document: { ...item.document, qaStatus } }
+                : item,
+            ),
+          },
+    )
   }
 
   function downloadDocument(item: RequestItem) {
@@ -245,6 +261,13 @@ export function RequestDetailPage() {
           onDownloadDocument={downloadDocument}
         />
       </section>
+
+      <AskAiPanel
+        key={request.id}
+        requestId={request.id}
+        items={request.items}
+        onStatusChange={updateQaStatus}
+      />
 
       <ConfirmDialog
         open={confirm !== null}

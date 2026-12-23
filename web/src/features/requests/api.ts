@@ -1,4 +1,4 @@
-import { apiRequest, ApiError, notifySessionInvalid } from '../../lib/api/client'
+import { apiRequest, withCsrfRetry } from '../../lib/api/client'
 import type {
   CreatedRequest,
   CreateRequestInput,
@@ -9,22 +9,6 @@ import type {
 /** Default and maximum page size from the cursor-pagination contract. */
 export const DEFAULT_LIMIT = 20
 export const MAX_LIMIT = 100
-
-/**
- * A stale CSRF token invalidates the in-memory session. The UI asks the owner
- * to sign in again, which obtains a fresh token without a session read.
- */
-async function withCsrfRetry<T>(attempt: () => Promise<T>): Promise<T> {
-  try {
-    return await attempt()
-  } catch (error) {
-    if (error instanceof ApiError && error.code === 'csrf_failed') {
-      notifySessionInvalid()
-    }
-
-    throw error
-  }
-}
 
 export const requestsApi = {
   list(

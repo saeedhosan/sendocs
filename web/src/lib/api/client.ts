@@ -174,3 +174,19 @@ export async function apiRequest<T>(
 
   return (await response.json()) as T
 }
+
+/**
+ * A stale CSRF token invalidates the in-memory session. The UI asks the owner
+ * to sign in again, which obtains a fresh token without a session read.
+ */
+export async function withCsrfRetry<T>(attempt: () => Promise<T>): Promise<T> {
+  try {
+    return await attempt()
+  } catch (error) {
+    if (error instanceof ApiError && error.code === 'csrf_failed') {
+      notifySessionInvalid()
+    }
+
+    throw error
+  }
+}
