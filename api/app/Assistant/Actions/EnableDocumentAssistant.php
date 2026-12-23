@@ -74,7 +74,7 @@ final class EnableDocumentAssistant
 
             if ($shouldDispatch) {
                 DB::afterCommit(
-                    static fn () => IngestDocumentJob::dispatch($documentId)->onQueue('ai'),
+                    static fn () => IngestDocumentJob::dispatch($documentId),
                 );
             }
 

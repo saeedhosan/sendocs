@@ -34,7 +34,10 @@ final class IngestDocumentJob implements ShouldQueue
     /** @var list<int> */
     public array $backoff = [30, 120];
 
-    public function __construct(public readonly string $documentId) {}
+    public function __construct(public readonly string $documentId)
+    {
+        $this->onQueue('ai');
+    }
 
     public function handle(AiServiceClient $client, AiDocumentDownloadUrl $downloadUrls): void
     {
@@ -121,7 +124,7 @@ final class IngestDocumentJob implements ShouldQueue
                 'generation'  => $claim['generation'],
                 'mimeType'    => $document->mime_type,
                 'downloadUrl' => $downloadUrls->for($document),
-                'maxBytes'     => $owner->effectivePlan()->maxFileSizeBytes(),
+                'maxBytes'    => $owner->effectivePlan()->maxFileSizeBytes(),
             ]);
 
             $status = $result['status'] ?? null;

@@ -62,7 +62,7 @@ function enableAssistantForItem(User $owner, string $requestId, string $itemId):
 test('explicitly enables and queues only the selected document', function (): void {
     Queue::fake();
 
-    $owner            = User::factory()->create();
+    $owner             = User::factory()->create();
     [$request, $items] = makeAssistantOptInRequest($owner);
 
     enableAssistantForItem($owner, $request->getKey(), $items[0]->getKey())
@@ -126,7 +126,7 @@ test('returns the same not-found response for another owners request and an unkn
     Queue::fake();
 
     $owner            = User::factory()->create();
-    $otherOwner       = User::factory()->create();
+    $otherOwner        = User::factory()->create();
     [$request, $items] = makeAssistantOptInRequest($otherOwner);
 
     $foreign = enableAssistantForItem($owner, $request->getKey(), $items[0]->getKey())
