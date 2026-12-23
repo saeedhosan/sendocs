@@ -64,6 +64,8 @@ it('deletes the account and everything hanging off it', function (): void {
         ->and(Session::query()->count())->toBe(0)
         ->and(AccountToken::query()->count())->toBe(0)
         ->and(AuthIdentity::query()->count())->toBe(0);
+
+    $this->assertDatabaseHas('ai_deletion_outbox', ['scope' => 'owner', 'target_id' => $this->owner->getKey()]);
 });
 
 it('queues owned file cleanup when deleting an account', function (): void {
