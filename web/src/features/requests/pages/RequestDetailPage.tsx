@@ -173,7 +173,7 @@ export function RequestDetailPage() {
 
     const qaStatus = item.document?.qaStatus
 
-    if (qaStatus === null || qaStatus === 'failed') {
+    if (qaStatus === null || qaStatus === 'failed' || qaStatus === 'unsupported') {
       void enableAskAi(item)
     }
   }

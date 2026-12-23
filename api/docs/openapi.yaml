@@ -831,7 +831,7 @@ paths:
         Explicitly opts in only the document attached to this request item. Documents
         without an ingestion record, including future uploads, are never sent to the AI
         service. Repeated calls are idempotent while ingestion is pending, processing,
-        ready, or unsupported. Calling again after a failed ingestion retries it.
+        or ready. Calling again on a failed or unsupported document retries it.
         Other owners' requests and items without a document return the same 404.
       security: [{ sessionCookie: [] }, { csrfToken: [] }]
       x-rate-limit: { limit: 120, window: 60, key: user }

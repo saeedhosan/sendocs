@@ -191,7 +191,7 @@ The two services never share a database. They talk only over HTTP.
 
 - **Payload:** none; session cookie plus CSRF header
 - **Response:** `200` - `documentId` and `qaStatus`
-- **Behavior:** idempotent while pending, processing, ready, or unsupported; a failed document can be retried by enabling it again. Only the selected document is queued.
+- **Behavior:** idempotent while pending, processing, or ready; a failed or unsupported document is retried by enabling it again. Only the selected document is queued.
 - **Failure:** `401`, `403`, `404`, `429` - see Error Handling
 
 **POST /api/v1/requests/{id}/questions** - Ask a question and stream the answer.

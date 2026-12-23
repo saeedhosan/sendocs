@@ -54,7 +54,7 @@ export function AskAiPanel({
               'AI couldn’t prepare this file.'
             )}
           </p>
-          {!preparing && qaStatus !== 'unsupported' ? (
+          {!preparing ? (
             <Button variant="outline" size="sm" onClick={onEnable}>
               Try again
             </Button>

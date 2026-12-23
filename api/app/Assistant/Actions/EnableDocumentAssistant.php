@@ -55,7 +55,7 @@ final class EnableDocumentAssistant
 
                 $status         = 'pending';
                 $shouldDispatch = true;
-            } elseif (in_array($ingestion->status, ['failed', 'stale'], true)) {
+            } elseif (in_array($ingestion->status, ['failed', 'unsupported', 'stale'], true)) {
                 DB::table('document_ingestions')
                     ->where('document_id', $documentId)
                     ->update([

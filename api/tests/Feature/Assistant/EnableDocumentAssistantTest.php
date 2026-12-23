@@ -95,7 +95,7 @@ test('enabling the same document again is idempotent while it is already enabled
     Queue::assertPushed(IngestDocumentJob::class, 1);
 });
 
-test('enabling a failed document again queues a new generation', function (): void {
+test('enabling a failed or unreadable document again queues a new generation', function (string $status): void {
     Queue::fake();
 
     $owner             = User::factory()->create();
@@ -103,7 +103,7 @@ test('enabling a failed document again queues a new generation', function (): vo
 
     DB::table('document_ingestions')->insert([
         'document_id' => $items[0]->document->getKey(),
-        'status'      => 'failed',
+        'status'      => $status,
         'error_code'  => 'ingestion_failed',
         'attempts'    => IngestDocumentJob::MAX_ATTEMPTS,
         'generation'  => 1,
@@ -122,7 +122,7 @@ test('enabling a failed document again queues a new generation', function (): vo
         ->and($ingestion->generation)->toBe(2);
 
     Queue::assertPushed(IngestDocumentJob::class, 1);
-});
+})->with(['failed', 'unsupported']);
 
 test('does not enable documents uploaded later unless explicitly requested', function (): void {
     Queue::fake();

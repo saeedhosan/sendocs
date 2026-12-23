@@ -14,6 +14,7 @@ export type AskAiActionProps = {
 /** The Ask AI button of one file, with the state of its preparation. */
 export function AskAiAction({ label, qaStatus, enabling, onAsk }: AskAiActionProps) {
   const preparing = enabling || isPreparing(qaStatus)
+  const retry = qaStatus === 'failed' || qaStatus === 'unsupported'
 
   return (
     <div className="flex items-center justify-center gap-2 min-h-8 text-xs text-ink-muted">
@@ -34,15 +35,21 @@ export function AskAiAction({ label, qaStatus, enabling, onAsk }: AskAiActionPro
           'AI couldn’t prepare this file'
         ) : null}
       </span>
-      {!preparing && qaStatus !== 'unsupported' ? (
+      {!preparing ? (
         <Button
           variant={qaStatus === 'ready' ? 'default' : 'outline'}
           size="sm"
-          aria-label={`Ask AI about ${label}`}
+          aria-label={retry ? `Try Ask AI again for ${label}` : `Ask AI about ${label}`}
           onClick={onAsk}
         >
-          <SparklesIcon aria-hidden="true" data-icon="inline-start" />
-          Ask AI
+          {retry ? (
+            'Try again'
+          ) : (
+            <>
+              <SparklesIcon aria-hidden="true" data-icon="inline-start" />
+              Ask AI
+            </>
+          )}
         </Button>
       ) : null}
     </div>

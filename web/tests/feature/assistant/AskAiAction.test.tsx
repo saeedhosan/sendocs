@@ -166,25 +166,32 @@ describe('Ask AI on a file row', () => {
     expect(calls('GET')).toHaveLength(1)
   })
 
-  it('shows each state and offers no button for a file AI cannot read', async () => {
+  it('shows each state and offers a retry for files AI could not use', async () => {
     serve(
       item('i1', 'Bank statement', 'failed'),
       item('i2', 'Payslip', 'ready'),
       item('i3', 'Photo', 'unsupported'),
     )
-    enable = () => json({ documentId: 'doc-i1', qaStatus: 'pending' })
+    enable = () => json({ documentId: 'doc-i3', qaStatus: 'pending' })
     await openPage()
 
     expect(
       screen
-        .getAllByRole('button', { name: /^Ask AI about/ })
+        .getAllByRole('button', { name: /^(Try )?Ask AI (about|again)/ })
         .map((button) => button.getAttribute('aria-label')),
-    ).toEqual(['Ask AI about Bank statement', 'Ask AI about Payslip'])
+    ).toEqual([
+      'Try Ask AI again for Bank statement',
+      'Ask AI about Payslip',
+      'Try Ask AI again for Photo',
+    ])
     expect(screen.getByText('AI couldn’t prepare this file')).toBeInTheDocument()
     expect(screen.getByText('AI can’t read this file')).toBeInTheDocument()
 
-    await press('Ask AI about Bank statement')
-    expect(calls('POST')).toHaveLength(1)
+    await press('Try Ask AI again for Photo')
+    expect(calls('POST').map(([url]) => url)).toEqual([
+      '/api/v1/requests/r1/items/i3/assistant',
+    ])
+    expect(screen.getByRole('dialog', { name: 'Photo' })).toBeInTheDocument()
     expect(screen.getByText(/AI is reading this file/)).toBeInTheDocument()
   })
 
