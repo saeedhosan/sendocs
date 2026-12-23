@@ -16,9 +16,15 @@ test('ingests only an enabled document using a fresh signed URL and stores its r
     config([
         'services.ai.url'      => 'http://ai:3001',
         'services.ai.token'    => 'test-service-token',
-        'filesystems.default'  => 'local',
+        'filesystems.default'  => 's3',
     ]);
-    Storage::fake('local');
+
+    $disk = Mockery::mock();
+    $disk->shouldReceive('temporaryUrl')
+        ->once()
+        ->with('private/identity.pdf', Mockery::type(DateTimeInterface::class), Mockery::type('array'))
+        ->andReturn('https://internal-storage.test/private/identity.pdf?signature=fresh');
+    Storage::shouldReceive('disk')->once()->with('s3')->andReturn($disk);
 
     $owner = User::factory()->create();
     $request = DocumentRequest::query()->create([
@@ -36,7 +42,6 @@ test('ingests only an enabled document using a fresh signed URL and stores its r
         'sha256'        => hash('sha256', 'pdf'),
         'uploaded_at'   => now(),
     ]);
-    Storage::disk('local')->put('private/identity.pdf', 'pdf');
 
     DB::table('document_ingestions')->insert([
         'document_id' => $document->getKey(),
@@ -78,7 +83,7 @@ test('ingests only an enabled document using a fresh signed URL and stores its r
             && ($payload['requestId'] ?? null) === $requestId
             && ($payload['maxBytes'] ?? null) === $owner->effectivePlan()->maxFileSizeBytes()
             && is_string($payload['downloadUrl'] ?? null)
-            && filter_var($payload['downloadUrl'], FILTER_VALIDATE_URL) !== false
+            && $payload['downloadUrl'] === 'https://internal-storage.test/private/identity.pdf?signature=fresh'
             && ! array_key_exists('storageKey', $payload);
     });
 });
