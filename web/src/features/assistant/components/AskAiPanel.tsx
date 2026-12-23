@@ -10,7 +10,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Spinner } from '@/components/ui/spinner'
-import type { RequestDocument, RequestItem } from '@/features/requests/types'
+import type { QaStatus, RequestDocument, RequestItem } from '@/features/requests/types'
 import { MAX_QUESTION_LENGTH, type Citation } from '../api'
 import { useConversation, type Conversation } from '../hooks/useConversation'
 import { isPreparing } from '../status'
@@ -21,6 +21,8 @@ export type AskAiPanelProps = {
   item: RequestItem & { document: RequestDocument }
   open: boolean
   enabling: boolean
+  /** What went wrong with the last action, such as a failed download. */
+  error: string | null
   onEnable: () => void
   onOpenCitation: (citation: Citation) => void
   onClose: () => void
@@ -35,6 +37,7 @@ export function AskAiPanel({
   item,
   open,
   enabling,
+  error,
   onEnable,
   onOpenCitation,
   onClose,
@@ -67,26 +70,24 @@ export function AskAiPanel({
           </header>
 
           {qaStatus === 'ready' ? (
-            <Chat conversation={conversation} onOpenCitation={onOpenCitation} />
+            <Chat conversation={conversation} error={error} onOpenCitation={onOpenCitation} />
           ) : (
-            <div className="flex flex-col items-center justify-center flex-1 gap-3 p-6 text-center text-ink-muted">
-              <p role="status" className="flex flex-col items-center gap-3">
-                {preparing ? (
-                  <>
-                    <Spinner className="size-5" role="presentation" aria-label={undefined} />
-                    AI is reading this file. The chat opens when it is ready.
-                  </>
-                ) : qaStatus === 'unsupported' ? (
-                  'Invalid file. AI found no text it can read, or the file is damaged or too long.'
-                ) : (
-                  'AI couldn’t prepare this file.'
-                )}
-              </p>
-              {!preparing ? (
-                <Button variant="outline" size="sm" onClick={onEnable}>
-                  Try again
-                </Button>
-              ) : null}
+            <div role="log" aria-label="Questions and answers" className="flex flex-col flex-1 p-4">
+              {preparing ? (
+                <p role="status" className="flex flex-col items-center gap-3 m-auto text-center text-ink-muted">
+                  <Spinner className="size-5" role="presentation" aria-label={undefined} />
+                  AI is reading this file. The chat opens when it is ready.
+                </p>
+              ) : (
+                <div className="flex flex-col items-start gap-2.5">
+                  <p role="alert" className="max-w-[85%] px-3 py-2 rounded-xl bg-surface-muted">
+                    {error ?? problem(qaStatus)}
+                  </p>
+                  <Button variant="outline" size="sm" onClick={onEnable}>
+                    Try again
+                  </Button>
+                </div>
+              )}
             </div>
           )}
         </DialogPrimitive.Popup>
@@ -95,10 +96,17 @@ export function AskAiPanel({
   )
 }
 
+function problem(qaStatus: QaStatus | null): string {
+  return qaStatus === 'unsupported'
+    ? 'I can’t read this file. It has no text I can find, or it is damaged or too long.'
+    : 'I couldn’t prepare this file. This is usually temporary, so please try again.'
+}
+
 function Chat({
   conversation: { exchanges, streaming, ask },
+  error,
   onOpenCitation,
-}: Pick<AskAiPanelProps, 'onOpenCitation'> & { conversation: Conversation }) {
+}: Pick<AskAiPanelProps, 'error' | 'onOpenCitation'> & { conversation: Conversation }) {
   const [question, setQuestion] = useState('')
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const endRef = useRef<HTMLDivElement>(null)
@@ -110,7 +118,7 @@ function Chat({
 
   useEffect(() => {
     endRef.current?.scrollIntoView?.({ block: 'end' })
-  }, [exchanges])
+  }, [exchanges, error])
 
   function submit() {
     if (canSend) {
@@ -141,11 +149,16 @@ function Chat({
             />
           ))
         )}
+        {error !== null ? (
+          <p role="alert" className="text-xs text-danger-text">
+            {error}
+          </p>
+        ) : null}
         <div ref={endRef} />
       </div>
 
       <form
-        className="flex flex-col gap-2 p-4 border-t border-border"
+        className="flex flex-col gap-1.5 px-4 pt-3 pb-2 border-t border-border"
         onSubmit={(event) => {
           event.preventDefault()
           submit()

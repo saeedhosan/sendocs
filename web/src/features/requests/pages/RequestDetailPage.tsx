@@ -55,6 +55,8 @@ export function RequestDetailPage() {
   const [busy, setBusy] = useState(false)
   // The file last asked about; closing the panel keeps its questions.
   const [chat, setChat] = useState<{ itemId: string; open: boolean } | null>(null)
+  // Shown in the chat of the file it happened to.
+  const [chatError, setChatError] = useState<{ itemId: string; message: string } | null>(null)
   const [enablingItemId, setEnablingItemId] = useState<string | null>(null)
 
   const load = useCallback(
@@ -156,31 +158,34 @@ export function RequestDetailPage() {
   }
 
   async function enableAskAi(item: RequestItem) {
+    setChatError(null)
     setEnablingItemId(item.id)
 
     try {
       const enabled = await assistantApi.enableDocument(id, item.id)
       updateQaStatus(enabled.documentId, enabled.qaStatus)
     } catch (error) {
-      toast.add({ type: 'error', title: errorMessage(error) })
+      setChatError({ itemId: item.id, message: errorMessage(error) })
     } finally {
       setEnablingItemId((current) => (current === item.id ? null : current))
     }
   }
 
-  /** Open the chat about a file, preparing the file if needed. */
+  /** Open the chat about a file, preparing a new one. The chat offers retries. */
   function askAbout(item: RequestItem) {
     setChat({ itemId: item.id, open: true })
 
-    const qaStatus = item.document?.qaStatus
+    setChatError(null)
 
-    if (qaStatus === null || qaStatus === 'failed' || qaStatus === 'unsupported') {
+    if (item.document?.qaStatus === null) {
       void enableAskAi(item)
     }
   }
 
   /** Download a cited file. Signed URLs last five minutes, so sign a fresh one. */
   async function downloadSource(itemId: string) {
+    setChatError(null)
+
     try {
       const { items } = await requestsApi.get(id)
       const file = items.find((item) => item.id === itemId)?.document
@@ -191,10 +196,10 @@ export function RequestDetailPage() {
         link.download = file.originalName
         link.click()
       } else {
-        toast.add({ type: 'error', title: 'This file is no longer available.' })
+        setChatError({ itemId, message: 'This file is no longer available.' })
       }
     } catch (error) {
-      toast.add({ type: 'error', title: errorMessage(error) })
+      setChatError({ itemId, message: errorMessage(error) })
     }
   }
 
@@ -344,6 +349,7 @@ export function RequestDetailPage() {
           item={{ ...chatItem, document: chatItem.document }}
           open={chat?.open ?? false}
           enabling={enablingItemId === chatItem.id}
+          error={chatError?.itemId === chatItem.id ? chatError.message : null}
           onEnable={() => void enableAskAi(chatItem)}
           onOpenCitation={({ itemId }) => void downloadSource(itemId)}
           onClose={() => setChat({ itemId: chatItem.id, open: false })}

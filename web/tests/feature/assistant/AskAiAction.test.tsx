@@ -166,7 +166,7 @@ describe('Ask AI on a file row', () => {
     expect(calls('GET')).toHaveLength(1)
   })
 
-  it('shows each state and offers a retry for files AI could not use', async () => {
+  it('explains files AI could not use in the chat, not on the row', async () => {
     serve(
       item('i1', 'Bank statement', 'failed'),
       item('i2', 'Payslip', 'ready'),
@@ -175,35 +175,37 @@ describe('Ask AI on a file row', () => {
     enable = () => json({ documentId: 'doc-i3', qaStatus: 'pending' })
     await openPage()
 
-    expect(
-      screen
-        .getAllByRole('button', { name: /^(Try )?Ask AI (about|again)/ })
-        .map((button) => button.getAttribute('aria-label')),
-    ).toEqual([
-      'Try Ask AI again for Bank statement',
-      'Ask AI about Payslip',
-      'Try Ask AI again for Photo',
-    ])
-    expect(screen.getByText('AI couldn’t prepare this file')).toBeInTheDocument()
-    expect(screen.getByText('Invalid file')).toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: /^Ask AI about/ })).toHaveLength(3)
+    expect(screen.getByText('Ready')).toBeInTheDocument()
+    expect(screen.queryByText(/invalid|couldn’t|can’t/i)).not.toBeInTheDocument()
 
-    await press('Try Ask AI again for Photo')
+    await press('Ask AI about Bank statement')
+    expect(screen.getByRole('alert')).toHaveTextContent('I couldn’t prepare this file.')
+
+    await press('Ask AI about Photo')
+    expect(screen.getByRole('alert')).toHaveTextContent('I can’t read this file.')
+    expect(calls('POST')).toHaveLength(0)
+
+    await press('Try again')
     expect(calls('POST').map(([url]) => url)).toEqual([
       '/api/v1/requests/r1/items/i3/assistant',
     ])
-    expect(screen.getByText('Photo · i3.pdf')).toBeInTheDocument()
     expect(screen.getByText(/AI is reading this file/)).toBeInTheDocument()
   })
 
-  it('reports an error and lets the owner try again', async () => {
-    serve(item('i1', 'Bank statement', null))
+  it('shows an error in the chat of its file and lets the owner try again', async () => {
+    serve(item('i1', 'Bank statement', null), item('i2', 'Payslip', 'ready'))
     enable = () => json({ error: { code: 'internal_error', message: 'Boom.' } }, 500)
     await openPage()
     await press('Ask AI about Bank statement')
-    expect(toast.add).toHaveBeenCalledWith({ type: 'error', title: 'Boom.' })
+    expect(screen.getByRole('alert')).toHaveTextContent('Boom.')
+    expect(toast.add).not.toHaveBeenCalled()
+
+    await press('Ask AI about Payslip')
+    expect(screen.queryByText('Boom.')).not.toBeInTheDocument()
 
     enable = () => json({ documentId: 'doc-i1', qaStatus: 'pending' })
-    await press('Try again')
+    await press('Ask AI about Bank statement')
     expect(screen.getByText(/AI is reading this file/)).toBeInTheDocument()
   })
 })

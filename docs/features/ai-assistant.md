@@ -64,7 +64,8 @@ Owner Downloads a Cited File Through Its Signed URL
 - Files are never previewed in the app, for security; owners can only download them.
 - Citation list: item label, file name, and page; pressing a source downloads the file.
 - Closing the chat keeps its questions until another file is asked about.
-- Per-item badge: preparing, ready, could not prepare, or invalid file.
+- Per-item badge: preparing or ready only.
+- Failed or unreadable files and other errors are explained in the chat, with a retry.
 
 **Discovery Screens**
 
@@ -314,7 +315,7 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 
 - PDF text by page; DOCX and TXT as plain text; XLSX and CSV as rows.
 - Parsers: `unpdf` (PDF), `mammoth` (DOCX), `read-excel-file` (XLSX); each XLSX sheet is a page.
-- Empty text is `unsupported`, shown to the owner as **Invalid file** with a retry.
+- Empty text is `unsupported`, explained to the owner in the chat with a retry.
 - `failed` means the AI service or provider was down, not that the file is invalid.
 - Chunks are about 800 tokens with 100 overlap and never cross a page.
 - Tokens are estimated by a local helper that splits text like provider tokenizers.
@@ -652,7 +653,7 @@ The bridge between the UI and the AI service; it keeps the public API in one pla
 - **Ask AI Button** - Add a button per uploaded file on `/requests/{id}` with live preparation status.
 - **Streamed Answer** - Render tokens as escaped plain text, with an incomplete state on failure.
 - **Citations** - List item label, file name, and page; download the file through its signed URL.
-- **States** - Show per-document ingestion badges, "Preparing for AI", "not found", quota, and unavailable states.
+- **States** - Show preparing and ready badges; show failures, "not found", quota, and unavailable in the chat.
 - **End-to-End Tests** - Cover ask, cite, not found, and no trace in the portal.
 
 **Project Structure**

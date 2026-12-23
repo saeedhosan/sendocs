@@ -9,7 +9,7 @@ let stream: ReadableStreamDefaultController<Uint8Array>
 
 const onOpenCitation = vi.fn()
 
-function Chat() {
+function Chat({ error = null }: { error?: string | null }) {
   return (
     <AskAiPanel
       requestId="r1"
@@ -30,6 +30,7 @@ function Chat() {
       }}
       open
       enabling={false}
+      error={error}
       onOpenCitation={onOpenCitation}
       onEnable={() => undefined}
       onClose={() => undefined}
@@ -151,6 +152,17 @@ describe('Ask AI chat', () => {
     expect(await screen.findByText('Quota used.')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'View plans' })).toHaveAttribute('href', '/account/billing')
     expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument()
+  })
+
+  it('shows a failed download in the chat', () => {
+    render(
+      <MemoryRouter>
+        <Chat error="This file is no longer available." />
+      </MemoryRouter>,
+    )
+
+    expect(screen.getByRole('log')).toHaveTextContent('This file is no longer available.')
+    expect(screen.getByLabelText('Your question')).toBeInTheDocument()
   })
 
   it('does not send a blank question', async () => {
