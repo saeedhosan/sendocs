@@ -103,6 +103,17 @@ final class IngestDocumentJob implements ShouldQueue
             return;
         }
 
+        $hasActiveLease = DB::table('document_ingestions')
+            ->where('document_id', $this->documentId)
+            ->where('generation', $claim['generation'])
+            ->where('status', 'processing')
+            ->where('lease_until', '>', now())
+            ->exists();
+
+        if ($hasActiveLease === false) {
+            return;
+        }
+
         /** @var Document $document */
         $document = $claim['document'];
         /** @var User $owner */
@@ -132,6 +143,7 @@ final class IngestDocumentJob implements ShouldQueue
             DB::table('document_ingestions')
                 ->where('document_id', $this->documentId)
                 ->where('generation', $claim['generation'])
+                ->where('lease_until', '>', now())
                 ->update([
                     'status'          => $status,
                     'error_code'      => is_string($result['errorCode'] ?? null) ? $result['errorCode'] : null,
@@ -143,6 +155,7 @@ final class IngestDocumentJob implements ShouldQueue
             DB::table('document_ingestions')
                 ->where('document_id', $this->documentId)
                 ->where('generation', $claim['generation'])
+                ->where('lease_until', '>', now())
                 ->update([
                     'status'      => $claim['attempt'] >= self::MAX_ATTEMPTS ? 'failed' : 'pending',
                     'error_code'  => 'ingestion_failed',
