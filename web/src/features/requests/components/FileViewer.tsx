@@ -5,6 +5,7 @@ import { Button, buttonVariants } from '@/components/ui/button'
 import { Dialog, DialogClose, DialogPortal, DialogTitle } from '@/components/ui/dialog'
 import { ErrorState, LoadingState } from '@/components/feedback'
 import { AskAiPanel } from '@/features/assistant/components/AskAiPanel'
+import type { Citation } from '@/features/assistant/api'
 import { useConversation } from '@/features/assistant/hooks/useConversation'
 import { requestsApi } from '../api'
 import type { RequestDocument, RequestItem } from '../types'
@@ -20,6 +21,9 @@ export type FileViewerProps = {
   onClose: () => void
 }
 
+/** Below Tailwind's `sm`, where the chat covers the file. */
+const chatCoversFile = '(max-width: 639px)'
+
 /** One file, full screen, with Ask AI beside it. */
 export function FileViewer({
   requestId,
@@ -32,6 +36,19 @@ export function FileViewer({
 }: FileViewerProps) {
   const { document } = item
   const conversation = useConversation(requestId, item.id)
+  // Each opened source reloads the preview at its page, even the same one twice.
+  const [target, setTarget] = useState<{ page: number | null; visit: number }>({
+    page: null,
+    visit: 0,
+  })
+
+  function openCitation({ page }: Citation) {
+    setTarget(({ visit }) => ({ page, visit: visit + 1 }))
+
+    if (window.matchMedia(chatCoversFile).matches) {
+      onAskingChange(false)
+    }
+  }
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
@@ -68,13 +85,14 @@ export function FileViewer({
           </header>
 
           <div className="relative flex flex-1 min-h-0">
-            <Preview requestId={requestId} item={item} />
+            <Preview key={target.visit} requestId={requestId} item={item} page={target.page} />
             {asking ? (
               <AskAiPanel
                 qaStatus={document.qaStatus}
                 enabling={enabling}
                 conversation={conversation}
                 onEnable={onEnable}
+                onOpenCitation={document.previewUrl === null ? undefined : openCitation}
                 onClose={() => onAskingChange(false)}
               />
             ) : null}
@@ -89,7 +107,15 @@ export function FileViewer({
  * Signed URLs last five minutes, so the page's copy may have expired by the
  * time a file is opened; a fresh one is fetched each time.
  */
-function Preview({ requestId, item }: { requestId: string; item: RequestItem }) {
+function Preview({
+  requestId,
+  item,
+  page,
+}: {
+  requestId: string
+  item: RequestItem
+  page: number | null
+}) {
   const [url, setUrl] = useState<string | null>(null)
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
   const [attempt, setAttempt] = useState(0)
@@ -158,11 +184,14 @@ function Preview({ requestId, item }: { requestId: string; item: RequestItem }) 
     )
   }
 
+  // Browser PDF viewers open at `#page=`; the fragment is not part of the signature.
+  const isPdf = item.document?.mimeType === 'application/pdf'
+
   // Not sandboxed: browsers refuse to open their PDF viewer in a sandbox. The
   // file is on the storage origin, so it cannot reach this page either way.
   return (
     <iframe
-      src={url}
+      src={isPdf && page !== null ? `${url}#page=${page}` : url}
       title={item.label}
       referrerPolicy="no-referrer"
       className="flex-1 min-w-0 border-0 bg-white"

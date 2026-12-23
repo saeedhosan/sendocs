@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
 import type { QaStatus } from '@/features/requests/types'
-import { MAX_QUESTION_LENGTH } from '../api'
+import { MAX_QUESTION_LENGTH, type Citation } from '../api'
 import type { Conversation } from '../hooks/useConversation'
 import { isPreparing } from '../status'
 import { ChatExchange } from './ChatExchange'
@@ -13,6 +13,7 @@ export type AskAiPanelProps = {
   enabling: boolean
   conversation: Conversation
   onEnable: () => void
+  onOpenCitation?: (citation: Citation) => void
   onClose: () => void
 }
 
@@ -22,6 +23,7 @@ export function AskAiPanel({
   enabling,
   conversation,
   onEnable,
+  onOpenCitation,
   onClose,
 }: AskAiPanelProps) {
   const preparing = enabling || isPreparing(qaStatus)
@@ -39,7 +41,7 @@ export function AskAiPanel({
       </header>
 
       {qaStatus === 'ready' ? (
-        <Chat conversation={conversation} />
+        <Chat conversation={conversation} onOpenCitation={onOpenCitation} />
       ) : (
         <div className="flex flex-col items-center justify-center flex-1 gap-3 p-6 text-center text-ink-muted">
           <p role="status" className="flex flex-col items-center gap-3">
@@ -65,7 +67,10 @@ export function AskAiPanel({
   )
 }
 
-function Chat({ conversation: { exchanges, streaming, ask } }: { conversation: Conversation }) {
+function Chat({
+  conversation: { exchanges, streaming, ask },
+  onOpenCitation,
+}: Pick<AskAiPanelProps, 'conversation' | 'onOpenCitation'>) {
   const [question, setQuestion] = useState('')
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const endRef = useRef<HTMLDivElement>(null)
@@ -103,6 +108,7 @@ function Chat({ conversation: { exchanges, streaming, ask } }: { conversation: C
             <ChatExchange
               key={exchange.id}
               exchange={exchange}
+              onOpenCitation={onOpenCitation}
               onRetry={streaming ? undefined : () => void ask(exchange.question)}
             />
           ))

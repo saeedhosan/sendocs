@@ -1,16 +1,23 @@
 import { Link } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
+import type { Citation } from '../api'
 import type { Exchange } from '../hooks/useConversation'
 
 export type ChatExchangeProps = {
   exchange: Exchange
   /** Absent while another answer is streaming. */
   onRetry?: () => void
+  /** Absent when the file cannot be shown, so sources are plain text. */
+  onOpenCitation?: (citation: Citation) => void
+}
+
+function sourceLabel({ n, itemLabel, originalName, page }: Citation): string {
+  return `[${n}] ${itemLabel} · ${originalName}${page === null ? '' : ` · page ${page}`}`
 }
 
 /** One question and its answer. Model output is only ever rendered as text. */
-export function ChatExchange({ exchange, onRetry }: ChatExchangeProps) {
+export function ChatExchange({ exchange, onRetry, onOpenCitation }: ChatExchangeProps) {
   const { question, answer, citations, status, error } = exchange
   const quotaUsed = error?.code === 'question_quota_exhausted'
 
@@ -39,8 +46,17 @@ export function ChatExchange({ exchange, onRetry }: ChatExchangeProps) {
         <ul aria-label="Sources" className="flex flex-col gap-1 list-none text-xs text-ink-muted">
           {citations.map((citation) => (
             <li key={citation.n} className="wrap-anywhere">
-              [{citation.n}] {citation.itemLabel} · {citation.originalName}
-              {citation.page === null ? '' : ` · page ${citation.page}`}
+              {onOpenCitation ? (
+                <button
+                  type="button"
+                  className="text-left text-primary cursor-pointer underline-offset-3 hover:underline"
+                  onClick={() => onOpenCitation(citation)}
+                >
+                  {sourceLabel(citation)}
+                </button>
+              ) : (
+                sourceLabel(citation)
+              )}
             </li>
           ))}
         </ul>

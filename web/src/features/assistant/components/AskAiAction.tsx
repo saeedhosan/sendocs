@@ -1,4 +1,5 @@
 import { CheckIcon, CircleAlertIcon, SparklesIcon } from 'lucide-react'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
 import type { QaStatus } from '@/features/requests/types'
@@ -20,22 +21,24 @@ export function AskAiAction({ label, qaStatus, enabling, onAsk }: AskAiActionPro
     <div className="flex items-center justify-center gap-2 min-h-8 text-xs text-ink-muted">
       <span role="status" className="inline-flex items-center gap-1.5 empty:hidden">
         {preparing ? (
-          <>
-            <Spinner className="size-3.5" role="presentation" aria-label={undefined} />
+          <Badge variant="secondary">
+            <Spinner role="presentation" aria-label={undefined} />
             Preparing for AI…
-          </>
+          </Badge>
         ) : qaStatus === 'ready' ? (
-          <>
-            <CheckIcon aria-hidden="true" className="size-3.5 text-green-700 dark:text-green-300" />
+          <Badge className="bg-green-50 text-green-700 dark:bg-green-950 dark:text-green-300">
+            <CheckIcon aria-hidden="true" />
             Ready
-          </>
+          </Badge>
         ) : qaStatus === 'unsupported' ? (
-          <>
-            <CircleAlertIcon aria-hidden="true" className="size-3.5 text-destructive" />
+          <Badge variant="destructive">
+            <CircleAlertIcon aria-hidden="true" />
             Invalid file
-          </>
+          </Badge>
         ) : qaStatus === 'failed' ? (
-          'AI couldn’t prepare this file'
+          <Badge className="bg-amber-50 text-amber-700 dark:bg-amber-950 dark:text-amber-300">
+            AI couldn’t prepare this file
+          </Badge>
         ) : null}
       </span>
       {!preparing ? (

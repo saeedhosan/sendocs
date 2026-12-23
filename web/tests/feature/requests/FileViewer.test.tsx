@@ -1,6 +1,7 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { MemoryRouter } from 'react-router-dom'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('@/features/requests/api', () => ({ requestsApi: { get: vi.fn() } }))
 
@@ -24,20 +25,25 @@ function document(overrides: Partial<RequestDocument>): RequestDocument {
   }
 }
 
-function open(file: RequestDocument) {
+function open(file: RequestDocument, asking = false) {
+  const onAskingChange = vi.fn()
   const item = { id: 'i1', label: 'Bank statement', position: 1, state: 'uploaded' as const, document: file }
 
   render(
-    <FileViewer
-      requestId="r1"
-      item={item}
-      asking={false}
-      enabling={false}
-      onAskingChange={() => undefined}
-      onEnable={() => undefined}
-      onClose={() => undefined}
-    />,
+    <MemoryRouter>
+      <FileViewer
+        requestId="r1"
+        item={item}
+        asking={asking}
+        enabling={false}
+        onAskingChange={onAskingChange}
+        onEnable={() => undefined}
+        onClose={() => undefined}
+      />
+    </MemoryRouter>,
   )
+
+  return onAskingChange
 }
 
 beforeEach(() => {
@@ -50,7 +56,68 @@ function serve(file: RequestDocument) {
   } as unknown as RequestDetail)
 }
 
+/** Ask one question whose answer cites page 4. */
+async function askForSource() {
+  const events = [
+    ['citation', { n: 1, itemId: 'i1', itemLabel: 'Bank statement', originalName: 'statement.pdf', page: 4 }],
+    ['token', { text: 'It is $120 [1].' }],
+    ['done', { found: true, citations: [1] }],
+  ]
+  const body = events
+    .map(([event, data]) => `event: ${String(event)}\ndata: ${JSON.stringify(data)}\n\n`)
+    .join('')
+  vi.stubGlobal('fetch', vi.fn(async () => new Response(body)))
+
+  await userEvent.type(screen.getByLabelText('Your question'), 'Total?{Enter}')
+  await screen.findByRole('list', { name: 'Sources' })
+}
+
+const source = '[1] Bank statement · statement.pdf · page 4'
+
 describe('FileViewer', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  })
+
+  it('opens a cited page from a freshly signed URL', async () => {
+    const file = document({ qaStatus: 'ready' })
+    serve(file)
+    const onAskingChange = open(file, true)
+    await askForSource()
+
+    serve(document({ previewUrl: 'https://storage.test/fresh' }))
+    await userEvent.click(screen.getByRole('button', { name: source }))
+
+    expect(await screen.findByTitle('Bank statement')).toHaveAttribute(
+      'src',
+      'https://storage.test/fresh#page=4',
+    )
+    expect(onAskingChange).not.toHaveBeenCalled()
+  })
+
+  it('closes the chat to show a cited page on a small screen', async () => {
+    const file = document({ qaStatus: 'ready' })
+    serve(file)
+    const onAskingChange = open(file, true)
+    await askForSource()
+
+    vi.spyOn(window, 'matchMedia').mockReturnValue({ matches: true } as MediaQueryList)
+    await userEvent.click(screen.getByRole('button', { name: source }))
+
+    expect(onAskingChange).toHaveBeenCalledWith(false)
+  })
+
+  it('lists sources as text when the file has no preview', async () => {
+    const file = document({ previewUrl: null, qaStatus: 'ready' })
+    serve(file)
+    open(file, true)
+    await askForSource()
+
+    expect(screen.getByText(source)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: source })).not.toBeInTheDocument()
+  })
+
   it('shows a PDF from a freshly signed URL', async () => {
     serve(document({ previewUrl: 'https://storage.test/fresh' }))
     open(document({}))

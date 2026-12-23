@@ -62,8 +62,10 @@ Owner Opens a Cited File Through Its Signed URL
 - Ask AI button on each uploaded file; it enables only that file and opens the viewer.
 - Ask AI chat: one text field, a send button, and the streamed answer.
 - The chat is a panel right of the file, full screen on mobile; it starts when the file is ready.
-- Citation list: item label, file name, and page.
-- Per-item badge: processing, ready, failed, or not supported.
+- Citation list: item label, file name, and page; a source reopens the file at that page.
+- On mobile the chat closes to show the page, and keeps its questions.
+- Files without a preview list their sources as text.
+- Per-item badge: preparing, ready, could not prepare, or invalid file.
 
 **Discovery Screens**
 
