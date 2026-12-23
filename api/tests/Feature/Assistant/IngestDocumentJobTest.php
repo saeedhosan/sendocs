@@ -14,8 +14,8 @@ use Illuminate\Support\Facades\Storage;
 
 test('ingests only an enabled document using a fresh signed URL and stores its ready state', function (): void {
     config([
-        'services.ai.url'    => 'http://ai:3001',
-        'services.ai.token'  => 'test-service-token',
+        'services.ai.url'     => 'http://ai:3001',
+        'services.ai.token'   => 'test-service-token',
         'filesystems.default' => 's3',
     ]);
 

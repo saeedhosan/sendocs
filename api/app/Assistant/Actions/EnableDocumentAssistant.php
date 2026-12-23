@@ -58,12 +58,12 @@ final class EnableDocumentAssistant
                 DB::table('document_ingestions')
                     ->where('document_id', $documentId)
                     ->update([
-                        'status'       => 'pending',
-                        'error_code'   => null,
-                        'attempts'     => 0,
-                        'generation'   => $ingestion->generation + 1,
-                        'lease_until'  => null,
-                        'updated_at'   => now(),
+                        'status'      => 'pending',
+                        'error_code'  => null,
+                        'attempts'    => 0,
+                        'generation'  => $ingestion->generation + 1,
+                        'lease_until' => null,
+                        'updated_at'  => now(),
                     ]);
 
                 $status         = 'pending';
