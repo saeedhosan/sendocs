@@ -15,7 +15,7 @@ final class AiDocumentDownloadUrl
     {
         // The AI service runs inside the private network and must receive a URL
         // signed against the internal storage endpoint, never the browser host.
-        $defaultDisk = (string) config('filesystems.default');
+        $defaultDisk   = (string) config('filesystems.default');
         $defaultDriver = config("filesystems.disks.{$defaultDisk}.driver");
 
         $disk = $defaultDriver === 's3'
