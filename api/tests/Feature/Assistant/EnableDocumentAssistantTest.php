@@ -95,6 +95,35 @@ test('enabling the same document again is idempotent while it is already enabled
     Queue::assertPushed(IngestDocumentJob::class, 1);
 });
 
+test('enabling a failed document again queues a new generation', function (): void {
+    Queue::fake();
+
+    $owner             = User::factory()->create();
+    [$request, $items] = makeAssistantOptInRequest($owner, 1);
+
+    DB::table('document_ingestions')->insert([
+        'document_id' => $items[0]->document->getKey(),
+        'status'      => 'failed',
+        'error_code'  => 'ingestion_failed',
+        'attempts'    => IngestDocumentJob::MAX_ATTEMPTS,
+        'generation'  => 1,
+        'updated_at'  => now(),
+    ]);
+
+    enableAssistantForItem($owner, $request->getKey(), $items[0]->getKey())
+        ->assertOk()
+        ->assertJsonPath('qaStatus', 'pending');
+
+    $ingestion = DB::table('document_ingestions')->first();
+
+    expect($ingestion->status)->toBe('pending')
+        ->and($ingestion->error_code)->toBeNull()
+        ->and($ingestion->attempts)->toBe(0)
+        ->and($ingestion->generation)->toBe(2);
+
+    Queue::assertPushed(IngestDocumentJob::class, 1);
+});
+
 test('does not enable documents uploaded later unless explicitly requested', function (): void {
     Queue::fake();
 

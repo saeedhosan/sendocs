@@ -81,6 +81,8 @@ test('deletes a request, its items, documents, and stored files', function (): v
     expect($pendingDeletions)->toHaveCount(3)
         ->and($pendingDeletions->sum('size_bytes'))->toBe(9);
 
+    test()->assertDatabaseHas('ai_deletion_outbox', ['scope' => 'request', 'target_id' => $request->getKey()]);
+
     foreach ($request->items as $item) {
         expect($item->document)->toBeNull();
     }
