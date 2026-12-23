@@ -86,6 +86,12 @@ jobs:
               working-directory: api
               run: php artisan key:generate
 
+            - name: Temporary Pint formatting diagnostic
+              working-directory: api
+              run: |
+                  vendor/bin/pint --parallel
+                  git -C .. diff -- api/app/Assistant/Actions/EnableDocumentAssistant.php api/app/Assistant/Jobs/IngestDocumentJob.php api/tests/Feature/Assistant/EnableDocumentAssistantTest.php api/tests/Feature/Assistant/IngestDocumentJobTest.php
+
             - name: Test
               working-directory: api
               run: composer test
