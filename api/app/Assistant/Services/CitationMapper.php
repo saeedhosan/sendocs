@@ -22,11 +22,11 @@ final class CitationMapper
         $documentId = $citation['documentId'] ?? null;
         $page = $citation['page'] ?? null;
 
-        if (!is_int($number) || $number < 1 || !is_string($documentId)) {
+        if (! is_int($number) || $number < 1 || ! is_string($documentId)) {
             return null;
         }
 
-        if ($page !== null && (!is_int($page) || $page < 1)) {
+        if ($page !== null && (! is_int($page) || $page < 1)) {
             return null;
         }
 

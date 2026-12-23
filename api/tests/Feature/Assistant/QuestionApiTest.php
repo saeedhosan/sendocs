@@ -117,12 +117,12 @@ test('does not send unenabled documents to the AI service', function (): void {
     $readyDocumentId = addQuestionApiDocument($readyItem);
     $unenabledItem = $request->items()->create(['label' => 'Unselected', 'position' => 2]);
     $unenabledItem->document()->create([
-        'storage_key' => 'private/unselected.pdf',
+        'storage_key'   => 'private/unselected.pdf',
         'original_name' => 'unselected.pdf',
-        'mime_type' => 'application/pdf',
-        'size_bytes' => 1024,
-        'sha256' => hash('sha256', 'unselected'),
-        'uploaded_at' => now(),
+        'mime_type'     => 'application/pdf',
+        'size_bytes'    => 1024,
+        'sha256'        => hash('sha256', 'unselected'),
+        'uploaded_at'   => now(),
     ]);
 
     postQuestionApiRequest($owner, $request->getKey())->assertOk()->streamedContent();

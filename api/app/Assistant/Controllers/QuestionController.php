@@ -22,11 +22,11 @@ final class QuestionController
         $owner = $request->user();
         $documentRequest = $request->attributes->get('assistant_request');
 
-        if (!$owner instanceof User) {
+        if (! $owner instanceof User) {
             throw ApiException::unauthenticated();
         }
 
-        if (!$documentRequest instanceof DocumentRequest || (string) $documentRequest->getKey() !== $requestId) {
+        if (! $documentRequest instanceof DocumentRequest || (string) $documentRequest->getKey() !== $requestId) {
             throw new ApiException('not_found', 'Not found.', 404);
         }
 
