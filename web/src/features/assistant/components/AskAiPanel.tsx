@@ -151,7 +151,7 @@ function Chat({
         <div className="flex items-end gap-2">
           <textarea
             ref={inputRef}
-            rows={2}
+            rows={1}
             value={question}
             maxLength={MAX_QUESTION_LENGTH}
             aria-label="Your question"
