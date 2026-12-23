@@ -15,7 +15,6 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
-use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
 use Throwable;
@@ -27,7 +26,9 @@ final class IngestDocumentJob implements ShouldQueue
     use Queueable;
     use SerializesModels;
 
-    public int $tries = 3;
+    public const int MAX_ATTEMPTS = 3;
+
+    public int $tries = self::MAX_ATTEMPTS;
 
     public int $timeout = 75;
 
@@ -48,14 +49,11 @@ final class IngestDocumentJob implements ShouldQueue
                 ->lockForUpdate()
                 ->first();
 
-            if ($ingestion === null || $ingestion->attempts >= $this->tries) {
-                return null;
-            }
-
-            $expiredProcessing = $ingestion->status === 'processing'
-                && ($ingestion->lease_until === null || Carbon::parse($ingestion->lease_until)->isPast());
-
-            if (in_array($ingestion->status, ['pending', 'stale'], true) === false && $expiredProcessing === false) {
+            if (
+                $ingestion === null
+                || in_array($ingestion->status, ['pending', 'stale'], true) === false
+                || $ingestion->attempts >= self::MAX_ATTEMPTS
+            ) {
                 return null;
             }
 
@@ -81,10 +79,6 @@ final class IngestDocumentJob implements ShouldQueue
             $attempt    = $ingestion->attempts + 1;
             $generation = (int) $ingestion->generation;
 
-            if ($ingestion->status === 'stale' || $expiredProcessing) {
-                $generation += 1;
-            }
-
             DB::table('document_ingestions')
                 ->where('document_id', $this->documentId)
                 ->where('generation', $ingestion->generation)
@@ -92,9 +86,7 @@ final class IngestDocumentJob implements ShouldQueue
                     'status'     => 'processing',
                     'attempts'   => $attempt,
                     'generation' => $generation,
-                    // The lease exceeds the 75-second job timeout and expires
-                    // before the database queue's 90-second retry_after.
-                    'lease_until' => now()->addSeconds(85),
+                    'lease_until' => now()->addMinutes(15),
                     'updated_at'  => now(),
                 ]);
 
@@ -152,7 +144,7 @@ final class IngestDocumentJob implements ShouldQueue
                 ->where('document_id', $this->documentId)
                 ->where('generation', $claim['generation'])
                 ->update([
-                    'status'      => $claim['attempt'] >= $this->tries ? 'failed' : 'pending',
+                    'status'      => $claim['attempt'] >= self::MAX_ATTEMPTS ? 'failed' : 'pending',
                     'error_code'  => 'ingestion_failed',
                     'lease_until' => null,
                     'updated_at'  => now(),
@@ -166,7 +158,7 @@ final class IngestDocumentJob implements ShouldQueue
     {
         DB::table('document_ingestions')
             ->where('document_id', $this->documentId)
-            ->where('attempts', '>=', $this->tries)
+            ->where('attempts', '>=', self::MAX_ATTEMPTS)
             ->whereIn('status', ['pending', 'processing'])
             ->update([
                 'status'      => 'failed',

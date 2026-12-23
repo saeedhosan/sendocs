@@ -1,7 +1,7 @@
 # AI Assistant - Technical Design
 
-The AI assistant lets an owner ask a question about one request's uploaded files and get a streamed answer that cites the file and page it came from.
-It answers only from that request's files and says so when they do not hold the answer. In the UI, it is the "Ask AI" panel.
+The AI assistant lets an owner ask a question about documents in one request that they have explicitly enabled for Ask AI, with a streamed answer citing the file and page.
+It answers only from that request's enabled files and says so when they do not hold the answer. In the UI, it is the "Ask AI" panel.
 
 References:
 docs/features/document-requests.md,
@@ -66,7 +66,7 @@ Owner Opens a Cited File Through Its Signed URL
 **Discovery Screens**
 
 - Nothing uploaded: panel disabled.
-- First open: "Preparing your files" while ingestion runs.
+- While an explicitly enabled document is being ingested: "Preparing this document".
 - Some files processing: panel open, with a note that they are not searched yet.
 - Not in the files: "I couldn't find this in the uploaded files".
 - Quota used up: message linking to `/account/billing`.
@@ -286,13 +286,13 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 - Enabling inserts one `pending` row for the selected document and dispatches its job after commit.
 - Future uploads remain disabled and are never ingested automatically.
 - The job sends a fresh signed URL, never a storage key or credential.
-- **Claim:** in Laravel, a job sets `processing` and an 85-second lease for its `generation`.
-- The claim takes `pending` or `stale` rows, or a `processing` row whose lease expired; an active lease means another job owns it.
+- **Claim:** in Laravel, a job sets `processing` and a 15-minute lease for its `generation`.
+- The claim only takes `pending` or `stale` rows; no row means another job owns it.
 - **Write:** the AI service replaces chunks only if no newer `generation` is stored.
 - It locks per document, so an old job never overwrites a newer result.
 - **Finish:** Laravel sets `ready` only if the row still has the job's `generation`.
 - **Self-stop:** a job aborts when its lease passes; leases outlast all timeouts.
-- **Reset:** a queue retry can reclaim an expired lease and bumps `generation` so an older worker cannot overwrite it.
+- **Reset:** the scheduler redispatches rows with expired leases, bumping `generation` so an older worker cannot overwrite them.
 - After 3 attempts the row is `failed`.
 - Provider failures retry 3 times with backoff, then `failed`.
 
@@ -400,7 +400,7 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 **Ingest When Ask AI Opens**
 
 - Benefit: no embedding cost or provider exposure for requests that never use AI.
-- Cost: the first answer using a newly enabled document may wait a few seconds for ingestion.
+- Cost: the first answer using a newly enabled document may wait for ingestion.
 - Alternative: ingest on every upload, rejected as cost and data sent for unused files.
 - Alternative: ingest on the first question, rejected because that answer could wait up to a minute.
 

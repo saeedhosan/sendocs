@@ -21,7 +21,8 @@ final class EnableDocumentAssistant
      */
     public function handle(User $owner, string $requestId, string $itemId): array
     {
-        return DB::transaction(function () use ($owner, $requestId, $itemId): array {
+        /** @var array{documentId: string, qaStatus: string, dispatch: bool} $result */
+        $result = DB::transaction(function () use ($owner, $requestId, $itemId): array {
             $document = DB::table('documents')
                 ->join('request_items', 'request_items.id', '=', 'documents.request_item_id')
                 ->join('document_requests', 'document_requests.id', '=', 'request_items.request_id')
@@ -72,16 +73,20 @@ final class EnableDocumentAssistant
                 $status = (string) $ingestion->status;
             }
 
-            if ($shouldDispatch) {
-                DB::afterCommit(
-                    static fn () => IngestDocumentJob::dispatch($documentId),
-                );
-            }
-
             return [
                 'documentId' => $documentId,
                 'qaStatus'   => $status,
+                'dispatch'   => $shouldDispatch,
             ];
         });
+
+        if ($result['dispatch']) {
+            IngestDocumentJob::dispatch($result['documentId']);
+        }
+
+        return [
+            'documentId' => $result['documentId'],
+            'qaStatus'   => $result['qaStatus'],
+        ];
     }
 }
