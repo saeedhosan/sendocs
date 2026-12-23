@@ -22,7 +22,7 @@ beforeEach(function (): void {
         'services.ai.token' => 'test-service-token',
     ]);
 
-    Http::fake(['*' => Http::response('stream', 200)]);
+    Http::fake(['*' => Http::response('', 200, ['Content-Type' => 'text/event-stream'])]);
 
     Route::middleware([
         'auth:owner',
