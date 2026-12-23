@@ -47,7 +47,7 @@ API Queues Ingestion for That Document Only
   |
 AI Service Extracts, Chunks, and Embeds
   |
-Items Show "Ready for questions"
+Ask AI Button Turns Ready and the Chat Starts
   |
 Owner Asks a Question
   |
@@ -64,13 +64,14 @@ Owner Downloads a Cited File Through Its Signed URL
 - Files are never previewed in the app, for security; owners can only download them.
 - Citation list: item label, file name, and page; pressing a source downloads the file.
 - Closing the chat keeps its questions until another file is asked about.
-- Per-item badge: preparing or ready only.
+- A typing bubble shows until the first words of an answer arrive.
+- The button is the only status: outlined, then loading, then filled when ready.
 - Failed or unreadable files and other errors are explained in the chat, with a retry.
 
 **Discovery Screens**
 
 - Nothing uploaded: no Ask AI button.
-- While an explicitly enabled document is being ingested: "Preparing for AI".
+- While an explicitly enabled document is being ingested, its button shows "Preparing…".
 - The row updates itself: the page refetches every 3 s, then every 15 s after a minute.
 - Not in the files: "I couldn't find this in the uploaded files".
 - Quota used up: message linking to `/account/billing`.
@@ -653,7 +654,7 @@ The bridge between the UI and the AI service; it keeps the public API in one pla
 - **Ask AI Button** - Add a button per uploaded file on `/requests/{id}` with live preparation status.
 - **Streamed Answer** - Render tokens as escaped plain text, with an incomplete state on failure.
 - **Citations** - List item label, file name, and page; download the file through its signed URL.
-- **States** - Show preparing and ready badges; show failures, "not found", quota, and unavailable in the chat.
+- **States** - Show preparing and ready on the button; show failures, "not found", quota, and unavailable in the chat.
 - **End-to-End Tests** - Cover ask, cite, not found, and no trace in the portal.
 
 **Project Structure**

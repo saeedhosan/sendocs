@@ -117,6 +117,9 @@ describe('Ask AI on a file row', () => {
     await openPage()
     await press('Ask AI about Bank statement')
 
+    const button = screen.getByRole('button', { name: 'Ask AI about Bank statement' })
+    expect(button).toHaveTextContent('Preparing…')
+
     const chat = within(screen.getByRole('dialog', { name: 'Ask AI' }))
     expect(chat.getByText('Bank statement · i1.pdf')).toBeInTheDocument()
     expect(chat.getByText(/AI is reading this file/)).toBeInTheDocument()
@@ -127,6 +130,7 @@ describe('Ask AI on a file row', () => {
     serve(item('i1', 'Bank statement', 'ready'), item('i2', 'Payslip', null))
     await advance(3_000)
     expect(chat.getByLabelText('Your question')).toHaveFocus()
+    expect(button).toHaveTextContent('Ask AI')
 
     const settled = calls('GET').length
     await advance(60_000)
@@ -176,7 +180,8 @@ describe('Ask AI on a file row', () => {
     await openPage()
 
     expect(screen.getAllByRole('button', { name: /^Ask AI about/ })).toHaveLength(3)
-    expect(screen.getByText('Ready')).toBeInTheDocument()
+    expect(screen.getByText('Payslip is ready for questions')).toBeInTheDocument()
+    expect(screen.queryByText('Ready')).not.toBeInTheDocument()
     expect(screen.queryByText(/invalid|couldn’t|can’t/i)).not.toBeInTheDocument()
 
     await press('Ask AI about Bank statement')

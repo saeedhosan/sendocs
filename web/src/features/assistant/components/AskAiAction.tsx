@@ -1,5 +1,4 @@
-import { CheckIcon, SparklesIcon } from 'lucide-react'
-import { Badge } from '@/components/ui/badge'
+import { SparklesIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
 import type { QaStatus } from '@/features/requests/types'
@@ -12,36 +11,33 @@ export type AskAiActionProps = {
   onAsk: () => void
 }
 
-/** The Ask AI button of one file. Problems are explained in the chat it opens. */
+/**
+ * The Ask AI button of one file. It is filled once the file is ready, and
+ * problems are explained in the chat it opens.
+ */
 export function AskAiAction({ label, qaStatus, enabling, onAsk }: AskAiActionProps) {
   const preparing = enabling || isPreparing(qaStatus)
+  const ready = !preparing && qaStatus === 'ready'
 
   return (
-    <div className="flex items-center justify-center gap-2 min-h-8 text-xs text-ink-muted">
-      <span role="status" className="inline-flex items-center gap-1.5 empty:hidden">
-        {preparing ? (
-          <Badge variant="secondary">
-            <Spinner role="presentation" aria-label={undefined} />
-            Preparing for AI…
-          </Badge>
-        ) : qaStatus === 'ready' ? (
-          <Badge className="bg-green-50 text-green-700 dark:bg-green-950 dark:text-green-300">
-            <CheckIcon aria-hidden="true" />
-            Ready
-          </Badge>
-        ) : null}
+    <div className="flex items-center justify-center min-h-8">
+      {/* The button shows these by its look alone. */}
+      <span role="status" className="sr-only">
+        {preparing ? `Preparing ${label} for AI` : ready ? `${label} is ready for questions` : ''}
       </span>
-      {!preparing ? (
-        <Button
-          variant={qaStatus === 'ready' ? 'default' : 'outline'}
-          size="sm"
-          aria-label={`Ask AI about ${label}`}
-          onClick={onAsk}
-        >
+      <Button
+        variant={ready ? 'default' : 'outline'}
+        size="sm"
+        aria-label={`Ask AI about ${label}`}
+        onClick={onAsk}
+      >
+        {preparing ? (
+          <Spinner data-icon="inline-start" role="presentation" aria-label={undefined} />
+        ) : (
           <SparklesIcon aria-hidden="true" data-icon="inline-start" />
-          Ask AI
-        </Button>
-      ) : null}
+        )}
+        {preparing ? 'Preparing…' : 'Ask AI'}
+      </Button>
     </div>
   )
 }

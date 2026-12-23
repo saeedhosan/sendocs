@@ -177,7 +177,7 @@ export function RequestDetailPage() {
 
     setChatError(null)
 
-    if (item.document?.qaStatus === null) {
+    if (item.document?.qaStatus === null && enablingItemId !== item.id) {
       void enableAskAi(item)
     }
   }
