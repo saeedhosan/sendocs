@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Account\Controllers\AccountController;
 use App\Account\Controllers\AccountUsageController;
+use App\Assistant\Controllers\DocumentAssistantController;
 use App\Auth\Middleware\VerifyCsrfToken;
 use App\Billing\Controllers\CheckoutController;
 use App\Billing\Controllers\CustomerPortalController;
@@ -41,6 +42,10 @@ Route::post('requests/{requestId}/revoke', [DocumentRequestController::class, 'r
 Route::get('requests/{requestId}', [DocumentRequestController::class, 'show'])
     ->middleware('throttle:document-requests.read')
     ->name('requests.show');
+
+Route::post('requests/{requestId}/items/{itemId}/assistant', [DocumentAssistantController::class, 'enable'])
+    ->middleware([VerifyCsrfToken::class, 'throttle:document-requests.write'])
+    ->name('requests.items.assistant.enable');
 
 Route::delete('requests/{requestId}', [DocumentRequestController::class, 'destroy'])
     ->middleware([VerifyCsrfToken::class, 'throttle:document-requests.write'])

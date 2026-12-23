@@ -296,3 +296,28 @@ test('plan question quotas match the subscription contract', function (): void {
         ->and(Plan::Pro->assistantQuestionQuota())->toBe(300)
         ->and(Plan::Max->assistantQuestionQuota())->toBe(600);
 });
+
+test('does not allow an uploaded document into AI search until explicitly enabled', function (): void {
+    $owner   = User::factory()->create();
+    $request = DocumentRequest::query()->create([
+        'owner_id'   => $owner->getKey(),
+        'title'      => 'Not opted in',
+        'token_hash' => hash('sha256', Str::random(64)),
+        'expires_at' => now()->addDays(14),
+    ]);
+    $item = $request->items()->create(['label' => 'Private file', 'position' => 1]);
+    $item->document()->create([
+        'storage_key'   => 'private/not-enabled.pdf',
+        'original_name' => 'not-enabled.pdf',
+        'mime_type'     => 'application/pdf',
+        'size_bytes'    => 1024,
+        'sha256'        => hash('sha256', 'not-enabled'),
+        'uploaded_at'   => now(),
+    ]);
+
+    postAsAssistantOwner($owner, $request->getKey())
+        ->assertStatus(409)
+        ->assertJsonPath('error.code', 'qa_not_ready');
+
+    Http::assertNothingSent();
+});

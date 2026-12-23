@@ -819,6 +819,46 @@ paths:
         "429":
           $ref: "#/components/responses/RateLimited"
 
+  /api/v1/requests/{requestId}/items/{itemId}/assistant:
+    parameters:
+      - $ref: "#/components/parameters/RequestId"
+      - $ref: "#/components/parameters/ItemId"
+    post:
+      tags: [Document Requests]
+      operationId: enableDocumentAssistant
+      summary: Enable Ask AI for one uploaded document.
+      description: |
+        Explicitly opts in only the document attached to this request item. Documents
+        without an ingestion record, including future uploads, are never sent to the AI
+        service. Repeated calls are idempotent while ingestion is pending, processing,
+        ready, or unsupported. Calling again after a failed ingestion retries it.
+        Other owners' requests and items without a document return the same 404.
+      security: [{ sessionCookie: [] }, { csrfToken: [] }]
+      x-rate-limit: { limit: 120, window: 60, key: user }
+      responses:
+        "200":
+          description: The selected document is enabled; ingestion is pending or already has a status.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [documentId, qaStatus]
+                properties:
+                  documentId:
+                    type: string
+                    format: uuid
+                  qaStatus:
+                    type: string
+                    enum: [pending, processing, ready, failed, unsupported, stale]
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/CsrfFailed"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
   /api/v1/requests/{requestId}/items/{itemId}/document:
     parameters:
       - $ref: "#/components/parameters/RequestId"
