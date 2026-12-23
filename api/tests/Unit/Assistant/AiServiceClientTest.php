@@ -56,7 +56,8 @@ test('returns the answer response as a stream', function (): void {
     expect($response->header('Content-Type'))->toContain('text/event-stream');
 
     Http::assertSent(fn (Request $request): bool => $request->url() === 'http://ai:3001/v1/answer'
-        && $request->hasHeader('Authorization', 'Bearer test-service-token'));
+        && $request->hasHeader('Authorization', 'Bearer test-service-token')
+        && $request->hasHeader('Accept', 'text/event-stream'));
 });
 
 test('calls all idempotent deletion endpoints', function (): void {
@@ -131,4 +132,15 @@ test('refuses to call the service when its URL is not configured', function (): 
         ->toThrow(ApiException::class, 'The AI service is temporarily unavailable.');
 
     Http::assertNothingSent();
+});
+
+test('rejects an answer response that is not an event stream', function (): void {
+    Http::fake(['*' => Http::response(['message' => 'unexpected'], 200, ['Content-Type' => 'application/json'])]);
+
+    expect(fn () => app(AiServiceClient::class)->answer([
+        'requestId'   => '00000000-0000-4000-8000-000000000002',
+        'ownerId'     => '00000000-0000-4000-8000-000000000003',
+        'documentIds' => ['00000000-0000-4000-8000-000000000001'],
+        'question'    => 'What is the invoice total?',
+    ]))->toThrow(ApiException::class, 'The AI service is temporarily unavailable.');
 });
