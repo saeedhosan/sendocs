@@ -55,14 +55,14 @@ test('requeues an expired ingestion lease with a new generation', function (): v
 test('marks an expired ingestion failed after the maximum attempts', function (): void {
     Queue::fake();
 
-    $owner = User::factory()->create();
+    $owner   = User::factory()->create();
     $request = DocumentRequest::query()->create([
         'owner_id'   => $owner->getKey(),
         'title'      => 'Exhausted AI lease',
         'token_hash' => hash('sha256', bin2hex(random_bytes(32))),
         'expires_at' => now()->addDays(14),
     ]);
-    $item = $request->items()->create(['label' => 'Identity', 'position' => 1]);
+    $item     = $request->items()->create(['label' => 'Identity', 'position' => 1]);
     $document = $item->document()->create([
         'storage_key'   => 'private/exhausted.pdf',
         'original_name' => 'exhausted.pdf',

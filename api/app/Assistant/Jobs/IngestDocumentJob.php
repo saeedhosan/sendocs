@@ -50,7 +50,7 @@ final class IngestDocumentJob implements ShouldQueue
                 ->first();
 
             if (
-                $ingestion === null
+                $ingestion                                                  === null
                 || in_array($ingestion->status, ['pending', 'stale'], true) === false
                 || $ingestion->attempts >= self::MAX_ATTEMPTS
             ) {
@@ -83,9 +83,9 @@ final class IngestDocumentJob implements ShouldQueue
                 ->where('document_id', $this->documentId)
                 ->where('generation', $ingestion->generation)
                 ->update([
-                    'status'     => 'processing',
-                    'attempts'   => $attempt,
-                    'generation' => $generation,
+                    'status'      => 'processing',
+                    'attempts'    => $attempt,
+                    'generation'  => $generation,
                     'lease_until' => now()->addMinutes(15),
                     'updated_at'  => now(),
                 ]);
