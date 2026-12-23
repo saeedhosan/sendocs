@@ -185,7 +185,7 @@ describe('Ask AI on a file row', () => {
       'Try Ask AI again for Photo',
     ])
     expect(screen.getByText('AI couldn’t prepare this file')).toBeInTheDocument()
-    expect(screen.getByText('AI can’t read this file')).toBeInTheDocument()
+    expect(screen.getByText('Invalid file')).toBeInTheDocument()
 
     await press('Try Ask AI again for Photo')
     expect(calls('POST').map(([url]) => url)).toEqual([

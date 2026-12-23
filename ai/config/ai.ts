@@ -182,6 +182,26 @@ export default {
 
   /*
   |--------------------------------------------------------------------------
+  | Scans and Photos
+  |--------------------------------------------------------------------------
+  |
+  | A PDF without text and a photo are read by the chat model of the
+  | default provider, which must accept files. These limits bound the cost
+  | and time of one file; a file over them is unsupported. 14 MB stays
+  | under a 20 MB provider request once the file is base64-encoded. The timeout is in
+  | seconds and must stay below the API's ingest timeout.
+  |
+  */
+
+  scans: {
+    maxPages: 20,
+    maxBytes: 14 * 1024 * 1024,
+    maxOutputTokens: 16_000,
+    timeout: 90,
+  },
+
+  /*
+  |--------------------------------------------------------------------------
   | Retrieval
   |--------------------------------------------------------------------------
   |

@@ -30,7 +30,8 @@ final class IngestDocumentJob implements ShouldQueue
 
     public int $tries = self::MAX_ATTEMPTS;
 
-    public int $timeout = 75;
+    /** Above the client's ingest timeout, below the queue's retry_after. */
+    public int $timeout = 260;
 
     /** @var list<int> */
     public array $backoff = [30, 120];

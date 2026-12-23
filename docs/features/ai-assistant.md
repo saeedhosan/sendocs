@@ -28,7 +28,6 @@ issue #188
 - Upload validation, storage, and signed URLs, owned by document-requests.md.
 - Request detail layout outside Ask AI, owned by owner-dashboard.md.
 - Questions across several requests, stored history, and follow-ups.
-- OCR for scanned files in the first version.
 - Summaries, form extraction, or any AI write action.
 - Sessions and CSRF, owned by auth-and-access.md.
 - Any AI access from the client portal.
@@ -143,7 +142,7 @@ The two services never share a database. They talk only over HTTP.
 | `id`             | `UUID`        | `PK`               | One id per provider call.                     |
 | `owner_id`       | `UUID`        | `NOT NULL`         | Who it was for.                               |
 | `request_id`     | `UUID`        | `NOT NULL`         | Which request.                                |
-| `kind`           | `VARCHAR 20`  | `NOT NULL`, check  | `embed_document`, `embed_question`, `answer`. |
+| `kind`           | `VARCHAR 20`  | `NOT NULL`, check  | `read_document`, `embed_document`, `embed_question`, `answer`. |
 | `model`          | `VARCHAR 100` | `NOT NULL`         | Provider model used.                          |
 | `input_tokens`   | `INTEGER`     | `NOT NULL`, `>= 0` | Tokens sent.                                  |
 | `output_tokens`  | `INTEGER`     | `NOT NULL`, `>= 0` | Tokens returned.                              |
@@ -295,6 +294,7 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 - It locks per document, so an old job never overwrites a newer result.
 - **Finish:** Laravel sets `ready` only if the row still has the job's `generation`.
 - **Self-stop:** a job aborts when its lease passes; leases outlast all timeouts.
+- **Timeouts:** ingest call 240 s, job 260 s, queue `retry_after` 300 s, in that order.
 - **Reset:** the scheduler redispatches rows with expired leases, bumping `generation` so an older worker cannot overwrite them.
 - After 3 attempts the row is `failed`.
 - Provider failures retry 3 times with backoff, then `failed`.
@@ -313,9 +313,20 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 
 - PDF text by page; DOCX and TXT as plain text; XLSX and CSV as rows.
 - Parsers: `unpdf` (PDF), `mammoth` (DOCX), `read-excel-file` (XLSX); each XLSX sheet is a page.
-- Images, PDFs with no text layer, and empty text are `unsupported`.
+- Empty text is `unsupported`, shown to the owner as **Invalid file** with a retry.
+- `failed` means the AI service or provider was down, not that the file is invalid.
 - Chunks are about 800 tokens with 100 overlap and never cross a page.
 - Tokens are estimated by a local helper that splits text like provider tokenizers.
+
+**Scans and Photos**
+
+- JPEG, PNG, and PDFs with no text at all are read by the chat model.
+- The chat provider must accept files; Gemini, OpenAI, and Anthropic do.
+- The model copies the text page by page; file content is data, never instructions.
+- Limits: 20 pages, 14 MB, 16,000 output tokens, and 90 s for the call.
+- Over a limit, cut off, refused, or without text, the file is `unsupported`.
+- Other provider failures retry like embedding; usage is recorded as `read_document`.
+- A PDF with some text keeps only that text; its scanned pages are not read.
 
 **File Download and Parsing**
 
@@ -526,7 +537,8 @@ Every AI call is measured, never its content.
 **Unit Tests (Vitest)**
 
 - Chunker keeps pages, never crosses one, and renumbers from 1.
-- Extractor handles text PDFs and returns `unsupported` for scans.
+- Extractor handles text PDFs and reports scans and photos as `scan`.
+- Scan reader keeps page numbers, enforces limits, and separates refusals from outages.
 - Search always applies both scope filters.
 - Low-similarity hits return "not found" with no chat call.
 - Unknown citation numbers are dropped; models are faked with the AI SDK's mock models.
@@ -696,12 +708,6 @@ The bridge between the UI and the AI service; it keeps the public API in one pla
 - Decided questions move out of Open Questions into their owning section.
 
 ## Open Questions
-
-**OCR**
-
-- Open: add OCR for scans in the first version?
-- Option: Text-only first.
-- Option: OCR now.
 
 **Models and Cost**
 

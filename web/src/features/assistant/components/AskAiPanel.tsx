@@ -49,7 +49,7 @@ export function AskAiPanel({
                 AI is reading this file. The chat opens when it is ready.
               </>
             ) : qaStatus === 'unsupported' ? (
-              'AI can’t read this file. Scans and images have no text to read.'
+              'Invalid file. AI found no text it can read, or the file is damaged or too long.'
             ) : (
               'AI couldn’t prepare this file.'
             )}

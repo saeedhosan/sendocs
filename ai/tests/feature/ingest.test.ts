@@ -1,15 +1,18 @@
 import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 
-import { MockEmbeddingModelV4 } from 'ai/test'
+import { APICallError } from 'ai'
+import { MockEmbeddingModelV4, MockLanguageModelV4 } from 'ai/test'
 import { eq } from 'drizzle-orm'
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { documentChunks } from '../../app/models/document-chunk.js'
+import { usageEvents } from '../../app/models/usage-event.js'
 import { models, useModels } from '../../app/providers/ai.js'
 import { db } from '../../app/providers/database.js'
 import { deleteChunks } from '../../app/services/chunk-store.js'
 import { buildApp } from '../../bootstrap/app.js'
+import { png } from '../fixtures/images.js'
 
 const token = 'test-service-token'
 const vector = Array.from({ length: 1536 }, () => 0.01)
@@ -34,6 +37,30 @@ function useEmbeddings(fail = false): MockEmbeddingModelV4 {
 
   return embedding
 }
+
+function useReader(reply: string | Error, finish: 'stop' | 'length' = 'stop'): MockLanguageModelV4 {
+  const chat = new MockLanguageModelV4({
+    doGenerate: () =>
+      reply instanceof Error
+        ? Promise.reject(reply)
+        : Promise.resolve({
+            content: [{ type: 'text', text: reply }],
+            finishReason: { unified: finish, raw: finish },
+            usage: {
+              inputTokens: { total: 300, noCache: 300, cacheRead: undefined, cacheWrite: undefined },
+              outputTokens: { total: 20, text: 20, reasoning: undefined },
+            },
+            warnings: [],
+          }),
+  })
+
+  useModels({ ...models(), chat })
+
+  return chat
+}
+
+const providerError = (statusCode: number, message = 'provider error'): APICallError =>
+  new APICallError({ message, url: 'https://provider.test', requestBodyValues: {}, statusCode, isRetryable: false })
 
 function payload(overrides: Record<string, unknown> = {}) {
   return {
@@ -134,6 +161,56 @@ describe('POST /v1/ingest', () => {
     ])
   })
 
+  it('reads a scanned PDF with the chat model and records its usage', async () => {
+    const chat = useReader('<<<PAGE 1>>>\nRent is 1200 USD per month.')
+    serve(readFileSync(new URL('../fixtures/scanned.pdf', import.meta.url)))
+    const body = payload({ mimeType: 'application/pdf', maxBytes: 100_000 })
+
+    const response = await ingest(body)
+    const rows = await chunksOf(body.documentId)
+    const usage = await db().select().from(usageEvents).where(eq(usageEvents.requestId, body.requestId))
+
+    expect(response.json()).toMatchObject({ status: 'ready', chunks: 1 })
+    expect(rows[0]).toMatchObject({ page: 1, content: 'Rent is 1200 USD per month.' })
+    expect(JSON.stringify(chat.doGenerateCalls[0]?.prompt)).toContain('application/pdf')
+    expect(usage.find((event) => event.kind === 'read_document')).toMatchObject({ inputTokens: 300, outputTokens: 20, status: 'ok' })
+  })
+
+  it('reads a photo with the chat model', async () => {
+    useReader('Passport number X123')
+    serve(png)
+    const body = payload({ mimeType: 'image/png' })
+
+    expect((await ingest(body)).json()).toMatchObject({ status: 'ready', chunks: 1 })
+    expect((await chunksOf(body.documentId))[0]).toMatchObject({ page: 1, content: 'Passport number X123' })
+  })
+
+  it.each([
+    ['without text', 'NO_TEXT', 'stop'],
+    ['cut off at the token limit', 'Half of the te', 'length'],
+    ['refused by the provider', providerError(400), 'stop'],
+  ] as const)('reports a photo %s as unsupported', async (_name, reply, finish) => {
+    useReader(reply, finish)
+    serve(png)
+    const body = payload({ mimeType: 'image/png' })
+
+    expect((await ingest(body)).json()).toMatchObject({ status: 'unsupported', chunks: 0 })
+    expect(await chunksOf(body.documentId)).toHaveLength(0)
+  })
+
+  it.each([
+    ['is down', providerError(503)],
+    ['rejects the API key', providerError(400, 'API key not valid. Please pass a valid API key.')],
+  ])('answers 503 for a photo when the provider %s', async (_name, error) => {
+    useReader(error)
+    serve(png)
+
+    const response = await ingest(payload({ mimeType: 'image/png' }))
+
+    expect(response.statusCode).toBe(503)
+    expect(response.json()).toMatchObject({ error: { code: 'ai_unavailable' } })
+  })
+
   it('embeds all chunks of a document in batches', async () => {
     const embedding = useEmbeddings()
     serve(Array.from({ length: 3000 }, (_, index) => `word${String(index)}`).join(' '))
@@ -148,7 +225,7 @@ describe('POST /v1/ingest', () => {
   })
 
   it.each([
-    ['an unsupported type', 'PNG', { mimeType: 'image/png' }],
+    ['a file that is not the image it claims', 'PNG', { mimeType: 'image/png' }],
     ['an empty file', '   ', {}],
     ['a file over the size limit', 'x'.repeat(2048), {}],
   ])('reports %s as unsupported with no chunks or embedding call', async (_name, file, overrides) => {

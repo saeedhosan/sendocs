@@ -1,7 +1,7 @@
 import { sql } from 'drizzle-orm'
 import { bigint, check, index, integer, pgTable, timestamp, uuid, varchar } from 'drizzle-orm/pg-core'
 
-export const usageEventKinds = ['embed_document', 'embed_question', 'answer'] as const
+export const usageEventKinds = ['read_document', 'embed_document', 'embed_question', 'answer'] as const
 
 export const usageEventStatuses = ['ok', 'failed', 'not_found'] as const
 
@@ -29,7 +29,7 @@ export const usageEvents = pgTable(
   (table) => [
     index('ai_usage_events_owner_id_created_at_index').on(table.ownerId, table.createdAt),
     index('ai_usage_events_created_at_index').on(table.createdAt),
-    check('ai_usage_events_kind_check', sql`${table.kind} in ('embed_document', 'embed_question', 'answer')`),
+    check('ai_usage_events_kind_check', sql`${table.kind} in ('read_document', 'embed_document', 'embed_question', 'answer')`),
     check('ai_usage_events_status_check', sql`${table.status} in ('ok', 'failed', 'not_found')`),
     check('ai_usage_events_input_tokens_check', sql`${table.inputTokens} >= 0`),
     check('ai_usage_events_output_tokens_check', sql`${table.outputTokens} >= 0`),

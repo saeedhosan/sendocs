@@ -1,4 +1,4 @@
-import { CheckIcon, SparklesIcon } from 'lucide-react'
+import { CheckIcon, CircleAlertIcon, SparklesIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
 import type { QaStatus } from '@/features/requests/types'
@@ -30,7 +30,10 @@ export function AskAiAction({ label, qaStatus, enabling, onAsk }: AskAiActionPro
             Ready
           </>
         ) : qaStatus === 'unsupported' ? (
-          'AI can’t read this file'
+          <>
+            <CircleAlertIcon aria-hidden="true" className="size-3.5 text-destructive" />
+            Invalid file
+          </>
         ) : qaStatus === 'failed' ? (
           'AI couldn’t prepare this file'
         ) : null}
