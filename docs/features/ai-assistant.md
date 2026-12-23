@@ -61,6 +61,7 @@ Owner Opens a Cited File Through Its Signed URL
 
 - Ask AI button on each uploaded file; pressing it enables only that file.
 - Ask AI chat: one text field, a send button, and the streamed answer.
+- The chat is a panel on the right, full screen on mobile; it opens when a requested file is ready.
 - Citation list: item label, file name, and page.
 - Per-item badge: processing, ready, failed, or not supported.
 

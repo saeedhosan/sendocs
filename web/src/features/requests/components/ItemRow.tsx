@@ -8,6 +8,7 @@ export type ItemRowProps = {
     requestId: string;
     item: RequestItem;
     onQaStatusChange: (documentId: string, qaStatus: QaStatus) => void;
+    onOpenChat: () => void;
     onDelete: (item: RequestItem) => void;
     onDownload: (item: RequestItem) => void;
 };
@@ -16,6 +17,7 @@ export function ItemRow({
     requestId,
     item,
     onQaStatusChange,
+    onOpenChat,
     onDelete,
     onDownload,
 }: ItemRowProps) {
@@ -44,6 +46,7 @@ export function ItemRow({
                             label={item.label}
                             qaStatus={file.qaStatus}
                             onStatusChange={onQaStatusChange}
+                            onOpenChat={onOpenChat}
                         />
                     </div>
                     {file.downloadUrl ? (

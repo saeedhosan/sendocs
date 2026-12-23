@@ -14,20 +14,30 @@ export type AskAiActionProps = {
   label: string
   qaStatus: QaStatus | null
   onStatusChange: (documentId: string, qaStatus: QaStatus) => void
+  onOpenChat: () => void
 }
 
-/** The Ask AI button of one file, replaced by its progress once pressed. */
+/**
+ * The Ask AI button of one file. The first press prepares the file and shows
+ * its progress; once ready, the button opens the chat.
+ */
 export function AskAiAction({
   requestId,
   itemId,
   label,
   qaStatus,
   onStatusChange,
+  onOpenChat,
 }: AskAiActionProps) {
   const [busy, setBusy] = useState(false)
   const preparing = busy || isPreparing(qaStatus)
 
-  async function enable() {
+  async function press() {
+    if (qaStatus === 'ready') {
+      onOpenChat()
+      return
+    }
+
     setBusy(true)
 
     try {
@@ -51,7 +61,7 @@ export function AskAiAction({
         ) : qaStatus === 'ready' ? (
           <>
             <CheckIcon aria-hidden="true" className="size-3.5 text-green-700 dark:text-green-300" />
-            Ready for questions
+            Ready
           </>
         ) : qaStatus === 'unsupported' ? (
           'AI can’t read this file'
@@ -59,14 +69,14 @@ export function AskAiAction({
           'AI couldn’t prepare this file'
         ) : null}
       </span>
-      {!preparing && (qaStatus === null || qaStatus === 'failed') ? (
+      {!preparing && qaStatus !== 'unsupported' ? (
         <Button
-          variant="outline"
+          variant={qaStatus === 'ready' ? 'default' : 'outline'}
           size="sm"
           aria-label={
             qaStatus === 'failed' ? `Try Ask AI again for ${label}` : `Ask AI about ${label}`
           }
-          onClick={() => void enable()}
+          onClick={() => void press()}
         >
           {qaStatus === 'failed' ? (
             'Try again'

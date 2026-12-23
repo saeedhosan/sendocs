@@ -1,0 +1,153 @@
+import { act, render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { MemoryRouter } from 'react-router-dom'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { AskAiChat } from '@/features/assistant/components/AskAiChat'
+import type { QaStatus, RequestItem } from '@/features/requests/types'
+
+const fetchMock = vi.fn<typeof fetch>()
+let stream: ReadableStreamDefaultController<Uint8Array>
+
+function item(id: string, label: string, qaStatus: QaStatus): RequestItem {
+  return {
+    id,
+    label,
+    position: 1,
+    state: 'uploaded',
+    document: {
+      id: `doc-${id}`,
+      originalName: `${id}.pdf`,
+      mimeType: 'application/pdf',
+      sizeBytes: 1000,
+      uploadedAt: '2026-06-01T11:00:00Z',
+      downloadUrl: null,
+      qaStatus,
+    },
+  }
+}
+
+function emit(event: string, data: unknown) {
+  return act(async () => {
+    stream.enqueue(
+      new TextEncoder().encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`),
+    )
+  })
+}
+
+function cite(n: number, page: number | null) {
+  return emit('citation', { n, itemId: 'i1', itemLabel: 'Bank statement', originalName: 'i1.pdf', page })
+}
+
+async function ask(question = 'What is the total?') {
+  const user = userEvent.setup()
+  render(
+    <MemoryRouter>
+      <AskAiChat
+        requestId="r1"
+        items={[item('i1', 'Bank statement', 'ready'), item('i2', 'Payslip', 'processing')]}
+        open
+        onOpenChange={() => undefined}
+      />
+    </MemoryRouter>,
+  )
+  await user.type(screen.getByLabelText('Your question'), `${question}{Enter}`)
+
+  return user
+}
+
+beforeEach(() => {
+  fetchMock.mockReset()
+  fetchMock.mockImplementation(
+    async () =>
+      new Response(
+        new ReadableStream<Uint8Array>({
+          start(controller) {
+            stream = controller
+          },
+        }),
+      ),
+  )
+  vi.stubGlobal('fetch', fetchMock)
+})
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
+
+describe('AskAiChat', () => {
+  it('streams the answer and lists only the cited sources', async () => {
+    await ask()
+
+    expect(fetchMock.mock.calls[0]?.[0]).toBe('/api/v1/requests/r1/questions')
+    expect(fetchMock.mock.calls[0]?.[1]?.body).toBe('{"question":"What is the total?"}')
+    expect(screen.getByText('Answers use: Bank statement')).toBeInTheDocument()
+    expect(screen.getByText('Files still being prepared are not searched yet.')).toBeInTheDocument()
+    expect(screen.getByText('Reading your files…')).toBeInTheDocument()
+
+    await cite(1, 2)
+    await cite(2, 5)
+    await emit('token', { text: 'It is ' })
+    expect(screen.getByText('It is')).toBeInTheDocument()
+    expect(screen.queryByRole('list', { name: 'Sources' })).not.toBeInTheDocument()
+
+    await emit('token', { text: '$120 [1].' })
+    await emit('done', { found: true, citations: [1] })
+    expect(screen.getByText('It is $120 [1].')).toBeInTheDocument()
+    expect(screen.getAllByRole('listitem').map((entry) => entry.textContent)).toEqual([
+      '[1] Bank statement · i1.pdf · page 2',
+    ])
+  })
+
+  it('renders model output as text, never as markup', async () => {
+    await ask()
+    await emit('token', { text: '<img src=x onerror=alert(1)> [site](https://evil.test)' })
+
+    expect(screen.getByText('<img src=x onerror=alert(1)> [site](https://evil.test)')).toBeInTheDocument()
+    expect(screen.queryByRole('img')).not.toBeInTheDocument()
+    expect(screen.queryByRole('link')).not.toBeInTheDocument()
+  })
+
+  it('withdraws streamed text when nothing in the files supports it', async () => {
+    await ask()
+    await emit('token', { text: 'A guess' })
+    await emit('done', { found: false, citations: [] })
+
+    expect(screen.getByText('I couldn’t find this in the uploaded files.')).toBeInTheDocument()
+    expect(screen.queryByText('A guess')).not.toBeInTheDocument()
+  })
+
+  it.each([
+    ['an error event', () => emit('error', { error: { code: 'ai_unavailable', message: 'The answer could not be completed.' } })],
+    ['a dropped stream', () => act(async () => stream.close())],
+  ])('keeps the partial answer as incomplete after %s, and can retry', async (_name, end) => {
+    const user = await ask()
+    await emit('token', { text: 'It is' })
+    await end()
+
+    expect(screen.getByText('It is')).toBeInTheDocument()
+    expect(screen.getByText(/This answer is incomplete/)).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(fetchMock.mock.calls[1]?.[1]?.body).toBe('{"question":"What is the total?"}')
+  })
+
+  it('links to billing when the question quota is used up', async () => {
+    fetchMock.mockResolvedValue(
+      new Response(
+        JSON.stringify({ error: { code: 'question_quota_exhausted', message: 'Quota used.' } }),
+        { status: 409 },
+      ),
+    )
+    await ask()
+
+    expect(await screen.findByText('Quota used.')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'View plans' })).toHaveAttribute('href', '/account/billing')
+    expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument()
+  })
+
+  it('does not send a blank question', async () => {
+    await ask('   ')
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+})

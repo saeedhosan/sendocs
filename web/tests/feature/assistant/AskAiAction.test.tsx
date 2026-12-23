@@ -125,7 +125,8 @@ describe('Ask AI on a file row', () => {
 
     serve(item('i1', 'Bank statement', 'ready'), item('i2', 'Payslip', null))
     await advance(3_000)
-    expect(screen.getByText('Ready for questions')).toBeInTheDocument()
+    expect(screen.getByText('Ready')).toBeInTheDocument()
+    expect(screen.getByRole('dialog', { name: 'Ask AI' })).toBeInTheDocument()
 
     const settled = calls('GET').length
     await advance(60_000)
@@ -164,7 +165,9 @@ describe('Ask AI on a file row', () => {
     enable = () => json({ documentId: 'doc-i1', qaStatus: 'pending' })
     await openPage()
 
-    expect(screen.queryByRole('button', { name: /^Ask AI about/ })).not.toBeInTheDocument()
+    expect(
+      screen.getAllByRole('button', { name: /^Ask AI about/ }).map((button) => button.getAttribute('aria-label')),
+    ).toEqual(['Ask AI about Payslip'])
     expect(screen.getByText('AI can’t read this file')).toBeInTheDocument()
     await press('Try Ask AI again for Bank statement')
     expect(screen.getByText('Preparing for AI…')).toBeInTheDocument()

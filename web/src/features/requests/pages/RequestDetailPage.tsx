@@ -1,15 +1,17 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { ErrorState, LoadingState } from '../../../components/feedback'
 import { LinkOffIcon, TrashIcon } from '../../../components/icons'
 import { PageHeader } from "@/components/PageHeader"
 import { Progress } from "@/components/ui/progress"
 import { toast } from "@/components/ui/toast"
+import { AskAiChat } from '@/features/assistant/components/AskAiChat'
 import { useQaStatusPolling } from '@/features/assistant/hooks/useQaStatusPolling'
 import { mergeQaStatus } from '@/features/assistant/status'
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { ApiError } from '../../../lib/api/client'
+import { cn } from '../../../lib/cn'
 import { errorMessage } from '../../../lib/api/errors'
 import { formatDate } from '../../../lib/format'
 import { progressIndicatorClass } from '../../../lib/progressStyles'
@@ -50,6 +52,10 @@ export function RequestDetailPage() {
   )
   const [confirm, setConfirm] = useState<ConfirmState>(null)
   const [busy, setBusy] = useState(false)
+  const [chatOpen, setChatOpen] = useState(false)
+  // Files the owner pressed Ask AI on during this visit; the chat opens by
+  // itself when the first of them is ready.
+  const awaitedDocuments = useRef(new Set<string>())
 
   const load = useCallback(
     (requestId: string) => {
@@ -82,6 +88,15 @@ export function RequestDetailPage() {
   }, [id, load])
 
   const mergeItems = useCallback((latest: RequestItem[]) => {
+    const awaited = awaitedDocuments.current
+
+    if (
+      latest.some(({ document }) => document?.qaStatus === 'ready' && awaited.has(document.id))
+    ) {
+      awaited.clear()
+      setChatOpen(true)
+    }
+
     // Only statuses are merged, so a slow poll cannot undo a delete or revoke.
     setRequest((current) =>
       current && { ...current, items: mergeQaStatus(current.items, latest) },
@@ -135,6 +150,7 @@ export function RequestDetailPage() {
   }
 
   function updateQaStatus(documentId: string, qaStatus: QaStatus) {
+    awaitedDocuments.current.add(documentId)
     setRequest((current) =>
       current === null
         ? current
@@ -188,7 +204,13 @@ export function RequestDetailPage() {
   }
 
   return (
-    <div className="flex flex-col gap-6 mb-20">
+    <div
+      className={cn(
+        'flex flex-col gap-6 mb-20',
+        // Make room for the chat, less the space already beside the column.
+        chatOpen && 'lg:mr-[max(0rem,calc(25rem-(100vw-100%)/2))]',
+      )}
+    >
       <PageHeader
         back={{ to: '/dashboard', label: 'Back to requests' }}
         title={request.title}
@@ -267,6 +289,7 @@ export function RequestDetailPage() {
           requestId={request.id}
           items={request.items}
           onQaStatusChange={updateQaStatus}
+          onOpenChat={() => setChatOpen(true)}
           onDeleteDocument={(item) =>
             setConfirm({ kind: 'delete-document', item })
           }
@@ -279,6 +302,14 @@ export function RequestDetailPage() {
           </p>
         ) : null}
       </section>
+
+      <AskAiChat
+        key={request.id}
+        requestId={request.id}
+        items={request.items}
+        open={chatOpen}
+        onOpenChange={setChatOpen}
+      />
 
       <ConfirmDialog
         open={confirm !== null}

@@ -1,0 +1,102 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { ApiError } from '@/lib/api/client'
+import { errorMessage } from '@/lib/api/errors'
+import { assistantApi, type AnswerEvent, type Citation } from '../api'
+
+export type Exchange = {
+  id: number
+  question: string
+  answer: string
+  citations: Citation[]
+  /** `incomplete`: failed after some text; `failed`: failed before any. */
+  status: 'streaming' | 'answered' | 'not_found' | 'incomplete' | 'failed'
+  error: { code: string; message: string } | null
+}
+
+const interrupted = {
+  code: 'ai_unavailable',
+  message: 'The answer could not be completed.',
+}
+
+function fail(exchange: Exchange, error: Exchange['error']): Exchange {
+  return {
+    ...exchange,
+    citations: [],
+    status: exchange.answer === '' ? 'failed' : 'incomplete',
+    error,
+  }
+}
+
+function applyEvent(exchange: Exchange, { event, data }: AnswerEvent): Exchange {
+  if (exchange.status !== 'streaming') {
+    return exchange
+  }
+
+  switch (event) {
+    case 'citation':
+      return { ...exchange, citations: [...exchange.citations, data] }
+    case 'token':
+      return { ...exchange, answer: exchange.answer + data.text }
+    case 'done':
+      return data.found
+        ? {
+            ...exchange,
+            status: 'answered',
+            citations: exchange.citations.filter(({ n }) => data.citations.includes(n)),
+          }
+        : // Text streams before the verdict, so an unsupported answer is withdrawn.
+          { ...exchange, status: 'not_found', answer: '', citations: [] }
+    case 'error':
+      return fail(exchange, data.error)
+    default:
+      return exchange
+  }
+}
+
+/** The questions of this visit. Nothing is stored; each is answered on its own. */
+export function useConversation(requestId: string) {
+  const [exchanges, setExchanges] = useState<Exchange[]>([])
+  const controller = useRef<AbortController | null>(null)
+  const nextId = useRef(1)
+  const streaming = exchanges.some(({ status }) => status === 'streaming')
+
+  useEffect(() => () => controller.current?.abort(), [])
+
+  const ask = useCallback(
+    async (question: string) => {
+      const id = nextId.current++
+      const { signal } = (controller.current = new AbortController())
+
+      function update(change: (exchange: Exchange) => Exchange) {
+        if (!signal.aborted) {
+          setExchanges((all) => all.map((entry) => (entry.id === id ? change(entry) : entry)))
+        }
+      }
+
+      setExchanges((all) => [
+        ...all,
+        { id, question, answer: '', citations: [], status: 'streaming', error: null },
+      ])
+
+      try {
+        await assistantApi.ask(requestId, question, signal, (event) =>
+          update((entry) => applyEvent(entry, event)),
+        )
+        // The stream closed without a final event.
+        update((entry) => (entry.status === 'streaming' ? fail(entry, interrupted) : entry))
+      } catch (error) {
+        update((entry) =>
+          fail(
+            entry,
+            error instanceof ApiError
+              ? { code: error.code, message: errorMessage(error) }
+              : interrupted,
+          ),
+        )
+      }
+    },
+    [requestId],
+  )
+
+  return { exchanges, streaming, ask }
+}
