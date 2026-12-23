@@ -76,17 +76,17 @@ final readonly class QuestionService
                     }
                 }
 
-                if ($terminal === false && $buffer !== '' && connection_aborted() === false) {
+                if ($terminal === false && $buffer !== '' && connection_aborted() === 0) {
                     $terminal = $this->relayFrame($buffer, $documents, $seenCitations, $owner, $request);
                 }
 
-                if (! $terminal && ! connection_aborted()) {
+                if (! $terminal && connection_aborted() === 0) {
                     $this->emitUnavailable();
                 }
             } catch (Throwable $throwable) {
                 report($throwable);
 
-                if (! connection_aborted()) {
+                if (connection_aborted() === 0) {
                     $this->emitUnavailable();
                 }
             } finally {
