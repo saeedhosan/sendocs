@@ -29,7 +29,7 @@ final readonly class RevokeRequest
                 $request->save();
             }
 
-            return $request->load('items');
+            return $request->load('items.document.ingestion');
         });
     }
 }

@@ -197,7 +197,7 @@ The two services never share a database. They talk only over HTTP.
 - **Response:** `200` - `text/event-stream`
 - **Failure:** `401`, `403`, `404`, `409`, `422`, `429`, `503` - see Error Handling
 
-**GET /api/v1/requests/{id}** - Existing; per-document `qaStatus` is added separately in issue #224.
+**GET /api/v1/requests/{id}** - Existing; each `document` carries `qaStatus`, its ingestion status, or `null` when Ask AI is not enabled for it.
 
 **Stream Events**
 
