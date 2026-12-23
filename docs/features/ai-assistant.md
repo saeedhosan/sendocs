@@ -61,6 +61,9 @@ Owner Downloads a Cited File Through Its Signed URL
 - Ask AI button on each uploaded file; it opens the chat and sends nothing.
 - The first question enables only that file, waits until it is ready, then is answered.
 - Ask AI chat: one text field, a send button, and the streamed answer.
+- A microphone button writes spoken words in the text field; the owner checks and sends them.
+- The browser turns speech into text; Sendocs never receives audio. Its maker may.
+- Browsers without speech recognition show no microphone button.
 - The chat is a panel on the right, full screen on mobile.
 - Files are never previewed in the app, for security; owners can only download them.
 - Citation list: item label, file name, and page; pressing a source downloads the file.

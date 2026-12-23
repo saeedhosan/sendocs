@@ -1,5 +1,5 @@
 import { Dialog as DialogPrimitive } from '@base-ui/react/dialog'
-import { SendIcon, XIcon } from 'lucide-react'
+import { MicIcon, SendIcon, SquareIcon, XIcon } from 'lucide-react'
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import { Button } from '@/components/ui/button'
 import {
@@ -12,6 +12,7 @@ import {
 import type { QaStatus, RequestDocument, RequestItem } from '@/features/requests/types'
 import { MAX_QUESTION_LENGTH, type Citation } from '../api'
 import { useConversation, type Conversation } from '../hooks/useConversation'
+import { useVoiceInput } from '../hooks/useVoiceInput'
 import { ChatExchange } from './ChatExchange'
 
 export type AskAiPanelProps = {
@@ -96,6 +97,11 @@ function Chat({
 }) {
   const [question, setQuestion] = useState('')
   const endRef = useRef<HTMLDivElement>(null)
+  // What was typed before speaking; spoken words are added after it.
+  const typed = useRef('')
+  const voice = useVoiceInput((spoken) =>
+    setQuestion(`${typed.current}${spoken}`.slice(0, MAX_QUESTION_LENGTH)),
+  )
   const canSend = question.trim() !== '' && !streaming
 
   useEffect(() => {
@@ -104,9 +110,22 @@ function Chat({
 
   function submit() {
     if (canSend) {
+      voice.cancel()
       void ask(question.trim())
       setQuestion('')
     }
+  }
+
+  function toggleVoice() {
+    if (voice.listening) {
+      voice.stop()
+    } else {
+      typed.current = question.trim() === '' ? '' : `${question.trimEnd()} `
+      voice.start()
+    }
+
+    // So that Enter sends the spoken question.
+    inputRef.current?.focus()
   }
 
   return (
@@ -155,9 +174,12 @@ function Chat({
             value={question}
             maxLength={MAX_QUESTION_LENGTH}
             aria-label="Your question"
-            placeholder="Ask about this file"
+            placeholder={voice.listening ? 'Listening…' : 'Ask about this file'}
             className="flex-1 min-w-0 resize-none rounded-lg border border-input bg-transparent px-2.5 py-1.5 text-base outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 md:text-sm"
-            onChange={(event) => setQuestion(event.target.value)}
+            onChange={(event) => {
+              voice.cancel()
+              setQuestion(event.target.value)
+            }}
             onKeyDown={(event) => {
               if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
                 event.preventDefault()
@@ -165,12 +187,30 @@ function Chat({
               }
             }}
           />
+          {voice.supported ? (
+            <Button
+              type="button"
+              variant={voice.listening ? 'destructive' : 'outline'}
+              size="icon-lg"
+              aria-label={voice.listening ? 'Stop listening' : 'Use your voice'}
+              onClick={toggleVoice}
+            >
+              {voice.listening ? <SquareIcon /> : <MicIcon />}
+            </Button>
+          ) : null}
           <Button type="submit" size="icon-lg" aria-label="Send question" disabled={!canSend}>
             <SendIcon />
           </Button>
         </div>
+        {voice.error !== null ? (
+          <p role="alert" className="text-xs text-danger-text">
+            {voice.error}
+          </p>
+        ) : null}
         <p className="text-xs text-ink-muted">
-          Answers come from your client’s file. Check them against the original.
+          {voice.listening
+            ? 'Listening. Your browser may send your voice to its maker to turn it into text.'
+            : 'Answers come from your client’s file. Check them against the original.'}
         </p>
       </form>
     </>

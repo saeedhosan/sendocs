@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -180,5 +180,104 @@ describe('Ask AI chat', () => {
   it('does not send a blank question', async () => {
     await ask('   ')
     expect(fetchMock).not.toHaveBeenCalled()
+  })
+})
+
+describe('Voice prompt', () => {
+  class FakeRecognition {
+    static current: FakeRecognition
+    lang = ''
+    interimResults = false
+    onresult: ((event: unknown) => void) | null = null
+    onerror: ((event: unknown) => void) | null = null
+    onend: (() => void) | null = null
+    start = vi.fn()
+    stop = vi.fn(() => this.onend?.())
+    abort = vi.fn()
+
+    constructor() {
+      FakeRecognition.current = this
+    }
+
+    hear(...parts: string[]) {
+      act(() => this.onresult?.({ results: parts.map((transcript) => [{ transcript }]) }))
+    }
+  }
+
+  function open() {
+    return render(
+      <MemoryRouter>
+        <Chat />
+      </MemoryRouter>,
+    )
+  }
+
+  function press(name: string) {
+    fireEvent.click(screen.getByRole('button', { name }))
+  }
+
+  it('is not offered where the browser cannot do it', () => {
+    open()
+    expect(screen.queryByRole('button', { name: 'Use your voice' })).not.toBeInTheDocument()
+  })
+
+  it('adds spoken words to the question and sends only when asked to', () => {
+    vi.stubGlobal('webkitSpeechRecognition', FakeRecognition)
+    open()
+    const input = screen.getByLabelText('Your question')
+    fireEvent.change(input, { target: { value: 'Tell me' } })
+    press('Use your voice')
+    expect(screen.getByText(/^Listening\. Your browser may send/)).toBeInTheDocument()
+
+    FakeRecognition.current.hear('what is')
+    FakeRecognition.current.hear('what is', ' the total')
+    expect(input).toHaveValue('Tell me what is the total')
+
+    press('Stop listening')
+    expect(screen.getByRole('button', { name: 'Use your voice' })).toBeInTheDocument()
+    expect(input).toHaveFocus()
+    expect(fetchMock).not.toHaveBeenCalled()
+
+    press('Send question')
+    expect(fetchMock.mock.calls[0]?.[1]?.body).toBe(
+      '{"question":"Tell me what is the total","itemId":"i1"}',
+    )
+  })
+
+  it('ignores late words once the question is sent, edited, or closed', () => {
+    vi.stubGlobal('SpeechRecognition', FakeRecognition)
+    const { unmount } = open()
+    const input = screen.getByLabelText('Your question')
+    press('Use your voice')
+    FakeRecognition.current.hear('the total')
+    press('Send question')
+    FakeRecognition.current.hear('the total please')
+    expect(input).toHaveValue('')
+
+    press('Use your voice')
+    fireEvent.change(input, { target: { value: 'typed' } })
+    FakeRecognition.current.hear('spoken')
+    expect(input).toHaveValue('typed')
+
+    press('Use your voice')
+    unmount()
+    expect(FakeRecognition.current.abort).toHaveBeenCalled()
+  })
+
+  it.each([
+    ['not-allowed', /^Allow the microphone/],
+    ['no-speech', /^I didn’t hear anything/],
+    ['network', /^Voice input isn’t working/],
+  ])('explains a %s error', (error, message) => {
+    vi.stubGlobal('SpeechRecognition', FakeRecognition)
+    open()
+    press('Use your voice')
+    act(() => {
+      FakeRecognition.current.onerror?.({ error })
+      FakeRecognition.current.onend?.()
+    })
+
+    expect(screen.getByRole('alert')).toHaveTextContent(message)
+    expect(screen.getByRole('button', { name: 'Use your voice' })).toBeInTheDocument()
   })
 })
