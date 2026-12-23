@@ -859,6 +859,89 @@ paths:
         "429":
           $ref: "#/components/responses/RateLimited"
 
+  /api/v1/requests/{requestId}/questions:
+    parameters:
+      - $ref: "#/components/parameters/RequestId"
+    post:
+      tags: [Document Requests]
+      operationId: askRequestQuestion
+      summary: Ask a question about explicitly enabled documents.
+      description: |
+        Streams an answer from the request's explicitly enabled, ready documents only.
+        The question is never stored. A completed answer, including a not-found answer,
+        consumes one monthly question; a stream that ends with an error does not.
+        Citations are mapped to request item labels and file names by the API. No storage
+        keys, signed URLs, chunk ids, or owner ids are included.
+      security:
+        - sessionCookie: []
+          csrfToken: []
+      x-rate-limit: { limit: 10, window: 60, key: user }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [question]
+              properties:
+                question:
+                  type: string
+                  minLength: 1
+                  maxLength: 500
+      responses:
+        "200":
+          description: Server-Sent Events. Citations precede tokens; done is sent once after completion.
+          content:
+            text/event-stream:
+              schema:
+                type: string
+              example: |
+                event: citation
+                data: {"n":1,"itemId":"00000000-0000-4000-8000-000000000001","itemLabel":"Invoice","originalName":"invoice.pdf","page":2}
+
+                event: token
+                data: {"text":"The invoice total is $120."}
+
+                event: done
+                data: {"found":true,"citations":[1]}
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/CsrfFailed"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: No ready document exists, or the monthly question quota is exhausted.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              examples:
+                qaNotReady:
+                  value:
+                    error:
+                      code: qa_not_ready
+                      message: No uploaded files are ready for questions yet.
+                quotaExhausted:
+                  value:
+                    error:
+                      code: question_quota_exhausted
+                      message: You have used all AI questions available on your current plan.
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "503":
+          description: The AI service is unavailable before streaming starts.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error:
+                  code: ai_unavailable
+                  message: The AI service is temporarily unavailable. Try again in a moment.
+
   /api/v1/requests/{requestId}/items/{itemId}/document:
     parameters:
       - $ref: "#/components/parameters/RequestId"

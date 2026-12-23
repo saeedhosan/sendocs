@@ -1,0 +1,35 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Assistant\Controllers;
+
+use App\Assistant\Services\QuestionService;
+use App\Exceptions\ApiException;
+use App\Models\DocumentRequest;
+use App\Models\User;
+use Illuminate\Http\Request;
+use Symfony\Component\HttpFoundation\StreamedResponse;
+
+final class QuestionController
+{
+    public function store(Request $request, string $requestId, QuestionService $questions): StreamedResponse
+    {
+        $validated = $request->validate([
+            'question' => ['required', 'string', 'max:500'],
+        ]);
+
+        $owner = $request->user();
+        $documentRequest = $request->attributes->get('assistant_request');
+
+        if (
+            ! $owner instanceof User
+            || ! $documentRequest instanceof DocumentRequest
+            || (string) $documentRequest->getKey() !== $requestId
+        ) {
+            throw ApiException::unauthenticated();
+        }
+
+        return $questions->stream($owner, $documentRequest, (string) $validated['question']);
+    }
+}
