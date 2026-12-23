@@ -42,11 +42,18 @@ final class AiServiceClient
      */
     public function answer(array $payload): Response
     {
-        return $this->send(
+        $response = $this->send(
             fn (): Response => $this->request()
+                ->accept('text/event-stream')
                 ->withOptions(['stream' => true])
                 ->post('/v1/answer', $payload),
         );
+
+        if (! str_starts_with(strtolower((string) $response->header('Content-Type')), 'text/event-stream')) {
+            throw $this->unavailable();
+        }
+
+        return $response;
     }
 
     public function deleteDocument(string $id): void
