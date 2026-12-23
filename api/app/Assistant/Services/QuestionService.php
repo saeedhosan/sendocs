@@ -58,7 +58,7 @@ final class QuestionService
             $terminal = false;
 
             try {
-                while (! $body->eof()) {
+                while ($body->eof() === false) {
                     if (connection_aborted()) {
                         break;
                     }
@@ -77,7 +77,7 @@ final class QuestionService
                     }
                 }
 
-                if (! $terminal && $buffer !== '' && ! connection_aborted()) {
+                if ($terminal === false && $buffer !== '' && connection_aborted() === false) {
                     $terminal = $this->relayFrame($buffer, $documents, $seenCitations, $owner, $request);
                 }
 
