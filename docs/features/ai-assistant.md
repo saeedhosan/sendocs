@@ -14,7 +14,7 @@ issue #188
 
 **In Scope**
 
-- Ingesting a request's files once the owner opens Ask AI.
+- Explicitly enabling Ask AI for individual uploaded documents.
 - Ask AI: extract text, chunk, embed, store
 - Per-document ingestion status.
 - Asking a question about one request, with a streamed, cited answer.
@@ -76,7 +76,7 @@ Owner Opens a Cited File Through Its Signed URL
 
 The two services never share a database. They talk only over HTTP.
 
-- **Laravel database** - `assistant_enabled_at`, `document_ingestions`, `assistant_questions`, `ai_deletion_outbox`.
+- **Laravel database** - `document_ingestions`, `assistant_questions`, `ai_deletion_outbox`.
 - **AI database** (`sendocs_ai`) - `document_chunks`, `ai_usage_events`, `ai_deletions`.
 
 ### Laravel Database
@@ -184,12 +184,12 @@ The two services never share a database. They talk only over HTTP.
 
 ### Owner Endpoints
 
-**POST /api/v1/requests/{id}/assistant** - Enable Ask AI and start ingestion.
+**POST /api/v1/requests/{requestId}/items/{itemId}/assistant** - Explicitly enable Ask AI for one uploaded document.
 
 - **Payload:** none; session cookie plus CSRF header
-- **Response:** `200` - `assistantEnabledAt` and each item's `qaStatus`
-- **Behavior:** idempotent; the first call queues ingestion for every uploaded file
-- **Failure:** `401`, `403`, `404`, `409`, `429` - see Error Handling
+- **Response:** `200` - `documentId` and `qaStatus`
+- **Behavior:** idempotent while pending, processing, ready, or unsupported; a failed document can be retried by enabling it again. Only the selected document is queued.
+- **Failure:** `401`, `403`, `404`, `429` - see Error Handling
 
 **POST /api/v1/requests/{id}/questions** - Ask a question and stream the answer.
 
@@ -197,7 +197,7 @@ The two services never share a database. They talk only over HTTP.
 - **Response:** `200` - `text/event-stream`
 - **Failure:** `401`, `403`, `404`, `409`, `422`, `429`, `503` - see Error Handling
 
-**GET /api/v1/requests/{id}** - Existing; gains `assistantEnabledAt`, and each item with a document gains `qaStatus`.
+**GET /api/v1/requests/{id}** - Existing; per-document `qaStatus` is added separately in issue #224.
 
 **Stream Events**
 
@@ -238,7 +238,7 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 | `DELETE /v1/owners/{id}`    | none                                                                                      | `204`, chunks and usage events                                  |
 | `GET /health`               | none                                                                                      | `200`                                                           |
 
-- `documentIds` lists the request's `ready` documents, resolved by the API.
+- `documentIds` lists only explicitly enabled documents in the request whose ingestion status is `ready`, resolved by the API.
 - `superseded` means the document, request, or owner was deleted, or a newer generation is stored; the API leaves the ingestion row alone.
 - Errors use the shared envelope: `401 unauthenticated`, `422 validation_failed` or `download_refused`.
 - `502 download_failed` and `503 ai_unavailable` are retried by the job.
@@ -247,7 +247,7 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 
 **API (Laravel)**
 
-- **AssistantController** - `enable(Request $r, string $id): JsonResponse`
+- **DocumentAssistantController** - `enable(Request $r, string $requestId, string $itemId): JsonResponse`
 - **QuestionController** - `store(Request $r, string $id): StreamedResponse`
 - **QuestionService** - Authorize, check readiness and quota, relay the stream.
 - **AiServiceClient** - `ingest(...)`, `answer(...)`, and the three `delete` calls.
@@ -281,10 +281,10 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 
 **Ingestion**
 
-- Nothing is embedded until the owner opens Ask AI on that request.
-- Unused requests send no file text to the provider.
-- Enabling inserts a `pending` row per uploaded file and dispatches jobs after commit.
-- Later uploads to the same request are ingested the same way.
+- Nothing is embedded until the owner explicitly enables Ask AI for that document.
+- Documents without a `document_ingestions` row send no file text to the provider.
+- Enabling inserts one `pending` row for the selected document and dispatches its job after commit.
+- Future uploads remain disabled and are never ingested automatically.
 - The job sends a fresh signed URL, never a storage key or credential.
 - **Claim:** in Laravel, a job sets `processing` and a 15-minute lease for its `generation`.
 - The claim only takes `pending` or `stale` rows; no row means another job owns it.
@@ -304,7 +304,7 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 - Each delete records its id in `ai_deletions`, then removes chunks; owner deletes also remove usage events.
 - Ingest checks for a delete or newer generation before download, before embedding, and before saving.
 - Saving takes shared request and owner locks; a delete takes them exclusive, so no chunk outlives it.
-- Search only uses `documentIds` from the API, so pending deletes are never searched.
+- Search only uses `documentIds` from the API, so unenabled documents and pending deletes are never searched.
 
 **Extraction and Chunking**
 

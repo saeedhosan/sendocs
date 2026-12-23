@@ -33,6 +33,8 @@ final class QuestionGuard
             throw new ApiException('not_found', 'Not found.', 404);
         }
 
+        // An ingestion row exists only after explicit per-document opt-in.
+        // Requiring ready here prevents unenabled documents from reaching AI search.
         $hasReadyDocument = DB::table('document_ingestions')
             ->join('documents', 'documents.id', '=', 'document_ingestions.document_id')
             ->join('request_items', 'request_items.id', '=', 'documents.request_item_id')
