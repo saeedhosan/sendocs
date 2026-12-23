@@ -86,13 +86,6 @@ jobs:
               working-directory: api
               run: php artisan key:generate
 
-            - name: Print Pint formatting diff (temporary diagnostic)
-              working-directory: api
-              run: |
-                  vendor/bin/pint
-                  cd ..
-                  git diff -- api
-
             - name: Test
               working-directory: api
               run: composer test

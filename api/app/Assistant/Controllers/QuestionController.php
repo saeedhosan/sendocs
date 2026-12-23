@@ -19,7 +19,7 @@ final class QuestionController
             'question' => ['required', 'string', 'max:500'],
         ]);
 
-        $owner = $request->user();
+        $owner           = $request->user();
         $documentRequest = $request->attributes->get('assistant_request');
 
         if (($owner instanceof User) === false) {

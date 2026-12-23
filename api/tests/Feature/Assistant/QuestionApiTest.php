@@ -49,7 +49,7 @@ function addQuestionApiDocument(RequestItem $item, string $status = 'ready'): st
 function postQuestionApiRequest(User $owner, string $requestId, array $payload = ['question' => 'What is the invoice total?']): TestResponse
 {
     $session = issueSessionFor($owner);
-    $token = queuedSessionToken();
+    $token   = queuedSessionToken();
     test()->withCredentials();
     useDevice($token);
 
@@ -64,15 +64,15 @@ beforeEach(function (): void {
     Http::fake();
 
     config([
-        'services.ai.url' => 'http://ai:3001',
+        'services.ai.url'   => 'http://ai:3001',
         'services.ai.token' => 'test-service-token',
     ]);
 });
 
 test('streams mapped citations and records one completed question', function (): void {
-    $owner = User::factory()->create();
+    $owner            = User::factory()->create();
     [$request, $item] = makeQuestionApiRequest($owner);
-    $documentId = addQuestionApiDocument($item);
+    $documentId       = addQuestionApiDocument($item);
 
     Http::fake([
         '*' => Http::response(
@@ -85,7 +85,7 @@ test('streams mapped citations and records one completed question', function ():
     ]);
 
     $response = postQuestionApiRequest($owner, $request->getKey())->assertOk();
-    $stream = $response->streamedContent();
+    $stream   = $response->streamedContent();
 
     expect($stream)
         ->toContain('event: citation')
@@ -112,10 +112,10 @@ test('streams mapped citations and records one completed question', function ():
 test('does not send unenabled documents to the AI service', function (): void {
     Http::fake(['*' => Http::response("event: done\ndata: {\"found\":false,\"citations\":[]}\n\n", 200, ['Content-Type' => 'text/event-stream'])]);
 
-    $owner = User::factory()->create();
+    $owner                 = User::factory()->create();
     [$request, $readyItem] = makeQuestionApiRequest($owner);
-    $readyDocumentId = addQuestionApiDocument($readyItem);
-    $unenabledItem = $request->items()->create(['label' => 'Unselected', 'position' => 2]);
+    $readyDocumentId       = addQuestionApiDocument($readyItem);
+    $unenabledItem         = $request->items()->create(['label' => 'Unselected', 'position' => 2]);
     $unenabledItem->document()->create([
         'storage_key'   => 'private/unselected.pdf',
         'original_name' => 'unselected.pdf',
@@ -128,7 +128,7 @@ test('does not send unenabled documents to the AI service', function (): void {
     postQuestionApiRequest($owner, $request->getKey())->assertOk()->streamedContent();
 
     Http::assertSent(fn (ClientRequest $sent): bool => $sent->url() === 'http://ai:3001/v1/answer'
-        && $sent->data()['documentIds'] === [$readyDocumentId]);
+        && $sent->data()['documentIds']                             === [$readyDocumentId]);
 
     expect(DB::table('assistant_questions')->where('owner_id', $owner->getKey())->count())->toBe(1);
 });
@@ -136,7 +136,7 @@ test('does not send unenabled documents to the AI service', function (): void {
 test('records a completed not-found answer against the question quota', function (): void {
     Http::fake(['*' => Http::response("event: done\ndata: {\"found\":false,\"citations\":[]}\n\n", 200, ['Content-Type' => 'text/event-stream'])]);
 
-    $owner = User::factory()->create();
+    $owner            = User::factory()->create();
     [$request, $item] = makeQuestionApiRequest($owner);
     addQuestionApiDocument($item);
 
@@ -156,7 +156,7 @@ test('keeps partial output but does not count a failed stream', function (): voi
         ),
     ]);
 
-    $owner = User::factory()->create();
+    $owner            = User::factory()->create();
     [$request, $item] = makeQuestionApiRequest($owner);
     addQuestionApiDocument($item);
 
@@ -168,7 +168,7 @@ test('keeps partial output but does not count a failed stream', function (): voi
 });
 
 test('validates question length before calling the AI service', function (): void {
-    $owner = User::factory()->create();
+    $owner            = User::factory()->create();
     [$request, $item] = makeQuestionApiRequest($owner);
     addQuestionApiDocument($item);
 

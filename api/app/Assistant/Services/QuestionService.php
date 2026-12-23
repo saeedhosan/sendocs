@@ -13,13 +13,12 @@ use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use Throwable;
 
-final class QuestionService
+final readonly class QuestionService
 {
     public function __construct(
-        private readonly AiServiceClient $client,
-        private readonly CitationMapper $citations,
-    ) {
-    }
+        private AiServiceClient $client,
+        private CitationMapper $citations,
+    ) {}
 
     public function stream(User $owner, DocumentRequest $request, string $question): StreamedResponse
     {
@@ -45,17 +44,17 @@ final class QuestionService
         }
 
         $upstream = $this->client->answer([
-            'requestId' => (string) $request->getKey(),
-            'ownerId' => (string) $owner->getKey(),
+            'requestId'   => (string) $request->getKey(),
+            'ownerId'     => (string) $owner->getKey(),
             'documentIds' => $documents->keys()->map(static fn ($id): string => (string) $id)->values()->all(),
-            'question' => $question,
+            'question'    => $question,
         ]);
 
         return response()->stream(function () use ($upstream, $documents, $owner, $request): void {
-            $body = $upstream->toPsrResponse()->getBody();
-            $buffer = '';
+            $body          = $upstream->toPsrResponse()->getBody();
+            $buffer        = '';
             $seenCitations = [];
-            $terminal = false;
+            $terminal      = false;
 
             try {
                 while ($body->eof() === false) {
@@ -67,7 +66,7 @@ final class QuestionService
                     $buffer = str_replace("\r\n", "\n", $buffer);
 
                     while (($boundary = strpos($buffer, "\n\n")) !== false) {
-                        $frame = substr($buffer, 0, $boundary);
+                        $frame  = substr($buffer, 0, $boundary);
                         $buffer = substr($buffer, $boundary + 2);
 
                         if ($this->relayFrame($frame, $documents, $seenCitations, $owner, $request)) {
@@ -94,9 +93,9 @@ final class QuestionService
                 $body->close();
             }
         }, 200, [
-            'Content-Type' => 'text/event-stream; charset=utf-8',
-            'Cache-Control' => 'no-cache, no-transform',
-            'X-Accel-Buffering' => 'no',
+            'Content-Type'           => 'text/event-stream; charset=utf-8',
+            'Cache-Control'          => 'no-cache, no-transform',
+            'X-Accel-Buffering'      => 'no',
             'X-Content-Type-Options' => 'nosniff',
         ]);
     }
@@ -151,7 +150,7 @@ final class QuestionService
             return false;
         }
 
-        $numbers = is_array($data['citations'] ?? null) ? $data['citations'] : [];
+        $numbers      = is_array($data['citations'] ?? null) ? $data['citations'] : [];
         $validNumbers = [];
 
         foreach ($numbers as $number) {
@@ -164,8 +163,8 @@ final class QuestionService
 
         try {
             DB::table('assistant_questions')->insert([
-                'id' => (string) Str::uuid(),
-                'owner_id' => $owner->getKey(),
+                'id'         => (string) Str::uuid(),
+                'owner_id'   => $owner->getKey(),
                 'request_id' => $request->getKey(),
                 'created_at' => now(),
             ]);
@@ -177,7 +176,7 @@ final class QuestionService
         }
 
         $this->emit('done', [
-            'found' => $found,
+            'found'     => $found,
             'citations' => $found ? array_values(array_unique($validNumbers)) : [],
         ]);
 
@@ -227,7 +226,7 @@ final class QuestionService
     {
         $this->emit('error', [
             'error' => [
-                'code' => 'ai_unavailable',
+                'code'    => 'ai_unavailable',
                 'message' => 'The answer could not be completed.',
             ],
         ]);

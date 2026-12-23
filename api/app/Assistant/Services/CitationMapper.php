@@ -37,11 +37,11 @@ final class CitationMapper
         }
 
         return [
-            'n' => $number,
-            'itemId' => (string) $document->item_id,
-            'itemLabel' => (string) $document->item_label,
+            'n'            => $number,
+            'itemId'       => (string) $document->item_id,
+            'itemLabel'    => (string) $document->item_label,
             'originalName' => (string) $document->original_name,
-            'page' => $page,
+            'page'         => $page,
         ];
     }
 }
