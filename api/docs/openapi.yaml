@@ -1669,13 +1669,6 @@ components:
 
             Owner surface only, so this field never appears in `PortalView`: the portal
             has its own item schema that carries no URL, key, or `mimeType`.
-        previewUrl:
-          type: string
-          format: uri
-          nullable: true
-          description: |
-            Presigned like `downloadUrl` but served `inline`, for the file viewer. Null for
-            types that can only be downloaded: anything but PDF, JPEG, PNG, and plain text.
         qaStatus:
           description: |
             Ask AI ingestion status, or null when the owner has not enabled Ask AI for

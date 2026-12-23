@@ -6,8 +6,10 @@ import { PageHeader } from "@/components/PageHeader"
 import { Progress } from "@/components/ui/progress"
 import { toast } from "@/components/ui/toast"
 import { assistantApi } from '@/features/assistant/api'
+import { AskAiPanel } from '@/features/assistant/components/AskAiPanel'
 import { useQaStatusPolling } from '@/features/assistant/hooks/useQaStatusPolling'
 import { mergeQaStatus } from '@/features/assistant/status'
+import { cn } from 'cn'
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { ApiError } from '../../../lib/api/client'
@@ -16,7 +18,6 @@ import { formatDate } from '../../../lib/format'
 import { progressIndicatorClass } from '../../../lib/progressStyles'
 import { requestsApi } from '../api'
 import { ConfirmDialog } from '../components/ConfirmDialog'
-import { FileViewer } from '../components/FileViewer'
 import { ItemList } from '../components/ItemList'
 import {
   linkState,
@@ -52,8 +53,8 @@ export function RequestDetailPage() {
   )
   const [confirm, setConfirm] = useState<ConfirmState>(null)
   const [busy, setBusy] = useState(false)
-  // The open file, and whether the chat is open beside it.
-  const [viewer, setViewer] = useState<{ itemId: string; asking: boolean } | null>(null)
+  // The file last asked about; closing the panel keeps its questions.
+  const [chat, setChat] = useState<{ itemId: string; open: boolean } | null>(null)
   const [enablingItemId, setEnablingItemId] = useState<string | null>(null)
 
   const load = useCallback(
@@ -167,14 +168,33 @@ export function RequestDetailPage() {
     }
   }
 
-  /** Open the file with the chat beside it, preparing the file if needed. */
+  /** Open the chat about a file, preparing the file if needed. */
   function askAbout(item: RequestItem) {
-    setViewer({ itemId: item.id, asking: true })
+    setChat({ itemId: item.id, open: true })
 
     const qaStatus = item.document?.qaStatus
 
     if (qaStatus === null || qaStatus === 'failed' || qaStatus === 'unsupported') {
       void enableAskAi(item)
+    }
+  }
+
+  /** Download a cited file. Signed URLs last five minutes, so sign a fresh one. */
+  async function downloadSource(itemId: string) {
+    try {
+      const { items } = await requestsApi.get(id)
+      const file = items.find((item) => item.id === itemId)?.document
+
+      if (file?.downloadUrl) {
+        const link = document.createElement('a')
+        link.href = file.downloadUrl
+        link.download = file.originalName
+        link.click()
+      } else {
+        toast.add({ type: 'error', title: 'This file is no longer available.' })
+      }
+    } catch (error) {
+      toast.add({ type: 'error', title: errorMessage(error) })
     }
   }
 
@@ -216,10 +236,16 @@ export function RequestDetailPage() {
     )
   }
 
-  const viewedItem = request.items.find((item) => item.id === viewer?.itemId)
+  const chatItem = request.items.find((item) => item.id === chat?.itemId)
 
   return (
-    <div className="flex flex-col gap-6 mb-20">
+    <div
+      className={cn(
+        'flex flex-col gap-6 mb-20',
+        // Keep the page clear of the open panel, less the page's own margin.
+        chatItem?.document && chat?.open && 'lg:pr-[max(0px,calc(25rem-max(1.5rem,(100vw-70rem)/2)))]',
+      )}
+    >
       <PageHeader
         back={{ to: '/dashboard', label: 'Back to requests' }}
         title={request.title}
@@ -297,7 +323,6 @@ export function RequestDetailPage() {
         <ItemList
           items={request.items}
           enablingItemId={enablingItemId}
-          onOpen={(item) => setViewer({ itemId: item.id, asking: false })}
           onAsk={askAbout}
           onDeleteDocument={(item) =>
             setConfirm({ kind: 'delete-document', item })
@@ -312,18 +337,16 @@ export function RequestDetailPage() {
         ) : null}
       </section>
 
-      {viewedItem?.document ? (
-        <FileViewer
-          key={viewedItem.document.id}
+      {chatItem?.document ? (
+        <AskAiPanel
+          key={chatItem.document.id}
           requestId={request.id}
-          item={{ ...viewedItem, document: viewedItem.document }}
-          asking={viewer?.asking ?? false}
-          enabling={enablingItemId === viewedItem.id}
-          onAskingChange={(asking) =>
-            asking ? askAbout(viewedItem) : setViewer({ itemId: viewedItem.id, asking })
-          }
-          onEnable={() => void enableAskAi(viewedItem)}
-          onClose={() => setViewer(null)}
+          item={{ ...chatItem, document: chatItem.document }}
+          open={chat?.open ?? false}
+          enabling={enablingItemId === chatItem.id}
+          onEnable={() => void enableAskAi(chatItem)}
+          onOpenCitation={({ itemId }) => void downloadSource(itemId)}
+          onClose={() => setChat({ itemId: chatItem.id, open: false })}
         />
       ) : null}
 

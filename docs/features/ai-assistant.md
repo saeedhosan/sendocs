@@ -1,7 +1,7 @@
 # AI Assistant - Technical Design
 
 The AI assistant lets an owner ask a question about documents in one request that they have explicitly enabled for Ask AI, with a streamed answer citing the file and page.
-It answers only from that request's enabled files and says so when they do not hold the answer. In the UI, each uploaded file opens in a viewer with an "Ask AI" chat beside it, about that file only.
+It answers only from that request's enabled files and says so when they do not hold the answer. In the UI, each uploaded file has an "Ask AI" button that opens a chat about that file only.
 
 References:
 docs/features/document-requests.md,
@@ -36,7 +36,7 @@ issue #188
 
 **Routes**
 
-- None of its own; the file viewer and Ask AI live on `/requests/{id}`.
+- None of its own; Ask AI lives on `/requests/{id}`.
 
 **User Flow**
 
@@ -53,18 +53,17 @@ Owner Asks a Question
   |
 Answer Streams In with Citations
   |
-Owner Opens a Cited File Through Its Signed URL
+Owner Downloads a Cited File Through Its Signed URL
 ```
 
 **Foundation Screens**
 
-- File viewer: the open file full screen, with Ask AI and download in its bar.
-- Ask AI button on each uploaded file; it enables only that file and opens the viewer.
+- Ask AI button on each uploaded file; it enables only that file and opens the chat.
 - Ask AI chat: one text field, a send button, and the streamed answer.
-- The chat is a panel right of the file, full screen on mobile; it starts when the file is ready.
-- Citation list: item label, file name, and page; a source reopens the file at that page.
-- On mobile the chat closes to show the page, and keeps its questions.
-- Files without a preview list their sources as text.
+- The chat is a panel on the right, full screen on mobile; it starts when the file is ready.
+- Files are never previewed in the app, for security; owners can only download them.
+- Citation list: item label, file name, and page; pressing a source downloads the file.
+- Closing the chat keeps its questions until another file is asked about.
 - Per-item badge: preparing, ready, could not prepare, or invalid file.
 
 **Discovery Screens**
@@ -571,7 +570,7 @@ Every AI call is measured, never its content.
 
 **End-to-End Tests (Playwright)**
 
-- Upload a PDF, open Ask AI, ask a known question, open the cited file.
+- Upload a PDF, open Ask AI, ask a known question, download the cited file.
 - A question with no answer shows "not found".
 - The portal shows no trace of the feature.
 
@@ -648,7 +647,7 @@ The bridge between the UI and the AI service; it keeps the public API in one pla
 
 - **Ask AI Button** - Add a button per uploaded file on `/requests/{id}` with live preparation status.
 - **Streamed Answer** - Render tokens as escaped plain text, with an incomplete state on failure.
-- **Citations** - List item label, file name, and page; open the file through its signed URL.
+- **Citations** - List item label, file name, and page; download the file through its signed URL.
 - **States** - Show per-document ingestion badges, "Preparing for AI", "not found", quota, and unavailable states.
 - **End-to-End Tests** - Cover ask, cite, not found, and no trace in the portal.
 

@@ -5,7 +5,6 @@ export type ItemListProps = {
   items: RequestItem[]
   /** The item whose Ask AI request is in flight. */
   enablingItemId: string | null
-  onOpen: (item: RequestItem) => void
   onAsk: (item: RequestItem) => void
   onDeleteDocument: (item: RequestItem) => void
   onDownloadDocument: (item: RequestItem) => void
@@ -14,7 +13,6 @@ export type ItemListProps = {
 export function ItemList({
   items,
   enablingItemId,
-  onOpen,
   onAsk,
   onDeleteDocument,
   onDownloadDocument,
@@ -26,7 +24,6 @@ export function ItemList({
           key={item.id}
           item={item}
           enabling={enablingItemId === item.id}
-          onOpen={onOpen}
           onAsk={onAsk}
           onDelete={onDeleteDocument}
           onDownload={onDownloadDocument}

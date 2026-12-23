@@ -329,8 +329,6 @@ Owner Reads, Downloads, Revokes, or Deletes
 - API authorizes by caller's owner_id.
 - Returns presigned URL valid for 5 minutes; bytes never pass through app.
 - URL response sets attachment and nosniff.
-- `previewUrl` is the same but `inline`, only for PDF, JPEG, PNG, and plain text.
-- Office files and every other type are download-only.
 - Signed URLs not logged; expire in minutes.
 - Items with no document return no URL.
 

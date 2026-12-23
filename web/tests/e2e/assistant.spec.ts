@@ -39,7 +39,6 @@ function detail(qaStatus: string | null) {
           sizeBytes: 1000,
           uploadedAt: '2026-06-01T10:00:00Z',
           downloadUrl: storageUrl,
-          previewUrl: storageUrl,
           qaStatus,
         },
       },
@@ -56,7 +55,11 @@ async function openRequest(page: Page, answer: [string, unknown][]) {
   let enabled = false
 
   await page.route(`**${storageUrl}`, (route) =>
-    route.fulfill({ contentType: 'text/html', body: 'Statement' }),
+    route.fulfill({
+      contentType: 'application/pdf',
+      headers: { 'content-disposition': 'attachment; filename="statement.pdf"' },
+      body: 'Statement',
+    }),
   )
   await page.route('**/api/v1/auth/session', (route) => route.fulfill({ json: session }))
   await page.route('**/api/v1/requests/r1', (route) =>
@@ -86,28 +89,32 @@ const found: [string, unknown][] = [
   ['done', { found: true, citations: [1] }],
 ]
 
-test('an owner asks about a file and opens the cited page', async ({ page }) => {
+const source = 'Download [1] Bank statement · statement.pdf · page 2'
+
+test('an owner asks about a file and downloads the cited source', async ({ page }) => {
   await openRequest(page, found)
   await ask(page, 'What is the closing balance?')
-
   await expect(page.getByText('The closing balance is $4,210.55 [1].')).toBeVisible()
-  await page.getByRole('button', { name: '[1] Bank statement · statement.pdf · page 2' }).click()
 
-  await expect(page.getByTitle('Bank statement')).toHaveAttribute('src', `${storageUrl}#page=2`)
-  await expect(page.frameLocator('iframe').getByText('Statement')).toBeVisible()
-  await expect(page.getByRole('region', { name: 'Ask AI' })).toBeVisible()
+  const download = page.waitForEvent('download')
+  await page.getByRole('button', { name: source }).click()
+  expect((await download).suggestedFilename()).toBe('statement.pdf')
+
+  // Files are never shown in the page.
+  await expect(page.locator('iframe, embed, object')).toHaveCount(0)
+  await expect(page.getByRole('dialog', { name: 'Ask AI' })).toBeVisible()
 })
 
-test('on a phone, a cited page replaces the chat, which keeps its answer', async ({ page }) => {
+test('closing the chat keeps its answer', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await openRequest(page, found)
   await ask(page, 'What is the closing balance?')
-  await page.getByRole('button', { name: /page 2$/ }).click()
+  await expect(page.getByRole('button', { name: source })).toBeVisible()
 
-  await expect(page.getByRole('region', { name: 'Ask AI' })).toHaveCount(0)
-  await expect(page.getByTitle('Bank statement')).toHaveAttribute('src', `${storageUrl}#page=2`)
+  await page.getByRole('button', { name: 'Close Ask AI' }).click()
+  await expect(page.getByRole('dialog', { name: 'Ask AI' })).toHaveCount(0)
 
-  await page.getByRole('button', { name: 'Ask AI', exact: true }).click()
+  await page.getByRole('button', { name: 'Ask AI about Bank statement' }).click()
   await expect(page.getByText('The closing balance is $4,210.55 [1].')).toBeVisible()
 })
 

@@ -27,7 +27,6 @@ function item(id: string, label: string, qaStatus: QaStatus | null): RequestItem
       sizeBytes: 1000,
       uploadedAt: '2026-06-01T11:00:00Z',
       downloadUrl: null,
-      previewUrl: null,
       qaStatus,
     },
   }
@@ -118,29 +117,30 @@ describe('Ask AI on a file row', () => {
     await openPage()
     await press('Ask AI about Bank statement')
 
-    const viewer = within(screen.getByRole('dialog', { name: 'Bank statement' }))
-    expect(viewer.getByText(/AI is reading this file/)).toBeInTheDocument()
+    const chat = within(screen.getByRole('dialog', { name: 'Ask AI' }))
+    expect(chat.getByText('Bank statement · i1.pdf')).toBeInTheDocument()
+    expect(chat.getByText(/AI is reading this file/)).toBeInTheDocument()
     expect(calls('POST').map(([url]) => url)).toEqual([
       '/api/v1/requests/r1/items/i1/assistant',
     ])
 
     serve(item('i1', 'Bank statement', 'ready'), item('i2', 'Payslip', null))
     await advance(3_000)
-    expect(viewer.getByLabelText('Your question')).toHaveFocus()
+    expect(chat.getByLabelText('Your question')).toHaveFocus()
 
     const settled = calls('GET').length
     await advance(60_000)
     expect(calls('GET')).toHaveLength(settled)
   })
 
-  it('opens a file without sending it to AI', async () => {
-    serve(item('i1', 'Bank statement', null))
+  it('never shows the file itself', async () => {
+    serve(item('i1', 'Bank statement', 'ready'))
     await openPage()
-    await press('Open i1.pdf')
+    await press('Ask AI about Bank statement')
 
-    expect(screen.getByRole('dialog', { name: 'Bank statement' })).toBeInTheDocument()
-    expect(screen.queryByRole('region', { name: 'Ask AI' })).not.toBeInTheDocument()
-    expect(calls('POST')).toHaveLength(0)
+    expect(screen.getByRole('dialog', { name: 'Ask AI' })).toBeInTheDocument()
+    expect(document.querySelector('iframe, embed, object')).toBeNull()
+    expect(screen.queryByRole('button', { name: /^Open/ })).not.toBeInTheDocument()
   })
 
   it('keeps checking after a failed poll, and stops once the request is gone', async () => {
@@ -191,7 +191,7 @@ describe('Ask AI on a file row', () => {
     expect(calls('POST').map(([url]) => url)).toEqual([
       '/api/v1/requests/r1/items/i3/assistant',
     ])
-    expect(screen.getByRole('dialog', { name: 'Photo' })).toBeInTheDocument()
+    expect(screen.getByText('Photo · i3.pdf')).toBeInTheDocument()
     expect(screen.getByText(/AI is reading this file/)).toBeInTheDocument()
   })
 

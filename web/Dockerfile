@@ -38,16 +38,11 @@ FROM nginx:1-alpine AS prod
 
 ENV PORT=3000
 
-# The origin of S3_BROWSER_ENDPOINT, allowed in the Content-Security-Policy for
-# file previews. Unset means no previews; nginx's own $variables are untouched.
-ENV S3_BROWSER_ENDPOINT="'none'"
-ENV NGINX_ENVSUBST_FILTER="^S3_BROWSER_ENDPOINT$"
-
 COPY docker/nginx-main.conf /etc/nginx/nginx.conf
 COPY docker/log-format.conf /etc/nginx/conf.d/00-log-format.conf
-COPY docker/default.conf.template /etc/nginx/templates/default.conf.template
+COPY docker/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /app/dist /usr/share/nginx/html
 
-RUN /docker-entrypoint.d/20-envsubst-on-templates.sh && nginx -t
+RUN nginx -t
 
 EXPOSE 3000

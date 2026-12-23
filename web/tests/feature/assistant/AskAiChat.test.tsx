@@ -3,17 +3,34 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AskAiPanel } from '@/features/assistant/components/AskAiPanel'
-import { useConversation } from '@/features/assistant/hooks/useConversation'
 
 const fetchMock = vi.fn<typeof fetch>()
 let stream: ReadableStreamDefaultController<Uint8Array>
 
+const onOpenCitation = vi.fn()
+
 function Chat() {
   return (
     <AskAiPanel
-      qaStatus="ready"
+      requestId="r1"
+      item={{
+        id: 'i1',
+        label: 'Bank statement',
+        position: 1,
+        state: 'uploaded',
+        document: {
+          id: 'd1',
+          originalName: 'i1.pdf',
+          mimeType: 'application/pdf',
+          sizeBytes: 1000,
+          uploadedAt: '2026-06-01T11:00:00Z',
+          downloadUrl: null,
+          qaStatus: 'ready',
+        },
+      }}
+      open
       enabling={false}
-      conversation={useConversation('r1', 'i1')}
+      onOpenCitation={onOpenCitation}
       onEnable={() => undefined}
       onClose={() => undefined}
     />
@@ -65,7 +82,7 @@ afterEach(() => {
 
 describe('Ask AI chat', () => {
   it('streams the answer and lists only the cited sources', async () => {
-    await ask()
+    const user = await ask()
 
     expect(fetchMock.mock.calls[0]?.[0]).toBe('/api/v1/requests/r1/questions')
     expect(fetchMock.mock.calls[0]?.[1]?.body).toBe('{"question":"What is the total?","itemId":"i1"}')
@@ -83,6 +100,9 @@ describe('Ask AI chat', () => {
     expect(screen.getAllByRole('listitem').map((entry) => entry.textContent)).toEqual([
       '[1] Bank statement · i1.pdf · page 2',
     ])
+
+    await user.click(screen.getByRole('button', { name: /^Download \[1\]/ }))
+    expect(onOpenCitation).toHaveBeenCalledWith(expect.objectContaining({ itemId: 'i1', page: 2 }))
   })
 
   it('renders model output as text, never as markup', async () => {

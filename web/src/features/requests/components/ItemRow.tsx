@@ -7,7 +7,6 @@ import type { RequestItem } from "../types";
 export type ItemRowProps = {
     item: RequestItem;
     enabling: boolean;
-    onOpen: (item: RequestItem) => void;
     onAsk: (item: RequestItem) => void;
     onDelete: (item: RequestItem) => void;
     onDownload: (item: RequestItem) => void;
@@ -16,7 +15,6 @@ export type ItemRowProps = {
 export function ItemRow({
     item,
     enabling,
-    onOpen,
     onAsk,
     onDelete,
     onDownload,
@@ -29,14 +27,9 @@ export function ItemRow({
                 <p className="text-sm font-medium leading-[1.35] text-ink">{item.label}</p>
                 {file ? (
                     <p className="flex flex-wrap items-center gap-1.5 mt-1 font-mono text-xs text-ink-muted sm:gap-2">
-                        <button
-                            type="button"
-                            className="overflow-hidden max-w-[12.5rem] cursor-pointer text-ink-secondary truncate underline-offset-3 hover:text-primary hover:underline sm:max-w-none"
-                            aria-label={`Open ${file.originalName}`}
-                            onClick={() => onOpen(item)}
-                        >
+                        <span className="overflow-hidden max-w-[12.5rem] text-ink-secondary truncate sm:max-w-none">
                             {file.originalName}
-                        </button>
+                        </span>
                         <span aria-hidden="true">•</span>
                         <span>{formatBytes(file.sizeBytes)}</span>
                     </p>

@@ -182,11 +182,11 @@ test('includes a signed download URL for uploaded documents', function (): void 
 
     $disk = Mockery::mock();
     $disk->shouldReceive('temporaryUrl')
-        ->twice()
+        ->once()
         ->andReturn('https://storage.example.test/signed');
 
     Storage::shouldReceive('disk')
-        ->twice()
+        ->once()
         ->with('s3-browser')
         ->andReturn($disk);
 
@@ -196,8 +196,7 @@ test('includes a signed download URL for uploaded documents', function (): void 
 
     test()->getJson("/api/v1/requests/{$request->getKey()}")
         ->assertOk()
-        ->assertJsonPath('items.0.document.downloadUrl', 'https://storage.example.test/signed')
-        ->assertJsonPath('items.0.document.previewUrl', 'https://storage.example.test/signed');
+        ->assertJsonPath('items.0.document.downloadUrl', 'https://storage.example.test/signed');
 });
 
 test('requires authentication before exposing document download URLs', function (): void {

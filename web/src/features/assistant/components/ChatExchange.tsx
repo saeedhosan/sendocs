@@ -8,8 +8,8 @@ export type ChatExchangeProps = {
   exchange: Exchange
   /** Absent while another answer is streaming. */
   onRetry?: () => void
-  /** Absent when the file cannot be shown, so sources are plain text. */
-  onOpenCitation?: (citation: Citation) => void
+  /** Downloads the cited file; files are never shown in the page. */
+  onOpenCitation: (citation: Citation) => void
 }
 
 function sourceLabel({ n, itemLabel, originalName, page }: Citation): string {
@@ -46,17 +46,14 @@ export function ChatExchange({ exchange, onRetry, onOpenCitation }: ChatExchange
         <ul aria-label="Sources" className="flex flex-col gap-1 list-none text-xs text-ink-muted">
           {citations.map((citation) => (
             <li key={citation.n} className="wrap-anywhere">
-              {onOpenCitation ? (
-                <button
-                  type="button"
-                  className="text-left text-primary cursor-pointer underline-offset-3 hover:underline"
-                  onClick={() => onOpenCitation(citation)}
-                >
-                  {sourceLabel(citation)}
-                </button>
-              ) : (
-                sourceLabel(citation)
-              )}
+              <button
+                type="button"
+                className="text-left text-primary cursor-pointer underline-offset-3 hover:underline"
+                aria-label={`Download ${sourceLabel(citation)}`}
+                onClick={() => onOpenCitation(citation)}
+              >
+                {sourceLabel(citation)}
+              </button>
             </li>
           ))}
         </ul>
