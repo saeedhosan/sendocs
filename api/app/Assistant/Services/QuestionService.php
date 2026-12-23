@@ -15,6 +15,12 @@ use Throwable;
 
 final readonly class QuestionService
 {
+    /**
+     * Seconds allowed between upstream reads. It stays above the AI client's
+     * 60-second read timeout, so a stalled answer ends with an error event.
+     */
+    private const int STREAM_TIME_LIMIT = 90;
+
     public function __construct(
         private AiServiceClient $client,
         private CitationMapper $citations,
@@ -55,9 +61,13 @@ final readonly class QuestionService
             $buffer        = '';
             $seenCitations = [];
             $terminal      = false;
+            $timeLimit     = (int) ini_get('max_execution_time');
 
             try {
                 while ($body->eof() === false) {
+                    // Octane's request limit would cut off a long answer mid-stream.
+                    set_time_limit(self::STREAM_TIME_LIMIT);
+
                     if (connection_aborted()) {
                         break;
                     }
@@ -91,6 +101,7 @@ final readonly class QuestionService
                 }
             } finally {
                 $body->close();
+                set_time_limit($timeLimit);
             }
         }, 200, [
             'Content-Type'           => 'text/event-stream; charset=utf-8',
