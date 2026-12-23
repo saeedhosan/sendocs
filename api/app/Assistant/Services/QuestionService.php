@@ -57,7 +57,7 @@ final class QuestionService
             $terminal = false;
 
             try {
-                while (! $body->eof()) {
+                while (!$body->eof()) {
                     if (connection_aborted()) {
                         break;
                     }
@@ -76,17 +76,17 @@ final class QuestionService
                     }
                 }
 
-                if (! $terminal && $buffer !== '' && ! connection_aborted()) {
+                if (!$terminal && $buffer !== '' && !connection_aborted()) {
                     $terminal = $this->relayFrame($buffer, $documents, $seenCitations, $owner, $request);
                 }
 
-                if (! $terminal && ! connection_aborted()) {
+                if (!$terminal && !connection_aborted()) {
                     $this->emitUnavailable();
                 }
             } catch (Throwable $throwable) {
                 report($throwable);
 
-                if (! connection_aborted()) {
+                if (!connection_aborted()) {
                     $this->emitUnavailable();
                 }
             } finally {
@@ -146,7 +146,7 @@ final class QuestionService
             return true;
         }
 
-        if ($name !== 'done' || ! is_bool($data['found'] ?? null)) {
+        if ($name !== 'done' || !is_bool($data['found'] ?? null)) {
             return false;
         }
 

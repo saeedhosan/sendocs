@@ -15,8 +15,8 @@ use Illuminate\Testing\TestResponse;
 function makeQuestionApiRequest(User $owner, string $title = 'Question API'): array
 {
     $request = DocumentRequest::query()->create([
-        'owner_id' => $owner->getKey(),
-        'title' => $title,
+        'owner_id'   => $owner->getKey(),
+        'title'      => $title,
         'token_hash' => hash('sha256', Str::random(64)),
         'expires_at' => now()->addDays(14),
     ]);
@@ -27,20 +27,20 @@ function makeQuestionApiRequest(User $owner, string $title = 'Question API'): ar
 function addQuestionApiDocument(RequestItem $item, string $status = 'ready'): string
 {
     $document = $item->document()->create([
-        'storage_key' => 'private/'.Str::random(40),
+        'storage_key'   => 'private/'.Str::random(40),
         'original_name' => 'invoice.pdf',
-        'mime_type' => 'application/pdf',
-        'size_bytes' => 1024,
-        'sha256' => hash('sha256', Str::random(32)),
-        'uploaded_at' => now(),
+        'mime_type'     => 'application/pdf',
+        'size_bytes'    => 1024,
+        'sha256'        => hash('sha256', Str::random(32)),
+        'uploaded_at'   => now(),
     ]);
 
     DB::table('document_ingestions')->insert([
         'document_id' => $document->getKey(),
-        'status' => $status,
-        'attempts' => 1,
-        'generation' => 1,
-        'updated_at' => now(),
+        'status'      => $status,
+        'attempts'    => 1,
+        'generation'  => 1,
+        'updated_at'  => now(),
     ]);
 
     return (string) $document->getKey();
