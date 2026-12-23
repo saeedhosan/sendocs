@@ -2,28 +2,22 @@ import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { AskAiChat } from '@/features/assistant/components/AskAiChat'
-import type { QaStatus, RequestItem } from '@/features/requests/types'
+import { AskAiPanel } from '@/features/assistant/components/AskAiPanel'
+import { useConversation } from '@/features/assistant/hooks/useConversation'
 
 const fetchMock = vi.fn<typeof fetch>()
 let stream: ReadableStreamDefaultController<Uint8Array>
 
-function item(id: string, label: string, qaStatus: QaStatus): RequestItem {
-  return {
-    id,
-    label,
-    position: 1,
-    state: 'uploaded',
-    document: {
-      id: `doc-${id}`,
-      originalName: `${id}.pdf`,
-      mimeType: 'application/pdf',
-      sizeBytes: 1000,
-      uploadedAt: '2026-06-01T11:00:00Z',
-      downloadUrl: null,
-      qaStatus,
-    },
-  }
+function Chat() {
+  return (
+    <AskAiPanel
+      qaStatus="ready"
+      enabling={false}
+      conversation={useConversation('r1', 'i1')}
+      onEnable={() => undefined}
+      onClose={() => undefined}
+    />
+  )
 }
 
 function emit(event: string, data: unknown) {
@@ -42,12 +36,7 @@ async function ask(question = 'What is the total?') {
   const user = userEvent.setup()
   render(
     <MemoryRouter>
-      <AskAiChat
-        requestId="r1"
-        items={[item('i1', 'Bank statement', 'ready'), item('i2', 'Payslip', 'processing')]}
-        open
-        onOpenChange={() => undefined}
-      />
+      <Chat />
     </MemoryRouter>,
   )
   await user.type(screen.getByLabelText('Your question'), `${question}{Enter}`)
@@ -74,14 +63,12 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-describe('AskAiChat', () => {
+describe('Ask AI chat', () => {
   it('streams the answer and lists only the cited sources', async () => {
     await ask()
 
     expect(fetchMock.mock.calls[0]?.[0]).toBe('/api/v1/requests/r1/questions')
-    expect(fetchMock.mock.calls[0]?.[1]?.body).toBe('{"question":"What is the total?"}')
-    expect(screen.getByText('Answers use: Bank statement')).toBeInTheDocument()
-    expect(screen.getByText('Files still being prepared are not searched yet.')).toBeInTheDocument()
+    expect(fetchMock.mock.calls[0]?.[1]?.body).toBe('{"question":"What is the total?","itemId":"i1"}')
     expect(screen.getByText('Reading your files…')).toBeInTheDocument()
 
     await cite(1, 2)
@@ -129,7 +116,7 @@ describe('AskAiChat', () => {
 
     await user.click(screen.getByRole('button', { name: 'Try again' }))
     expect(fetchMock).toHaveBeenCalledTimes(2)
-    expect(fetchMock.mock.calls[1]?.[1]?.body).toBe('{"question":"What is the total?"}')
+    expect(fetchMock.mock.calls[1]?.[1]?.body).toBe('{"question":"What is the total?","itemId":"i1"}')
   })
 
   it('links to billing when the question quota is used up', async () => {

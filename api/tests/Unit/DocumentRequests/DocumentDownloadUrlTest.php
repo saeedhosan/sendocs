@@ -78,3 +78,30 @@ test('creates a five minute attachment URL using the configured local disk witho
 
     Carbon::setTestNow();
 });
+
+test('signs an inline URL only for types the browser shows safely', function (string $mimeType, bool $previewable): void {
+    config(['filesystems.default' => 'local']);
+
+    $disk = Mockery::mock();
+    $disk->shouldReceive('temporaryUrl')
+        ->times($previewable ? 1 : 0)
+        ->withArgs(fn (string $key, mixed $expiresAt, array $options): bool => $options === [
+            'ResponseContentDisposition' => 'inline; filename="file"',
+            'ResponseContentType'        => $mimeType,
+        ])
+        ->andReturn('https://storage.example.test/inline');
+    Storage::shouldReceive('disk')->andReturn($disk);
+
+    $document = new Document(['storage_key' => 'key', 'original_name' => 'file', 'mime_type' => $mimeType]);
+
+    expect(app(DocumentDownloadUrl::class)->preview($document))
+        ->toBe($previewable ? 'https://storage.example.test/inline' : null);
+})->with([
+    ['application/pdf', true],
+    ['image/png', true],
+    ['image/jpeg', true],
+    ['text/plain', true],
+    ['text/html', false],
+    ['image/svg+xml', false],
+    ['application/vnd.openxmlformats-officedocument.wordprocessingml.document', false],
+]);

@@ -29,6 +29,8 @@ export type RequestDocument = {
   sizeBytes: number
   uploadedAt: string
   downloadUrl: string | null
+  /** Opens in the browser; `null` for types that can only be downloaded. */
+  previewUrl: string | null
   /** `null` until the owner enables Ask AI for this document. */
   qaStatus: QaStatus | null
 }

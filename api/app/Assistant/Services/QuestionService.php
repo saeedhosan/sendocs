@@ -7,6 +7,7 @@ namespace App\Assistant\Services;
 use App\Exceptions\ApiException;
 use App\Models\DocumentRequest;
 use App\Models\User;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -26,13 +27,15 @@ final readonly class QuestionService
         private CitationMapper $citations,
     ) {}
 
-    public function stream(User $owner, DocumentRequest $request, string $question): StreamedResponse
+    /** Answer from every ready document of the request, or only the one on `$itemId`. */
+    public function stream(User $owner, DocumentRequest $request, string $question, ?string $itemId = null): StreamedResponse
     {
         $documents = DB::table('documents')
             ->join('request_items', 'request_items.id', '=', 'documents.request_item_id')
             ->join('document_ingestions', 'document_ingestions.document_id', '=', 'documents.id')
             ->where('request_items.request_id', $request->getKey())
             ->where('document_ingestions.status', 'ready')
+            ->when($itemId !== null, static fn (Builder $query): Builder => $query->where('request_items.id', $itemId))
             ->get([
                 'documents.id',
                 'documents.original_name',

@@ -53,8 +53,10 @@ function applyEvent(exchange: Exchange, { event, data }: AnswerEvent): Exchange 
   }
 }
 
-/** The questions of this visit. Nothing is stored; each is answered on its own. */
-export function useConversation(requestId: string) {
+export type Conversation = ReturnType<typeof useConversation>
+
+/** The questions asked while the file is open. Nothing is stored; each is answered on its own. */
+export function useConversation(requestId: string, itemId: string) {
   const [exchanges, setExchanges] = useState<Exchange[]>([])
   const controller = useRef<AbortController | null>(null)
   const nextId = useRef(1)
@@ -79,7 +81,7 @@ export function useConversation(requestId: string) {
       ])
 
       try {
-        await assistantApi.ask(requestId, question, signal, (event) =>
+        await assistantApi.ask(requestId, itemId, question, signal, (event) =>
           update((entry) => applyEvent(entry, event)),
         )
         // The stream closed without a final event.
@@ -95,7 +97,7 @@ export function useConversation(requestId: string) {
         )
       }
     },
-    [requestId],
+    [requestId, itemId],
   )
 
   return { exchanges, streaming, ask }

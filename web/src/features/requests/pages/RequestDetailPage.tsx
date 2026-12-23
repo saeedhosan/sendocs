@@ -1,22 +1,22 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { ErrorState, LoadingState } from '../../../components/feedback'
 import { LinkOffIcon, TrashIcon } from '../../../components/icons'
 import { PageHeader } from "@/components/PageHeader"
 import { Progress } from "@/components/ui/progress"
 import { toast } from "@/components/ui/toast"
-import { AskAiChat } from '@/features/assistant/components/AskAiChat'
+import { assistantApi } from '@/features/assistant/api'
 import { useQaStatusPolling } from '@/features/assistant/hooks/useQaStatusPolling'
 import { mergeQaStatus } from '@/features/assistant/status'
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { ApiError } from '../../../lib/api/client'
-import { cn } from '../../../lib/cn'
 import { errorMessage } from '../../../lib/api/errors'
 import { formatDate } from '../../../lib/format'
 import { progressIndicatorClass } from '../../../lib/progressStyles'
 import { requestsApi } from '../api'
 import { ConfirmDialog } from '../components/ConfirmDialog'
+import { FileViewer } from '../components/FileViewer'
 import { ItemList } from '../components/ItemList'
 import {
   linkState,
@@ -52,10 +52,9 @@ export function RequestDetailPage() {
   )
   const [confirm, setConfirm] = useState<ConfirmState>(null)
   const [busy, setBusy] = useState(false)
-  const [chatOpen, setChatOpen] = useState(false)
-  // Files the owner pressed Ask AI on during this visit; the chat opens by
-  // itself when the first of them is ready.
-  const awaitedDocuments = useRef(new Set<string>())
+  // The open file, and whether the chat is open beside it.
+  const [viewer, setViewer] = useState<{ itemId: string; asking: boolean } | null>(null)
+  const [enablingItemId, setEnablingItemId] = useState<string | null>(null)
 
   const load = useCallback(
     (requestId: string) => {
@@ -88,15 +87,6 @@ export function RequestDetailPage() {
   }, [id, load])
 
   const mergeItems = useCallback((latest: RequestItem[]) => {
-    const awaited = awaitedDocuments.current
-
-    if (
-      latest.some(({ document }) => document?.qaStatus === 'ready' && awaited.has(document.id))
-    ) {
-      awaited.clear()
-      setChatOpen(true)
-    }
-
     // Only statuses are merged, so a slow poll cannot undo a delete or revoke.
     setRequest((current) =>
       current && { ...current, items: mergeQaStatus(current.items, latest) },
@@ -150,7 +140,6 @@ export function RequestDetailPage() {
   }
 
   function updateQaStatus(documentId: string, qaStatus: QaStatus) {
-    awaitedDocuments.current.add(documentId)
     setRequest((current) =>
       current === null
         ? current
@@ -163,6 +152,30 @@ export function RequestDetailPage() {
             ),
           },
     )
+  }
+
+  async function enableAskAi(item: RequestItem) {
+    setEnablingItemId(item.id)
+
+    try {
+      const enabled = await assistantApi.enableDocument(id, item.id)
+      updateQaStatus(enabled.documentId, enabled.qaStatus)
+    } catch (error) {
+      toast.add({ type: 'error', title: errorMessage(error) })
+    } finally {
+      setEnablingItemId((current) => (current === item.id ? null : current))
+    }
+  }
+
+  /** Open the file with the chat beside it, preparing the file if needed. */
+  function askAbout(item: RequestItem) {
+    setViewer({ itemId: item.id, asking: true })
+
+    const qaStatus = item.document?.qaStatus
+
+    if (qaStatus === null || qaStatus === 'failed') {
+      void enableAskAi(item)
+    }
   }
 
   function downloadDocument(item: RequestItem) {
@@ -203,14 +216,10 @@ export function RequestDetailPage() {
     )
   }
 
+  const viewedItem = request.items.find((item) => item.id === viewer?.itemId)
+
   return (
-    <div
-      className={cn(
-        'flex flex-col gap-6 mb-20',
-        // Make room for the chat, less the space already beside the column.
-        chatOpen && 'lg:mr-[max(0rem,calc(25rem-(100vw-100%)/2))]',
-      )}
-    >
+    <div className="flex flex-col gap-6 mb-20">
       <PageHeader
         back={{ to: '/dashboard', label: 'Back to requests' }}
         title={request.title}
@@ -286,10 +295,10 @@ export function RequestDetailPage() {
           Requested Documents
         </h2>
         <ItemList
-          requestId={request.id}
           items={request.items}
-          onQaStatusChange={updateQaStatus}
-          onOpenChat={() => setChatOpen(true)}
+          enablingItemId={enablingItemId}
+          onOpen={(item) => setViewer({ itemId: item.id, asking: false })}
+          onAsk={askAbout}
           onDeleteDocument={(item) =>
             setConfirm({ kind: 'delete-document', item })
           }
@@ -303,13 +312,20 @@ export function RequestDetailPage() {
         ) : null}
       </section>
 
-      <AskAiChat
-        key={request.id}
-        requestId={request.id}
-        items={request.items}
-        open={chatOpen}
-        onOpenChange={setChatOpen}
-      />
+      {viewedItem?.document ? (
+        <FileViewer
+          key={viewedItem.document.id}
+          requestId={request.id}
+          item={{ ...viewedItem, document: viewedItem.document }}
+          asking={viewer?.asking ?? false}
+          enabling={enablingItemId === viewedItem.id}
+          onAskingChange={(asking) =>
+            asking ? askAbout(viewedItem) : setViewer({ itemId: viewedItem.id, asking })
+          }
+          onEnable={() => void enableAskAi(viewedItem)}
+          onClose={() => setViewer(null)}
+        />
+      ) : null}
 
       <ConfirmDialog
         open={confirm !== null}

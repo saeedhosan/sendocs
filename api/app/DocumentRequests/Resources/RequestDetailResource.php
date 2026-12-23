@@ -86,6 +86,7 @@ class RequestDetailResource extends JsonResource
                         'sizeBytes'    => $document->size_bytes,
                         'uploadedAt'   => $uploadedAt->toIso8601String(),
                         'downloadUrl'  => $downloadUrls->for($document),
+                        'previewUrl'   => $downloadUrls->preview($document),
                         'qaStatus'     => $document->ingestion?->status,
                     ],
                 ];

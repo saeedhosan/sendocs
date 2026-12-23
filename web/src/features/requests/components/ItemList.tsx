@@ -1,20 +1,21 @@
 import { ItemRow } from './ItemRow'
-import type { QaStatus, RequestItem } from '../types'
+import type { RequestItem } from '../types'
 
 export type ItemListProps = {
-  requestId: string
   items: RequestItem[]
-  onQaStatusChange: (documentId: string, qaStatus: QaStatus) => void
-  onOpenChat: () => void
+  /** The item whose Ask AI request is in flight. */
+  enablingItemId: string | null
+  onOpen: (item: RequestItem) => void
+  onAsk: (item: RequestItem) => void
   onDeleteDocument: (item: RequestItem) => void
   onDownloadDocument: (item: RequestItem) => void
 }
 
 export function ItemList({
-  requestId,
   items,
-  onQaStatusChange,
-  onOpenChat,
+  enablingItemId,
+  onOpen,
+  onAsk,
   onDeleteDocument,
   onDownloadDocument,
 }: ItemListProps) {
@@ -23,10 +24,10 @@ export function ItemList({
       {items.map((item) => (
         <ItemRow
           key={item.id}
-          requestId={requestId}
           item={item}
-          onQaStatusChange={onQaStatusChange}
-          onOpenChat={onOpenChat}
+          enabling={enablingItemId === item.id}
+          onOpen={onOpen}
+          onAsk={onAsk}
           onDelete={onDeleteDocument}
           onDownload={onDownloadDocument}
         />

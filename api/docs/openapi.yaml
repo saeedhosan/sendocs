@@ -887,6 +887,12 @@ paths:
                   type: string
                   minLength: 1
                   maxLength: 500
+                itemId:
+                  type: string
+                  format: uuid
+                  description: |
+                    Answer from only this item's document. Omit to use every ready
+                    document. An item without a ready document returns `qa_not_ready`.
       responses:
         "200":
           description: Server-Sent Events. Citations precede tokens; done is sent once after completion.
@@ -1663,6 +1669,13 @@ components:
 
             Owner surface only, so this field never appears in `PortalView`: the portal
             has its own item schema that carries no URL, key, or `mimeType`.
+        previewUrl:
+          type: string
+          format: uri
+          nullable: true
+          description: |
+            Presigned like `downloadUrl` but served `inline`, for the file viewer. Null for
+            types that can only be downloaded: anything but PDF, JPEG, PNG, and plain text.
         qaStatus:
           description: |
             Ask AI ingestion status, or null when the owner has not enabled Ask AI for

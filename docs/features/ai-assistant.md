@@ -1,7 +1,7 @@
 # AI Assistant - Technical Design
 
 The AI assistant lets an owner ask a question about documents in one request that they have explicitly enabled for Ask AI, with a streamed answer citing the file and page.
-It answers only from that request's enabled files and says so when they do not hold the answer. In the UI, each uploaded file has an "Ask AI" button; the chat opens once a file is ready.
+It answers only from that request's enabled files and says so when they do not hold the answer. In the UI, each uploaded file opens in a viewer with an "Ask AI" chat beside it, about that file only.
 
 References:
 docs/features/document-requests.md,
@@ -37,7 +37,7 @@ issue #188
 
 **Routes**
 
-- None of its own; the Ask AI buttons and chat live on `/requests/{id}`.
+- None of its own; the file viewer and Ask AI live on `/requests/{id}`.
 
 **User Flow**
 
@@ -59,9 +59,10 @@ Owner Opens a Cited File Through Its Signed URL
 
 **Foundation Screens**
 
-- Ask AI button on each uploaded file; pressing it enables only that file.
+- File viewer: the open file full screen, with Ask AI and download in its bar.
+- Ask AI button on each uploaded file; it enables only that file and opens the viewer.
 - Ask AI chat: one text field, a send button, and the streamed answer.
-- The chat is a panel on the right, full screen on mobile; it opens when a requested file is ready.
+- The chat is a panel right of the file, full screen on mobile; it starts when the file is ready.
 - Citation list: item label, file name, and page.
 - Per-item badge: processing, ready, failed, or not supported.
 
@@ -70,7 +71,6 @@ Owner Opens a Cited File Through Its Signed URL
 - Nothing uploaded: no Ask AI button.
 - While an explicitly enabled document is being ingested: "Preparing for AI".
 - The row updates itself: the page refetches every 3 s, then every 15 s after a minute.
-- Some files processing: chat open, with a note that they are not searched yet.
 - Not in the files: "I couldn't find this in the uploaded files".
 - Quota used up: message linking to `/account/billing`.
 - AI unavailable: error with retry; the rest of the page still works.
@@ -196,7 +196,7 @@ The two services never share a database. They talk only over HTTP.
 
 **POST /api/v1/requests/{id}/questions** - Ask a question and stream the answer.
 
-- **Payload:** `question` (1 to 500 characters); session cookie plus CSRF header
+- **Payload:** `question` (1 to 500 characters), optional `itemId` to use only that file; session cookie plus CSRF header
 - **Response:** `200` - `text/event-stream`
 - **Failure:** `401`, `403`, `404`, `409`, `422`, `429`, `503` - see Error Handling
 

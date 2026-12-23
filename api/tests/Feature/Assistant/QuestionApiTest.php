@@ -178,3 +178,38 @@ test('validates question length before calling the AI service', function (): voi
 
     Http::assertNothingSent();
 });
+
+test('answers from only the requested item', function (): void {
+    Http::fake(['*' => Http::response("event: done\ndata: {\"found\":false,\"citations\":[]}\n\n", 200, ['Content-Type' => 'text/event-stream'])]);
+
+    $owner            = User::factory()->create();
+    [$request, $item] = makeQuestionApiRequest($owner);
+    $documentId       = addQuestionApiDocument($item);
+    addQuestionApiDocument($request->items()->create(['label' => 'Contract', 'position' => 2]));
+
+    postQuestionApiRequest($owner, $request->getKey(), ['question' => 'Total?', 'itemId' => $item->getKey()])
+        ->assertOk()
+        ->streamedContent();
+
+    Http::assertSent(fn (ClientRequest $sent): bool => $sent->data()['documentIds'] === [$documentId]);
+});
+
+test('never answers from an item that is not ready or belongs to another request', function (): void {
+    Http::fake();
+
+    $owner            = User::factory()->create();
+    [$request, $item] = makeQuestionApiRequest($owner);
+    addQuestionApiDocument($item);
+    $pendingItem = $request->items()->create(['label' => 'Contract', 'position' => 2]);
+    addQuestionApiDocument($pendingItem, 'pending');
+    [, $foreignItem] = makeQuestionApiRequest(User::factory()->create());
+    addQuestionApiDocument($foreignItem);
+
+    foreach ([$pendingItem, $foreignItem] as $unavailable) {
+        postQuestionApiRequest($owner, $request->getKey(), ['question' => 'Total?', 'itemId' => $unavailable->getKey()])
+            ->assertConflict()
+            ->assertJsonPath('error.code', 'qa_not_ready');
+    }
+
+    Http::assertNothingSent();
+});

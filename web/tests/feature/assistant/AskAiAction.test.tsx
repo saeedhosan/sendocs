@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -27,6 +27,7 @@ function item(id: string, label: string, qaStatus: QaStatus | null): RequestItem
       sizeBytes: 1000,
       uploadedAt: '2026-06-01T11:00:00Z',
       downloadUrl: null,
+      previewUrl: null,
       qaStatus,
     },
   }
@@ -111,26 +112,35 @@ describe('Ask AI on a file row', () => {
     expect(calls('GET')).toHaveLength(1)
   })
 
-  it('enables only the pressed file, then shows it ready without a reload', async () => {
+  it('opens the pressed file, prepares only it, then starts the chat by itself', async () => {
     serve(item('i1', 'Bank statement', null), item('i2', 'Payslip', null))
     enable = () => json({ documentId: 'doc-i1', qaStatus: 'pending' })
     await openPage()
     await press('Ask AI about Bank statement')
 
-    expect(screen.getByText('Preparing for AI…')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Ask AI about Payslip' })).toBeEnabled()
+    const viewer = within(screen.getByRole('dialog', { name: 'Bank statement' }))
+    expect(viewer.getByText(/AI is reading this file/)).toBeInTheDocument()
     expect(calls('POST').map(([url]) => url)).toEqual([
       '/api/v1/requests/r1/items/i1/assistant',
     ])
 
     serve(item('i1', 'Bank statement', 'ready'), item('i2', 'Payslip', null))
     await advance(3_000)
-    expect(screen.getByText('Ready')).toBeInTheDocument()
-    expect(screen.getByRole('dialog', { name: 'Ask AI' })).toBeInTheDocument()
+    expect(viewer.getByLabelText('Your question')).toHaveFocus()
 
     const settled = calls('GET').length
     await advance(60_000)
     expect(calls('GET')).toHaveLength(settled)
+  })
+
+  it('opens a file without sending it to AI', async () => {
+    serve(item('i1', 'Bank statement', null))
+    await openPage()
+    await press('Open i1.pdf')
+
+    expect(screen.getByRole('dialog', { name: 'Bank statement' })).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Ask AI' })).not.toBeInTheDocument()
+    expect(calls('POST')).toHaveLength(0)
   })
 
   it('keeps checking after a failed poll, and stops once the request is gone', async () => {
@@ -156,7 +166,7 @@ describe('Ask AI on a file row', () => {
     expect(calls('GET')).toHaveLength(1)
   })
 
-  it('offers a retry only for a failed file', async () => {
+  it('shows each state and offers no button for a file AI cannot read', async () => {
     serve(
       item('i1', 'Bank statement', 'failed'),
       item('i2', 'Payslip', 'ready'),
@@ -166,20 +176,27 @@ describe('Ask AI on a file row', () => {
     await openPage()
 
     expect(
-      screen.getAllByRole('button', { name: /^Ask AI about/ }).map((button) => button.getAttribute('aria-label')),
-    ).toEqual(['Ask AI about Payslip'])
+      screen
+        .getAllByRole('button', { name: /^Ask AI about/ })
+        .map((button) => button.getAttribute('aria-label')),
+    ).toEqual(['Ask AI about Bank statement', 'Ask AI about Payslip'])
+    expect(screen.getByText('AI couldn’t prepare this file')).toBeInTheDocument()
     expect(screen.getByText('AI can’t read this file')).toBeInTheDocument()
-    await press('Try Ask AI again for Bank statement')
-    expect(screen.getByText('Preparing for AI…')).toBeInTheDocument()
+
+    await press('Ask AI about Bank statement')
+    expect(calls('POST')).toHaveLength(1)
+    expect(screen.getByText(/AI is reading this file/)).toBeInTheDocument()
   })
 
-  it('reports an error and brings the button back', async () => {
+  it('reports an error and lets the owner try again', async () => {
     serve(item('i1', 'Bank statement', null))
     enable = () => json({ error: { code: 'internal_error', message: 'Boom.' } }, 500)
     await openPage()
     await press('Ask AI about Bank statement')
-
     expect(toast.add).toHaveBeenCalledWith({ type: 'error', title: 'Boom.' })
-    expect(screen.getByRole('button', { name: 'Ask AI about Bank statement' })).toBeEnabled()
+
+    enable = () => json({ documentId: 'doc-i1', qaStatus: 'pending' })
+    await press('Try again')
+    expect(screen.getByText(/AI is reading this file/)).toBeInTheDocument()
   })
 })

@@ -34,9 +34,10 @@ export const assistantApi = {
     )
   },
 
-  /** Ask about the request's ready documents and stream the answer. */
+  /** Ask about one ready document and stream the answer. */
   ask(
     requestId: string,
+    itemId: string,
     question: string,
     signal: AbortSignal,
     onEvent: (event: AnswerEvent) => void,
@@ -44,7 +45,7 @@ export const assistantApi = {
     return withCsrfRetry(async () => {
       const events = apiStream(`/requests/${encodeURIComponent(requestId)}/questions`, {
         method: 'POST',
-        body: { question },
+        body: { question, itemId },
         signal,
       })
 
