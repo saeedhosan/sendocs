@@ -45,7 +45,7 @@ test('deletes an uploaded document and returns no content', function (): void {
     $request = makeDeleteDocumentRequest($owner, 'Tax Documents', 1);
     $item    = $request->items()->firstOrFail();
     Storage::put('requests/file.pdf', 'pdf');
-    $item->document()->create([
+    $document = $item->document()->create([
         'storage_key'   => 'requests/file.pdf',
         'original_name' => 'tax.pdf',
         'mime_type'     => 'application/pdf',
@@ -65,6 +65,8 @@ test('deletes an uploaded document and returns no content', function (): void {
 
     expect($pendingDeletion->owner_id)->toBe($owner->getKey())
         ->and($pendingDeletion->size_bytes)->toBe(3);
+
+    test()->assertDatabaseHas('ai_deletion_outbox', ['scope' => 'document', 'target_id' => $document->getKey()]);
 
     test()->artisan('storage:cleanup')->assertExitCode(0);
     Storage::assertMissing('requests/file.pdf');
