@@ -7,6 +7,8 @@ export type Exchange = {
   id: number
   question: string
   answer: string
+  /** What happens before the first words: a search of the file, then the model. */
+  stage: 'finding' | 'thinking'
   citations: Citation[]
   /** `incomplete`: failed after some text; `failed`: failed before any. */
   status: 'streaming' | 'answered' | 'not_found' | 'incomplete' | 'failed'
@@ -33,6 +35,8 @@ function applyEvent(exchange: Exchange, { event, data }: AnswerEvent): Exchange 
   }
 
   switch (event) {
+    case 'stage':
+      return { ...exchange, stage: data.stage }
     case 'citation':
       return { ...exchange, citations: [...exchange.citations, data] }
     case 'token':
@@ -77,7 +81,15 @@ export function useConversation(requestId: string, itemId: string) {
 
       setExchanges((all) => [
         ...all,
-        { id, question, answer: '', citations: [], status: 'streaming', error: null },
+        {
+          id,
+          question,
+          answer: '',
+          stage: 'finding',
+          citations: [],
+          status: 'streaming',
+          error: null,
+        },
       ])
 
       try {

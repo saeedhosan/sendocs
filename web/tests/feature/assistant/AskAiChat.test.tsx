@@ -87,13 +87,17 @@ describe('Ask AI chat', () => {
 
     expect(fetchMock.mock.calls[0]?.[0]).toBe('/api/v1/requests/r1/questions')
     expect(fetchMock.mock.calls[0]?.[1]?.body).toBe('{"question":"What is the total?","itemId":"i1"}')
-    expect(screen.getByText('Reading your file…')).toBeInTheDocument()
+    expect(screen.getByText('Finding…')).toBeInTheDocument()
+
+    await emit('stage', { stage: 'thinking' })
+    expect(screen.getByText('Thinking…')).toBeInTheDocument()
+    expect(screen.queryByText('Finding…')).not.toBeInTheDocument()
 
     await cite(1, 2)
     await cite(2, 5)
     await emit('token', { text: 'It is ' })
     expect(screen.getByText('It is')).toBeInTheDocument()
-    expect(screen.queryByText('Reading your file…')).not.toBeInTheDocument()
+    expect(screen.queryByText('Thinking…')).not.toBeInTheDocument()
     expect(screen.queryByRole('list', { name: 'Sources' })).not.toBeInTheDocument()
 
     await emit('token', { text: '$120 [1].' })

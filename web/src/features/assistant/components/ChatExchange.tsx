@@ -1,8 +1,8 @@
-import { cn } from 'cn'
 import { Link } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
 import type { Citation } from '../api'
 import type { Exchange } from '../hooks/useConversation'
+import { TypingBubble } from './TypingBubble'
 
 export type ChatExchangeProps = {
   exchange: Exchange
@@ -14,22 +14,6 @@ export type ChatExchangeProps = {
 
 function sourceLabel({ n, itemLabel, originalName, page }: Citation): string {
   return `[${n}] ${itemLabel} · ${originalName}${page === null ? '' : ` · page ${page}`}`
-}
-
-/** Three moving dots until the first words arrive; still when motion is reduced. */
-function TypingBubble() {
-  return (
-    <p className="self-start flex items-center gap-1 h-9 px-3.5 rounded-xl bg-surface-muted">
-      <span className="sr-only">Reading your file…</span>
-      {['[animation-delay:-0.3s]', '[animation-delay:-0.15s]', ''].map((delay) => (
-        <span
-          key={delay}
-          aria-hidden="true"
-          className={cn('size-1.5 rounded-full bg-ink-muted motion-safe:animate-bounce', delay)}
-        />
-      ))}
-    </p>
-  )
 }
 
 /** One question and its answer. Model output is only ever rendered as text. */
@@ -44,7 +28,7 @@ export function ChatExchange({ exchange, onRetry, onOpenCitation }: ChatExchange
       </p>
 
       {status === 'streaming' && answer === '' ? (
-        <TypingBubble />
+        <TypingBubble label={exchange.stage === 'thinking' ? 'Thinking…' : 'Finding…'} />
       ) : null}
 
       {answer !== '' ? (

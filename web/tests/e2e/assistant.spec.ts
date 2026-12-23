@@ -78,12 +78,13 @@ async function openRequest(page: Page, answer: [string, unknown][]) {
 
 async function ask(page: Page, question: string) {
   await page.getByRole('button', { name: 'Ask AI about Bank statement' }).click()
-  await expect(page.getByText('AI is reading this file.')).toBeVisible()
+  await expect(page.getByText('Reading…')).toBeVisible()
   await page.getByLabel('Your question').fill(question)
   await page.getByRole('button', { name: 'Send question' }).click()
 }
 
 const found: [string, unknown][] = [
+  ['stage', { stage: 'thinking' }],
   ['citation', { n: 1, itemId: 'i1', itemLabel: 'Bank statement', originalName: 'statement.pdf', page: 2 }],
   ['token', { text: 'The closing balance is $4,210.55 [1].' }],
   ['done', { found: true, citations: [1] }],

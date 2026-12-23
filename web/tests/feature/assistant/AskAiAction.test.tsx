@@ -122,7 +122,7 @@ describe('Ask AI on a file row', () => {
 
     const chat = within(screen.getByRole('dialog', { name: 'Ask AI' }))
     expect(chat.getByText('Bank statement · i1.pdf')).toBeInTheDocument()
-    expect(chat.getByText(/AI is reading this file/)).toBeInTheDocument()
+    expect(chat.getByText('Reading…')).toBeInTheDocument()
     expect(calls('POST').map(([url]) => url)).toEqual([
       '/api/v1/requests/r1/items/i1/assistant',
     ])
@@ -195,7 +195,7 @@ describe('Ask AI on a file row', () => {
     expect(calls('POST').map(([url]) => url)).toEqual([
       '/api/v1/requests/r1/items/i3/assistant',
     ])
-    expect(screen.getByText(/AI is reading this file/)).toBeInTheDocument()
+    expect(screen.getByText('Reading…')).toBeInTheDocument()
   })
 
   it('shows an error in the chat of its file and lets the owner try again', async () => {
@@ -211,6 +211,6 @@ describe('Ask AI on a file row', () => {
 
     enable = () => json({ documentId: 'doc-i1', qaStatus: 'pending' })
     await press('Ask AI about Bank statement')
-    expect(screen.getByText(/AI is reading this file/)).toBeInTheDocument()
+    expect(screen.getByText('Reading…')).toBeInTheDocument()
   })
 })

@@ -111,6 +111,25 @@ test('streams mapped citations and records one completed question', function ():
     });
 });
 
+test('relays only the known answer stage', function (): void {
+    Http::fake(['*' => Http::response(
+        "event: stage\ndata: {\"stage\":\"thinking\",\"internal\":\"x\"}\n\n"
+        ."event: stage\ndata: {\"stage\":\"other\"}\n\n"
+        ."event: done\ndata: {\"found\":false,\"citations\":[]}\n\n",
+        200,
+        ['Content-Type' => 'text/event-stream'],
+    )]);
+
+    $owner            = User::factory()->create();
+    [$request, $item] = makeQuestionApiRequest($owner);
+    addQuestionApiDocument($item);
+
+    expect(postQuestionApiRequest($owner, $request->getKey())->assertOk()->streamedContent())
+        ->toStartWith("event: stage\ndata: {\"stage\":\"thinking\"}\n\n")
+        ->not->toContain('other')
+        ->not->toContain('internal');
+});
+
 test('does not send unenabled documents to the AI service', function (): void {
     Http::fake(['*' => Http::response("event: done\ndata: {\"found\":false,\"citations\":[]}\n\n", 200, ['Content-Type' => 'text/event-stream'])]);
 

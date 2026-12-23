@@ -9,12 +9,12 @@ import {
   DialogPortal,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { Spinner } from '@/components/ui/spinner'
 import type { QaStatus, RequestDocument, RequestItem } from '@/features/requests/types'
 import { MAX_QUESTION_LENGTH, type Citation } from '../api'
 import { useConversation, type Conversation } from '../hooks/useConversation'
 import { isPreparing } from '../status'
 import { ChatExchange } from './ChatExchange'
+import { TypingBubble } from './TypingBubble'
 
 export type AskAiPanelProps = {
   requestId: string
@@ -74,10 +74,12 @@ export function AskAiPanel({
           ) : (
             <div role="log" aria-label="Questions and answers" className="flex flex-col flex-1 p-4">
               {preparing ? (
-                <p role="status" className="flex flex-col items-center gap-3 m-auto text-center text-ink-muted">
-                  <Spinner className="size-5" role="presentation" aria-label={undefined} />
-                  AI is reading this file. The chat opens when it is ready.
-                </p>
+                <div className="flex flex-col gap-2">
+                  <TypingBubble label="Reading…" />
+                  <p className="text-xs text-ink-muted">
+                    You can ask questions once I have read this file.
+                  </p>
+                </div>
               ) : (
                 <div className="flex flex-col items-start gap-2.5">
                   <p role="alert" className="max-w-[85%] px-3 py-2 rounded-xl bg-surface-muted">

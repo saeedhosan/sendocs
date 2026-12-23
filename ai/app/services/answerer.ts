@@ -19,6 +19,8 @@ export const systemPrompt = [
 ].join('\n')
 
 export type AnswerEvent =
+  /** The excerpts were found, and the chat model is now working. */
+  | { event: 'stage'; data: { stage: 'thinking' } }
   | { event: 'citation'; data: { n: number; documentId: string; page: number | null } }
   | { event: 'token'; data: { text: string } }
   | { event: 'done'; data: { found: boolean; citations: number[] } }
@@ -69,7 +71,7 @@ export function citedNumbers(text: string, excerpts: number): number[] {
 }
 
 /**
- * Stream an answer from the excerpts as events: every excerpt as a
+ * Stream an answer from the excerpts as events: a `stage`, every excerpt as a
  * `citation` before the first token, the `token`s, then `done`. With no
  * excerpts the chat model is not called. A reply of NOT_FOUND, or an
  * answer with no valid citation, ends with `found: false`. A provider
@@ -81,6 +83,8 @@ export async function* answer(question: string, hits: SearchHit[], signal?: Abor
 
     return
   }
+
+  yield { event: 'stage', data: { stage: 'thinking' } }
 
   const { chat, chatOptions, chatProviderName, chatModelName } = models()
   const started = performance.now()

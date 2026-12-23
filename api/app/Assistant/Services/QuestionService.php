@@ -146,6 +146,14 @@ final readonly class QuestionService
             return false;
         }
 
+        if ($name === 'stage') {
+            if (($data['stage'] ?? null) === 'thinking') {
+                $this->emit('stage', ['stage' => 'thinking']);
+            }
+
+            return false;
+        }
+
         if ($name === 'token') {
             if (is_string($data['text'] ?? null)) {
                 $this->emit('token', ['text' => $data['text']]);

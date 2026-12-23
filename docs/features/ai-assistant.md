@@ -64,7 +64,8 @@ Owner Downloads a Cited File Through Its Signed URL
 - Files are never previewed in the app, for security; owners can only download them.
 - Citation list: item label, file name, and page; pressing a source downloads the file.
 - Closing the chat keeps its questions until another file is asked about.
-- A typing bubble shows until the first words of an answer arrive.
+- A typing bubble names the real stage: "Reading…" while the file is prepared.
+- For a question it says "Finding…", then "Thinking…" until the first words arrive.
 - The button is the only status: outlined, then loading, then filled when ready.
 - Failed or unreadable files and other errors are explained in the chat, with a retry.
 
@@ -208,6 +209,7 @@ The two services never share a database. They talk only over HTTP.
 
 | Event      | Data                                           | When                        |
 | ---------- | ---------------------------------------------- | --------------------------- |
+| `stage`    | `{ stage: "thinking" }`                        | Excerpts found; the model is working. |
 | `citation` | `{ n, itemId, itemLabel, originalName, page }` | Before the first token.     |
 | `token`    | `{ text }`                                     | As the answer is generated. |
 | `done`     | `{ found, citations }`                         | Once, at the end.           |
@@ -381,7 +383,7 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 - Excerpts are passed as quoted data; the model has no tools.
 - Citation numbers with no matching excerpt are dropped; grouped ones such as `[1, 2]` count.
 - Answers are capped at 800 output tokens.
-- The AI service streams `citation` (`n`, `documentId`, `page`) for every excerpt, then `token`, then `done`.
+- The AI service streams `stage`, then `citation` (`n`, `documentId`, `page`) for every excerpt, then `token`, then `done`.
 - A `NOT_FOUND` reply is held back, so it streams no tokens and ends with `found: false`.
 - Tokens stream live; an answer with no valid citation still ends with `found: false`.
 - A provider failure mid-stream ends with one `error` event, `ai_unavailable`.

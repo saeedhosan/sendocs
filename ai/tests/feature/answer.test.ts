@@ -123,6 +123,7 @@ describe('POST /v1/answer', () => {
     expect(response.headers['cache-control']).toBe('no-cache')
     expect(response.headers['x-accel-buffering']).toBe('no')
     expect(events(response.body)).toEqual([
+      { event: 'stage', data: { stage: 'thinking' } },
       { event: 'citation', data: { n: 1, documentId, page: 3 } },
       { event: 'token', data: { text: 'Rent is due on the 1st [1].' } },
       { event: 'done', data: { found: true, citations: [1] } },

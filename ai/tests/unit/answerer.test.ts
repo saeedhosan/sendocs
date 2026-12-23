@@ -84,6 +84,8 @@ describe('answerer helpers', () => {
   })
 })
 
+const thinking: AnswerEvent = { event: 'stage', data: { stage: 'thinking' } }
+
 describe('answer', () => {
   afterEach(() => {
     useModels()
@@ -94,8 +96,8 @@ describe('answer', () => {
 
     const events = await collect('When is rent due?')
 
-    expect(names(events)).toEqual(['citation', 'citation', 'token', 'token', 'done'])
-    expect(events[0]).toEqual({ event: 'citation', data: { n: 1, documentId: hits[0]?.documentId, page: 2 } })
+    expect(names(events)).toEqual(['stage', 'citation', 'citation', 'token', 'token', 'done'])
+    expect(events[1]).toEqual({ event: 'citation', data: { n: 1, documentId: hits[0]?.documentId, page: 2 } })
     expect(tokens(events)).toBe('Rent is due on the 1st [1].')
     expect(events.at(-1)).toEqual({ event: 'done', data: { found: true, citations: [1] } })
     expect(chat.doStreamCalls[0]?.maxOutputTokens).toBe(800)
@@ -107,7 +109,7 @@ describe('answer', () => {
 
     const events = await collect('What is the pet policy?')
 
-    expect(events).toEqual([{ event: 'done', data: { found: false, citations: [] } }])
+    expect(events).toEqual([thinking, { event: 'done', data: { found: false, citations: [] } }])
   })
 
   it.each([
@@ -118,7 +120,7 @@ describe('answer', () => {
 
     const events = await collect('What is the pet policy?')
 
-    expect(events).toEqual([{ event: 'done', data: { found: false, citations: [] } }])
+    expect(events).toEqual([thinking, { event: 'done', data: { found: false, citations: [] } }])
     expect(tokens(events)).toBe('')
   })
 
@@ -146,6 +148,7 @@ describe('answer', () => {
     const events = await collect('When is rent due?')
 
     expect(events).toEqual([
+      thinking,
       { event: 'error', data: { error: { code: 'ai_unavailable', message: 'The answer could not be completed.' } } },
     ])
   })
