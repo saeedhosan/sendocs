@@ -120,10 +120,12 @@ test('closing the chat keeps its answer', async ({ page }) => {
 })
 
 test('a question the file does not answer shows not found', async ({ page }) => {
-  await openRequest(page, [['done', { found: false, citations: [] }]])
+  await openRequest(page, [
+    ['done', { found: false, citations: [], message: 'This file does not name a landlord.' }],
+  ])
   await ask(page, 'Who is the landlord?')
 
-  await expect(page.getByText('I couldn’t find this in the uploaded files.')).toBeVisible()
+  await expect(page.getByText('This file does not name a landlord.')).toBeVisible()
   await expect(page.getByRole('list', { name: 'Sources' })).toHaveCount(0)
 })
 

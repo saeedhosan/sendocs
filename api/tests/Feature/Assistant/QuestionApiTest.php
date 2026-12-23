@@ -130,6 +130,21 @@ test('relays only the known answer stage', function (): void {
         ->not->toContain('internal');
 });
 
+test('relays the message of a not-found answer, limited in length', function (): void {
+    Http::fake(['*' => Http::response(
+        "event: done\ndata: ".json_encode(['found' => false, 'citations' => [], 'message' => str_repeat('a', 500), 'internal' => 'x'])."\n\n",
+        200,
+        ['Content-Type' => 'text/event-stream'],
+    )]);
+
+    $owner            = User::factory()->create();
+    [$request, $item] = makeQuestionApiRequest($owner);
+    addQuestionApiDocument($item);
+
+    expect(postQuestionApiRequest($owner, $request->getKey())->assertOk()->streamedContent())
+        ->toBe("event: done\ndata: ".json_encode(['found' => false, 'citations' => [], 'message' => str_repeat('a', 400)])."\n\n");
+});
+
 test('does not send unenabled documents to the AI service', function (): void {
     Http::fake(['*' => Http::response("event: done\ndata: {\"found\":false,\"citations\":[]}\n\n", 200, ['Content-Type' => 'text/event-stream'])]);
 

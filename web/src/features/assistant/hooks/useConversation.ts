@@ -20,6 +20,9 @@ const interrupted = {
   message: 'The answer could not be completed.',
 }
 
+const notFound =
+  'I couldn’t find an answer to that in this file. Try asking it another way, or ask for a summary.'
+
 function fail(exchange: Exchange, error: Exchange['error']): Exchange {
   return {
     ...exchange,
@@ -48,8 +51,9 @@ function applyEvent(exchange: Exchange, { event, data }: AnswerEvent): Exchange 
             status: 'answered',
             citations: exchange.citations.filter(({ n }) => data.citations.includes(n)),
           }
-        : // Text streams before the verdict, so an unsupported answer is withdrawn.
-          { ...exchange, status: 'not_found', answer: '', citations: [] }
+        : // Text streams before the verdict, so an unsupported answer is withdrawn
+          // and replaced by the AI's explanation, or a fixed one.
+          { ...exchange, status: 'not_found', answer: data.message ?? notFound, citations: [] }
     case 'error':
       return fail(exchange, data.error)
     default:

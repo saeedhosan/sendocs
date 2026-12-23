@@ -9,6 +9,7 @@ import {
   buildPrompt,
   citedNumbers,
   escapeQuoted,
+  notFoundMessage,
   systemPrompt,
 } from '../../app/services/answerer.js'
 import type { SearchHit } from '../../app/services/chunk-store.js'
@@ -122,6 +123,24 @@ describe('answer', () => {
 
     expect(events).toEqual([thinking, { event: 'done', data: { found: false, citations: [] } }])
     expect(tokens(events)).toBe('')
+  })
+
+  it('passes on the message after NOT_FOUND, never as answer text', async () => {
+    useChat(['NOT_', 'FOUND: I could not find a pet policy [1]. ', 'Try asking about rent.'])
+
+    const events = await collect('What is the pet policy?')
+
+    expect(events).toEqual([
+      thinking,
+      {
+        event: 'done',
+        data: { found: false, citations: [], message: 'I could not find a pet policy. Try asking about rent.' },
+      },
+    ])
+  })
+
+  it('cuts a long not-found message', () => {
+    expect(notFoundMessage(`NOT_FOUND ${'a'.repeat(1000)}`)).toHaveLength(400)
   })
 
   it('turns an answer with no valid citation into not found', async () => {

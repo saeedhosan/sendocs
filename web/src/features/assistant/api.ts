@@ -21,7 +21,7 @@ export type AnswerEvent =
   | { event: 'stage'; data: { stage: 'thinking' } }
   | { event: 'citation'; data: Citation }
   | { event: 'token'; data: { text: string } }
-  | { event: 'done'; data: { found: boolean; citations: number[] } }
+  | { event: 'done'; data: { found: boolean; citations: number[]; message?: string } }
   | { event: 'error'; data: { error: { code: string; message: string } } }
 
 export const assistantApi = {

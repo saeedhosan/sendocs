@@ -120,12 +120,20 @@ describe('Ask AI chat', () => {
     expect(screen.queryByRole('link')).not.toBeInTheDocument()
   })
 
+  it('shows the AI’s own explanation when nothing was found', async () => {
+    await ask()
+    await emit('done', { found: false, citations: [], message: 'There is no total here. Try asking about dates.' })
+
+    expect(screen.getByText('There is no total here. Try asking about dates.')).toBeInTheDocument()
+    expect(screen.queryByText(/^I couldn’t find an answer/)).not.toBeInTheDocument()
+  })
+
   it('withdraws streamed text when nothing in the files supports it', async () => {
     await ask()
     await emit('token', { text: 'A guess' })
     await emit('done', { found: false, citations: [] })
 
-    expect(screen.getByText('I couldn’t find this in the uploaded files.')).toBeInTheDocument()
+    expect(screen.getByText(/^I couldn’t find an answer to that in this file/)).toBeInTheDocument()
     expect(screen.queryByText('A guess')).not.toBeInTheDocument()
   })
 

@@ -22,6 +22,8 @@ final readonly class QuestionService
      */
     private const int STREAM_TIME_LIMIT = 90;
 
+    private const int MESSAGE_LIMIT = 400;
+
     public function __construct(
         private AiServiceClient $client,
         private CitationMapper $citations,
@@ -197,10 +199,17 @@ final readonly class QuestionService
             return true;
         }
 
-        $this->emit('done', [
+        $result = [
             'found'     => $found,
             'citations' => $found ? array_values(array_unique($validNumbers)) : [],
-        ]);
+        ];
+
+        // The AI's own words on why nothing was found.
+        if ($data['found'] === false && is_string($data['message'] ?? null) && trim($data['message']) !== '') {
+            $result['message'] = Str::limit(trim($data['message']), self::MESSAGE_LIMIT, '');
+        }
+
+        $this->emit('done', $result);
 
         return true;
     }

@@ -895,7 +895,7 @@ paths:
                     document. An item without a ready document returns `qa_not_ready`.
       responses:
         "200":
-          description: Server-Sent Events. An optional stage marks that excerpts were found and the model is working. Citations precede tokens; done is sent once after completion.
+          description: Server-Sent Events. An optional stage marks that excerpts were found and the model is working. Citations precede tokens; done is sent once after completion. When found is false, done may carry a message, the AI's plain-text explanation of up to 400 characters.
           content:
             text/event-stream:
               schema:

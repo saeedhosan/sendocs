@@ -18,7 +18,7 @@ issue #188
 - Ask AI: extract text, chunk, embed, store
 - Per-document ingestion status.
 - Asking a question about one request, with a streamed, cited answer.
-- A fixed "not found" answer instead of a guess.
+- A clear "not found" reply instead of a guess.
 - Deleting chunks with their document or request.
 - The internal AI service and how the API calls it.
 
@@ -74,7 +74,7 @@ Owner Downloads a Cited File Through Its Signed URL
 - Nothing uploaded: no Ask AI button.
 - While an explicitly enabled document is being ingested, its button shows "Preparing…".
 - The row updates itself: the page refetches every 3 s, then every 15 s after a minute.
-- Not in the files: "I couldn't find this in the uploaded files".
+- Not in the file: the AI says what is missing and suggests what to ask; a fixed text is the fallback.
 - Quota used up: message linking to `/account/billing`.
 - AI unavailable: error with retry; the rest of the page still works.
 
@@ -212,11 +212,11 @@ The two services never share a database. They talk only over HTTP.
 | `stage`    | `{ stage: "thinking" }`                        | Excerpts found; the model is working. |
 | `citation` | `{ n, itemId, itemLabel, originalName, page }` | Before the first token.     |
 | `token`    | `{ text }`                                     | As the answer is generated. |
-| `done`     | `{ found, citations }`                         | Once, at the end.           |
+| `done`     | `{ found, citations, message? }`               | Once, at the end.           |
 | `error`    | `{ error: { code, message } }`                 | Failure mid-stream.         |
 
 - Errors before the first byte use the normal envelope and status.
-- `found: false` means the fixed "not found" text and no citations.
+- `found: false` has no citations; its optional `message` (400 characters) is the AI's explanation.
 - No storage key, signed URL, chunk id, or owner id appears in any event.
 
 ### API Gateway
@@ -384,7 +384,8 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 - Citation numbers with no matching excerpt are dropped; grouped ones such as `[1, 2]` count.
 - Answers are capped at 800 output tokens.
 - The AI service streams `stage`, then `citation` (`n`, `documentId`, `page`) for every excerpt, then `token`, then `done`.
-- A `NOT_FOUND` reply is held back, so it streams no tokens and ends with `found: false`.
+- A `NOT_FOUND` reply is held back; the words after it become the `message` of `done`.
+- That message must not guess, cite, or use outside knowledge.
 - Tokens stream live; an answer with no valid citation still ends with `found: false`.
 - A provider failure mid-stream ends with one `error` event, `ai_unavailable`.
 
@@ -633,7 +634,7 @@ A version-controlled dataset evaluates retrieval, answer behavior, citations, an
 - **Ingestion** - Serve `/v1/ingest`: extract, chunk, embed, and store chunks by generation.
 - **Deletion** - Serve the idempotent `DELETE` endpoints for documents, requests, and owners.
 - **Retrieval** - Load chunks scoped by request and owner, rank by cosine similarity, apply a floor.
-- **Answering** - Serve `/v1/answer`: stream a cited answer, or the fixed "not found" answer.
+- **Answering** - Serve `/v1/answer`: stream a cited answer, or a "not found" message.
 - **Observability** - Record a usage event per model call, with structured logs and alerts.
 - **Evaluation** - Add `ai/eval/` with the dataset, metrics, report, and `bun run eval`.
 - **AI Security** - Add the injection, leakage, and cross-tenant eval cases and citation checks.

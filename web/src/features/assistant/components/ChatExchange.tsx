@@ -35,10 +35,6 @@ export function ChatExchange({ exchange, onRetry, onOpenCitation }: ChatExchange
         <p className="leading-relaxed whitespace-pre-wrap wrap-anywhere">{answer}</p>
       ) : null}
 
-      {status === 'not_found' ? (
-        <p className="text-ink-secondary">I couldn’t find this in the uploaded files.</p>
-      ) : null}
-
       {status === 'answered' && citations.length > 0 ? (
         <ul aria-label="Sources" className="flex flex-col gap-1 list-none text-xs text-ink-muted">
           {citations.map((citation) => (
