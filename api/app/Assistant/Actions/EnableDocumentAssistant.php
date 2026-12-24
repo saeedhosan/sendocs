@@ -8,9 +8,15 @@ use App\Assistant\Jobs\IngestDocumentJob;
 use App\Exceptions\ApiException;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\RateLimiter;
 
 final class EnableDocumentAssistant
 {
+    /** Each retry can pay for reading a scan again, so retries are limited per document. */
+    private const int RETRY_COOLDOWN = 60;
+
+    private const int RETRIES_PER_DAY = 3;
+
     /**
      * Explicitly opt one uploaded document into Ask AI.
      *
@@ -56,6 +62,11 @@ final class EnableDocumentAssistant
                 $status         = 'pending';
                 $shouldDispatch = true;
             } elseif (in_array($ingestion->status, ['failed', 'unsupported', 'stale'], true)) {
+                // Stale chunks are the service's doing, not a retry by the owner.
+                if ($ingestion->status !== 'stale') {
+                    $this->limitRetries($documentId);
+                }
+
                 DB::table('document_ingestions')
                     ->where('document_id', $documentId)
                     ->update([
@@ -88,5 +99,37 @@ final class EnableDocumentAssistant
             'documentId' => $result['documentId'],
             'qaStatus'   => $result['qaStatus'],
         ];
+    }
+
+    /** Runs under the ingestion row's lock, so parallel retries count one by one. */
+    private function limitRetries(string $documentId): void
+    {
+        $cooldown = 'assistant.retry-cooldown:'.$documentId;
+        $daily    = 'assistant.retries:'.$documentId;
+
+        if (RateLimiter::tooManyAttempts($daily, self::RETRIES_PER_DAY)) {
+            $seconds = RateLimiter::availableIn($daily);
+            $hours   = max(1, (int) ceil($seconds / 3600));
+
+            throw $this->retryLimited(
+                'AI has tried this file too many times today. Try again in '.$hours.($hours === 1 ? ' hour.' : ' hours.'),
+                $seconds,
+            );
+        }
+
+        if (RateLimiter::tooManyAttempts($cooldown, 1)) {
+            throw $this->retryLimited(
+                'AI tried this file a moment ago. Wait a minute, then try again.',
+                RateLimiter::availableIn($cooldown),
+            );
+        }
+
+        RateLimiter::hit($cooldown, self::RETRY_COOLDOWN);
+        RateLimiter::hit($daily, 86_400);
+    }
+
+    private function retryLimited(string $message, int $seconds): ApiException
+    {
+        return new ApiException('ai_retry_limited', $message, 429, headers: ['Retry-After' => (string) $seconds]);
     }
 }

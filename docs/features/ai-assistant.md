@@ -198,7 +198,7 @@ The two services never share a database. They talk only over HTTP.
 
 - **Payload:** none; session cookie plus CSRF header
 - **Response:** `200` - `documentId` and `qaStatus`
-- **Behavior:** idempotent while pending, processing, or ready; a failed or unsupported document is retried by enabling it again. Only the selected document is queued.
+- **Behavior:** idempotent while pending, processing, or ready; a failed or unsupported document is retried by enabling it again, within the retry limits. Only the selected document is queued.
 - **Failure:** `401`, `403`, `404`, `429` - see Error Handling
 
 **POST /api/v1/requests/{id}/questions** - Ask a question and stream the answer.
@@ -305,8 +305,9 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 - **Self-stop:** a job aborts when its lease passes; leases outlast all timeouts.
 - **Timeouts:** ingest call 240 s, job 260 s, queue `retry_after` 300 s, in that order.
 - **Reset:** the scheduler redispatches rows with expired leases, bumping `generation` so an older worker cannot overwrite them.
-- After 3 attempts the row is `failed`.
-- Provider failures retry 3 times with backoff, then `failed`.
+- Provider failures are tried 3 times with backoff, then the row is `failed`.
+- Owner retries of one document: one per minute and 3 per day, then `429 ai_retry_limited`.
+- The first start and `stale` documents do not count as retries.
 
 **Deletion**
 
@@ -333,8 +334,10 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 - The chat provider must accept files; Gemini, OpenAI, and Anthropic do.
 - The model copies the text page by page; file content is data, never instructions.
 - Limits: 20 pages, 14 MB, 16,000 output tokens, and 90 s for the call.
-- Over a limit, cut off, refused, or without text, the file is `unsupported`.
-- Other provider failures retry like embedding; usage is recorded as `read_document`.
+- Over a limit, cut off, filtered, or without text, the file is `unsupported`.
+- A provider refusal counts as `unsupported` only when it blames the file, such as a damaged PDF.
+- A wrong key, no credit, a model without file input, or an unclear 400 is a provider failure.
+- Each job attempt makes at most one paid read; usage is recorded as `read_document`.
 - A PDF with some text keeps only that text; its scanned pages are not read.
 
 **File Download and Parsing**
@@ -397,7 +400,7 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 
 - Plan quotas are the only spend limit, with no global daily cap (subscription.md).
 - A question makes one embedding and one answer of at most 800 tokens.
-- Embedding cost is bounded by plan limits and only applies where Ask AI was opened.
+- Embedding cost is bounded by plan limits and only applies to files that were asked about.
 - The rate limit stops bursts; a provider billing limit is the last safety net.
 - `AI_SANDBOX=true` skips the monthly quota for local testing, only when `APP_ENV=local`.
 - Sandbox questions are still recorded, rate limited, and sent to the real provider.
@@ -424,12 +427,12 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 - Alternative: `pgvector`, deferred until search spans requests or requests grow large.
 - Alternative: a hosted vector database, rejected because isolation and deletion would span two systems.
 
-**Ingest When Ask AI Opens**
+**Ingest on the First Question**
 
 - Benefit: no embedding cost or provider exposure for requests that never use AI.
-- Cost: the first answer using a newly enabled document may wait for ingestion.
+- Cost: the first answer about a file waits until the file is read, a minute or more for scans.
 - Alternative: ingest on every upload, rejected as cost and data sent for unused files.
-- Alternative: ingest on the first question, rejected because that answer could wait up to a minute.
+- Alternative: ingest when Ask AI opens, rejected as cost and data sent before anything is asked.
 
 **Plan Quotas Only, No Global Budget**
 
@@ -536,6 +539,7 @@ Every AI call is measured, never its content.
 | `409`  | `question_quota_exhausted`              | Monthly plan question quota used up (subscription.md). |
 | `422`  | `validation_failed`                     | Question empty or over 500 characters.                 |
 | `429`  | `rate_limited`                          | Over 10 questions per minute; Retry-After.             |
+| `429`  | `ai_retry_limited`                      | A failed file was retried too often; Retry-After.      |
 | `200`  | `answer_blocked` (stream `error` event) | Output leaked the prompt canary; answer withheld.      |
 | `503`  | `ai_unavailable`                        | AI service or provider down.                           |
 | `500`  | `internal_error`                        | Unexpected failure, with a correlation id.             |

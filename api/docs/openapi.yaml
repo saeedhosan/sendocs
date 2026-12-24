@@ -832,6 +832,8 @@ paths:
         without an ingestion record, including future uploads, are never sent to the AI
         service. Repeated calls are idempotent while ingestion is pending, processing,
         or ready. Calling again on a failed or unsupported document retries it.
+        Retries are limited per document; over the limit, the 429 code is
+        `ai_retry_limited` and its message says when to try again.
         Other owners' requests and items without a document return the same 404.
       security: [{ sessionCookie: [] }, { csrfToken: [] }]
       x-rate-limit: { limit: 120, window: 60, key: user }

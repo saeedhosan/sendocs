@@ -38,7 +38,7 @@ function useEmbeddings(fail = false): MockEmbeddingModelV4 {
   return embedding
 }
 
-function useReader(reply: string | Error, finish: 'stop' | 'length' = 'stop'): MockLanguageModelV4 {
+function useReader(reply: string | Error, finish: 'stop' | 'length' | 'content-filter' | 'error' = 'stop'): MockLanguageModelV4 {
   const chat = new MockLanguageModelV4({
     doGenerate: () =>
       reply instanceof Error
@@ -188,7 +188,10 @@ describe('POST /v1/ingest', () => {
   it.each([
     ['without text', 'NO_TEXT', 'stop'],
     ['cut off at the token limit', 'Half of the te', 'length'],
-    ['refused by the provider', providerError(400), 'stop'],
+    ['blocked by the content filter', 'Half', 'content-filter'],
+    ['refused as too large', providerError(413), 'stop'],
+    ['refused as damaged by Gemini', providerError(400, 'The document has no pages.'), 'stop'],
+    ['refused as damaged by Anthropic', providerError(400, 'Could not process image'), 'stop'],
   ] as const)('reports a photo %s as unsupported', async (_name, reply, finish) => {
     useReader(reply, finish)
     serve(png)
@@ -200,15 +203,27 @@ describe('POST /v1/ingest', () => {
 
   it.each([
     ['is down', providerError(503)],
+    ['is rate limited', providerError(429)],
     ['rejects the API key', providerError(400, 'API key not valid. Please pass a valid API key.')],
-  ])('answers 503 for a photo when the provider %s', async (_name, error) => {
-    useReader(error)
+    ['has no credit left', providerError(400, 'Your credit balance is too low to access the API.')],
+    ['gives no reason', providerError(400)],
+    ['has a model without file input', providerError(400, 'This model does not support image input.')],
+  ])('answers 503 for a photo when the provider %s, after one call', async (_name, error) => {
+    const chat = useReader(error)
     serve(png)
 
     const response = await ingest(payload({ mimeType: 'image/png' }))
 
     expect(response.statusCode).toBe(503)
     expect(response.json()).toMatchObject({ error: { code: 'ai_unavailable' } })
+    expect(chat.doGenerateCalls).toHaveLength(1)
+  })
+
+  it('answers 503 for a photo when the provider stops with an error', async () => {
+    useReader('Half of the te', 'error')
+    serve(png)
+
+    expect((await ingest(payload({ mimeType: 'image/png' }))).statusCode).toBe(503)
   })
 
   it('embeds all chunks of a document in batches', async () => {

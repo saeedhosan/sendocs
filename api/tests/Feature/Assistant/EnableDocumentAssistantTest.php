@@ -190,3 +190,57 @@ test('requires an authenticated session and csrf token', function (): void {
         ->assertForbidden()
         ->assertJsonPath('error.code', 'csrf_failed');
 });
+
+test('limits how often the owner can retry one document', function (string $status): void {
+    Queue::fake();
+
+    $owner             = User::factory()->create();
+    [$request, $items] = makeAssistantOptInRequest($owner);
+    $retry             = function (int $index = 0) use ($owner, $request, $items, $status): TestResponse {
+        DB::table('document_ingestions')->updateOrInsert(
+            ['document_id' => $items[$index]->document->getKey()],
+            ['status' => $status, 'attempts' => 1, 'generation' => 1, 'updated_at' => now()],
+        );
+
+        return enableAssistantForItem($owner, $request->getKey(), $items[$index]->getKey());
+    };
+
+    $retry()->assertOk();
+    $retry()
+        ->assertTooManyRequests()
+        ->assertHeader('Retry-After', '60')
+        ->assertJsonPath('error.code', 'ai_retry_limited');
+    expect(DB::table('document_ingestions')->value('status'))->toBe($status);
+    Queue::assertPushed(IngestDocumentJob::class, 1);
+
+    // Another file has its own limit.
+    $retry(1)->assertOk();
+
+    foreach (range(1, 2) as $_) {
+        test()->travel(61)->seconds();
+        $retry()->assertOk();
+    }
+
+    test()->travel(61)->seconds();
+    $retry()
+        ->assertTooManyRequests()
+        ->assertJsonPath('error.message', 'AI has tried this file too many times today. Try again in 24 hours.');
+
+    test()->travel(1)->days();
+    $retry()->assertOk();
+})->with(['failed', 'unsupported']);
+
+test('does not count the first start or a stale document as a retry', function (): void {
+    Queue::fake();
+
+    $owner             = User::factory()->create();
+    [$request, $items] = makeAssistantOptInRequest($owner, 1);
+    $enable            = fn (): TestResponse => enableAssistantForItem($owner, $request->getKey(), $items[0]->getKey());
+
+    $enable()->assertOk();
+
+    foreach (['stale', 'stale', 'failed'] as $status) {
+        DB::table('document_ingestions')->update(['status' => $status]);
+        $enable()->assertOk()->assertJsonPath('qaStatus', 'pending');
+    }
+});
