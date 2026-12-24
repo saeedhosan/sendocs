@@ -72,6 +72,7 @@ Worst result across 4 workloads / 7 routes (landing, login, client portal, owner
 ## Documentation Guide
 
 - [Design](docs/design.md) - system scope, data, architecture, deployment.
+- [Ask AI](docs/ask-ai.md) - document questions, cited answers, ingestion, and the AI service.
 - [Decisions](docs/decisions.md) - architectural choices and their reasoning.
 - [Performance](docs/performance.md) - recorded benchmark measurements.
 - [Subscription](docs/subscription.md) - plans, quotas, billing, and subscription lifecycle.
