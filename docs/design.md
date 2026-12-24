@@ -415,8 +415,9 @@ Enforced server-side:
 - **API** - auth, authorization, and business rules, exposed as a versioned API.
 - **Relational Database** - users, sessions, requests, items, and file metadata.
 - **Object Storage** - private S3-compatible bucket (RustFS in development).
-- **Queue Worker** - sends account emails; planned: also AI ingestion on the `ai` queue (TD-011).
-- **Cleanup Scheduler** - drains the PostgreSQL storage-deletion outbox on a one-minute schedule.
+- **Queue Worker** - sends account emails and runs AI ingestion jobs on the `ai` queue.
+- **AI Service** - internal TypeScript service for document extraction, embeddings, retrieval, and streamed answers; owns a separate PostgreSQL database (TD-011).
+- **Cleanup Scheduler** - drains the PostgreSQL storage-deletion outbox and the AI deletion outbox on their scheduled intervals.
 
 ### High-Level Design
 
@@ -436,6 +437,7 @@ Response
 - **Owner auth** - server-managed secure session cookie plus a CSRF token, same origin.
 - **Client auth** - no auth; the magic link in the URL path authenticates each request.
 - **Boundary** - auth sessions and magic links are separate; each reaches its own data.
+- **AI boundary** - the browser talks only to Laravel. Laravel calls the internal AI service over authenticated HTTP; neither service reads the other's database. See [Ask AI](ask-ai.md) and [AI architecture](ai.md).
 
 ### Request Lifecycle
 
@@ -585,13 +587,12 @@ Hold no auth state in the app, so instances scale horizontally. Sessions, rate l
 - Sessions and rate-limit counters live in PostgreSQL.
 - So scaling means more app instances against one database.
 
-**Queue for Account Email (Plus an AI Queue)**
+**Queue for Account Email and AI Ingestion**
 
-- Benefit: a provider outage never blocks a request.
-- Cost: a worker to run, and a job that can be lost on restart.
-- The token is stored before dispatch, so a lost job is recoverable by resend.
-- No cache is needed.
-- The planned AI assistant adds an `ai` queue to the same worker, after email.
+- Benefit: email and document ingestion run outside HTTP requests; a provider outage does not block normal API requests.
+- Cost: a worker to run, and jobs need bounded retries and failure handling.
+- The token is stored before dispatch, so a lost email job is recoverable by resend.
+- AI ingestion runs on the `ai` queue after the default email queue in the existing worker.
 
 **Durable Storage Cleanup**
 
