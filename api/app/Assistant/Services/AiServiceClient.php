@@ -16,6 +16,9 @@ use RuntimeException;
  */
 final class AiServiceClient
 {
+    /** Covers reading a scan with the chat model; stays below the job timeout. */
+    private const int INGEST_TIMEOUT = 240;
+
     /**
      * Ingest one document and return its processing result.
      *
@@ -24,7 +27,7 @@ final class AiServiceClient
      */
     public function ingest(array $payload): array
     {
-        $response = $this->send(fn (): Response => $this->request()->post('/v1/ingest', $payload));
+        $response = $this->send(fn (): Response => $this->request()->timeout(self::INGEST_TIMEOUT)->post('/v1/ingest', $payload));
         $result   = $response->json();
 
         if (! is_array($result)) {

@@ -5,6 +5,11 @@ import { LinkOffIcon, TrashIcon } from '../../../components/icons'
 import { PageHeader } from "@/components/PageHeader"
 import { Progress } from "@/components/ui/progress"
 import { toast } from "@/components/ui/toast"
+import { assistantApi } from '@/features/assistant/api'
+import { AskAiPanel } from '@/features/assistant/components/AskAiPanel'
+import { useQaStatusPolling } from '@/features/assistant/hooks/useQaStatusPolling'
+import { mergeQaStatus } from '@/features/assistant/status'
+import { cn } from 'cn'
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { ApiError } from '../../../lib/api/client'
@@ -21,7 +26,7 @@ import {
   progressLabel,
   statusTone,
 } from '../progress'
-import type { RequestDetail, RequestItem } from '../types'
+import type { QaStatus, RequestDetail, RequestItem } from '../types'
 
 type ConfirmState =
   | { kind: 'revoke' }
@@ -48,6 +53,10 @@ export function RequestDetailPage() {
   )
   const [confirm, setConfirm] = useState<ConfirmState>(null)
   const [busy, setBusy] = useState(false)
+  // The file last asked about; closing the panel keeps its questions.
+  const [chat, setChat] = useState<{ itemId: string; open: boolean } | null>(null)
+  // Shown in the chat of the file it happened to.
+  const [chatError, setChatError] = useState<{ itemId: string; message: string } | null>(null)
 
   const load = useCallback(
     (requestId: string) => {
@@ -78,6 +87,15 @@ export function RequestDetailPage() {
   useEffect(() => {
     void load(id)
   }, [id, load])
+
+  const mergeItems = useCallback((latest: RequestItem[]) => {
+    // Only statuses are merged, so a slow poll cannot undo a delete or revoke.
+    setRequest((current) =>
+      current && { ...current, items: mergeQaStatus(current.items, latest) },
+    )
+  }, [])
+
+  useQaStatusPolling(id, request?.items ?? [], mergeItems)
 
   async function run(action: () => Promise<void>) {
     setBusy(true)
@@ -123,6 +141,56 @@ export function RequestDetailPage() {
     })
   }
 
+  function updateQaStatus(documentId: string, qaStatus: QaStatus) {
+    setRequest((current) =>
+      current === null
+        ? current
+        : {
+            ...current,
+            items: current.items.map((item) =>
+              item.document?.id === documentId
+                ? { ...item, document: { ...item.document, qaStatus } }
+                : item,
+            ),
+          },
+    )
+  }
+
+  /** Send a file to be prepared for Ask AI; the chat shows any failure. */
+  async function prepareForAi(item: RequestItem): Promise<QaStatus> {
+    const enabled = await assistantApi.enableDocument(id, item.id)
+    updateQaStatus(enabled.documentId, enabled.qaStatus)
+
+    return enabled.qaStatus
+  }
+
+  /** Open the chat about a file. Nothing is sent until the first question. */
+  function askAbout(item: RequestItem) {
+    setChat({ itemId: item.id, open: true })
+    setChatError(null)
+  }
+
+  /** Download a cited file. Signed URLs last five minutes, so sign a fresh one. */
+  async function downloadSource(itemId: string) {
+    setChatError(null)
+
+    try {
+      const { items } = await requestsApi.get(id)
+      const file = items.find((item) => item.id === itemId)?.document
+
+      if (file?.downloadUrl) {
+        const link = document.createElement('a')
+        link.href = file.downloadUrl
+        link.download = file.originalName
+        link.click()
+      } else {
+        setChatError({ itemId, message: 'This file is no longer available.' })
+      }
+    } catch (error) {
+      setChatError({ itemId, message: errorMessage(error) })
+    }
+  }
+
   function downloadDocument(item: RequestItem) {
     toast.add({
       type: 'success',
@@ -161,8 +229,16 @@ export function RequestDetailPage() {
     )
   }
 
+  const chatItem = request.items.find((item) => item.id === chat?.itemId)
+
   return (
-    <div className="flex flex-col gap-6 mb-20">
+    <div
+      className={cn(
+        'flex flex-col gap-6 mb-20',
+        // Keep the page clear of the open panel, less the page's own margin.
+        chatItem?.document && chat?.open && 'lg:pr-[max(0px,calc(25rem-max(1.5rem,(100vw-70rem)/2)))]',
+      )}
+    >
       <PageHeader
         back={{ to: '/dashboard', label: 'Back to requests' }}
         title={request.title}
@@ -239,12 +315,32 @@ export function RequestDetailPage() {
         </h2>
         <ItemList
           items={request.items}
+          onAsk={askAbout}
           onDeleteDocument={(item) =>
             setConfirm({ kind: 'delete-document', item })
           }
           onDownloadDocument={downloadDocument}
         />
+        {request.uploaded > 0 ? (
+          <p className="px-1 text-xs text-ink-muted">
+            Ask AI sends a file to our AI provider only once you ask about it. The provider
+            keeps data under its own API terms.
+          </p>
+        ) : null}
       </section>
+
+      {chatItem?.document ? (
+        <AskAiPanel
+          key={chatItem.document.id}
+          requestId={request.id}
+          item={{ ...chatItem, document: chatItem.document }}
+          open={chat?.open ?? false}
+          error={chatError?.itemId === chatItem.id ? chatError.message : null}
+          onPrepare={() => prepareForAi(chatItem)}
+          onOpenCitation={({ itemId }) => void downloadSource(itemId)}
+          onClose={() => setChat({ itemId: chatItem.id, open: false })}
+        />
+      ) : null}
 
       <ConfirmDialog
         open={confirm !== null}

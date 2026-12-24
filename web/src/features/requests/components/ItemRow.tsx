@@ -1,15 +1,22 @@
 import { Button } from "@/components/ui/button";
+import { AskAiAction } from "@/features/assistant/components/AskAiAction";
 
 import { formatBytes } from "../../../lib/format";
 import type { RequestItem } from "../types";
 
 export type ItemRowProps = {
     item: RequestItem;
+    onAsk: (item: RequestItem) => void;
     onDelete: (item: RequestItem) => void;
     onDownload: (item: RequestItem) => void;
 };
 
-export function ItemRow({ item, onDelete, onDownload }: ItemRowProps) {
+export function ItemRow({
+    item,
+    onAsk,
+    onDelete,
+    onDownload,
+}: ItemRowProps) {
     const file = item.document;
 
     return (
@@ -27,7 +34,14 @@ export function ItemRow({ item, onDelete, onDownload }: ItemRowProps) {
                 ) : null}
             </div>
             {file ? (
-                <div className="flex items-center gap-2 w-full pt-1 border-t border-border-subtle sm:w-auto sm:pt-0 sm:border-t-0 sm:shrink-0">
+                <div className="flex flex-wrap items-center gap-2 w-full pt-1 border-t border-border-subtle sm:flex-nowrap sm:w-auto sm:pt-0 sm:border-t-0 sm:shrink-0">
+                    <div className="w-full sm:w-auto">
+                        <AskAiAction
+                            label={item.label}
+                            qaStatus={file.qaStatus}
+                            onAsk={() => onAsk(item)}
+                        />
+                    </div>
                     {file.downloadUrl ? (
                         <a
                             className="inline-flex flex-1 items-center justify-center gap-1.5 min-h-9 px-3 rounded-md bg-surface-muted text-[0.8125rem] font-medium text-primary hover:bg-surface-muted sm:flex-none sm:bg-transparent"

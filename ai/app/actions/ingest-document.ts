@@ -2,11 +2,12 @@ import { embedMany } from 'ai'
 import type { FastifyBaseLogger } from 'fastify'
 
 import { models } from '../providers/ai.js'
-import { chunk } from '../services/chunker.js'
+import { chunk, type Page } from '../services/chunker.js'
 import type { IngestRequest } from '../http/validators/ingest.js'
 import { isOutdated, replaceChunks } from '../services/chunk-store.js'
 import { download, FileTooLargeError } from '../services/downloader.js'
 import { extract } from '../services/extractor.js'
+import { readScan } from '../services/scan-reader.js'
 import { ApiError } from '../support/errors.js'
 import { recordUsage } from '../services/usage-recorder.js'
 
@@ -18,9 +19,9 @@ export interface IngestResult {
   model: string
 }
 
-async function fetchText(input: IngestInput) {
+async function fetchFile(input: IngestInput): Promise<Uint8Array | null> {
   try {
-    return await extract(await download(input.downloadUrl, input.maxBytes), input.mimeType)
+    return await download(input.downloadUrl, input.maxBytes)
   } catch (error) {
     if (error instanceof FileTooLargeError) {
       return null
@@ -28,6 +29,28 @@ async function fetchText(input: IngestInput) {
 
     throw error
   }
+}
+
+/** The file's pages, read by the chat model when they are only pictures. */
+async function readPages(file: Uint8Array, input: IngestInput, logger?: FastifyBaseLogger, correlationId?: string): Promise<Page[] | null> {
+  const extraction = await extract(file, input.mimeType)
+
+  if (extraction.status === 'text') {
+    return extraction.pages
+  }
+
+  if (extraction.status === 'unsupported') {
+    return null
+  }
+
+  const scope = { ownerId: input.ownerId, requestId: input.requestId }
+
+  // A deleted or replaced file must not be sent to the provider.
+  if (await isOutdated(scope, input.documentId, input.generation)) {
+    return null
+  }
+
+  return readScan(file, extraction.mimeType, extraction.pageCount, { ...scope, correlationId: correlationId ?? input.requestId }, logger)
 }
 
 async function embed(values: string[], input: IngestInput, logger?: FastifyBaseLogger, correlationId?: string): Promise<number[][]> {
@@ -49,11 +72,12 @@ async function embed(values: string[], input: IngestInput, logger?: FastifyBaseL
 }
 
 /**
- * Download one document, extract its text, chunk and embed it, and store
- * the chunks for its generation. A file that cannot be read stores no
+ * Download one document, extract its text (or read a scan with the chat
+ * model), chunk and embed it, and store the chunks for its generation. A file that cannot be read stores no
  * chunks and reports unsupported. The ingest stops as superseded when the
  * document, request, or owner was deleted or a newer generation is stored:
- * checked before the download, before embedding, and again when saving.
+ * checked before the download, before reading a scan, before embedding,
+ * and again when saving.
  */
 export async function ingestDocument(input: IngestInput, logger?: FastifyBaseLogger, correlationId?: string): Promise<IngestResult> {
   const model = models().embeddingModelName
@@ -64,7 +88,8 @@ export async function ingestDocument(input: IngestInput, logger?: FastifyBaseLog
     return superseded
   }
 
-  const pages = await fetchText(input)
+  const file = await fetchFile(input)
+  const pages = file === null ? null : await readPages(file, input, logger, correlationId)
   const chunks = pages === null ? [] : chunk(pages)
 
   if (chunks.length > 0 && (await isOutdated(scope, input.documentId, input.generation))) {

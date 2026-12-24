@@ -3,12 +3,14 @@ import type { RequestItem } from '../types'
 
 export type ItemListProps = {
   items: RequestItem[]
+  onAsk: (item: RequestItem) => void
   onDeleteDocument: (item: RequestItem) => void
   onDownloadDocument: (item: RequestItem) => void
 }
 
 export function ItemList({
   items,
+  onAsk,
   onDeleteDocument,
   onDownloadDocument,
 }: ItemListProps) {
@@ -18,6 +20,7 @@ export function ItemList({
         <ItemRow
           key={item.id}
           item={item}
+          onAsk={onAsk}
           onDelete={onDeleteDocument}
           onDownload={onDownloadDocument}
         />

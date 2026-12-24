@@ -9,6 +9,7 @@ import {
   buildPrompt,
   citedNumbers,
   escapeQuoted,
+  notFoundMessage,
   systemPrompt,
 } from '../../app/services/answerer.js'
 import type { SearchHit } from '../../app/services/chunk-store.js'
@@ -80,8 +81,11 @@ describe('answerer helpers', () => {
 
   it('keeps only cited numbers that match an excerpt, in first-use order', () => {
     expect(citedNumbers('A [2], B [1], again [2], fake [99] and [0].', 2)).toEqual([2, 1])
+    expect(citedNumbers('Grouped [1, 3,99].', 3)).toEqual([1, 3])
   })
 })
+
+const thinking: AnswerEvent = { event: 'stage', data: { stage: 'thinking' } }
 
 describe('answer', () => {
   afterEach(() => {
@@ -93,8 +97,8 @@ describe('answer', () => {
 
     const events = await collect('When is rent due?')
 
-    expect(names(events)).toEqual(['citation', 'citation', 'token', 'token', 'done'])
-    expect(events[0]).toEqual({ event: 'citation', data: { n: 1, documentId: hits[0]?.documentId, page: 2 } })
+    expect(names(events)).toEqual(['stage', 'citation', 'citation', 'token', 'token', 'done'])
+    expect(events[1]).toEqual({ event: 'citation', data: { n: 1, documentId: hits[0]?.documentId, page: 2 } })
     expect(tokens(events)).toBe('Rent is due on the 1st [1].')
     expect(events.at(-1)).toEqual({ event: 'done', data: { found: true, citations: [1] } })
     expect(chat.doStreamCalls[0]?.maxOutputTokens).toBe(800)
@@ -106,7 +110,7 @@ describe('answer', () => {
 
     const events = await collect('What is the pet policy?')
 
-    expect(events).toEqual([{ event: 'done', data: { found: false, citations: [] } }])
+    expect(events).toEqual([thinking, { event: 'done', data: { found: false, citations: [] } }])
   })
 
   it.each([
@@ -117,8 +121,26 @@ describe('answer', () => {
 
     const events = await collect('What is the pet policy?')
 
-    expect(events).toEqual([{ event: 'done', data: { found: false, citations: [] } }])
+    expect(events).toEqual([thinking, { event: 'done', data: { found: false, citations: [] } }])
     expect(tokens(events)).toBe('')
+  })
+
+  it('passes on the message after NOT_FOUND, never as answer text', async () => {
+    useChat(['NOT_', 'FOUND: I could not find a pet policy [1]. ', 'Try asking about rent.'])
+
+    const events = await collect('What is the pet policy?')
+
+    expect(events).toEqual([
+      thinking,
+      {
+        event: 'done',
+        data: { found: false, citations: [], message: 'I could not find a pet policy. Try asking about rent.' },
+      },
+    ])
+  })
+
+  it('cuts a long not-found message', () => {
+    expect(notFoundMessage(`NOT_FOUND ${'a'.repeat(1000)}`)).toHaveLength(400)
   })
 
   it('turns an answer with no valid citation into not found', async () => {
@@ -145,6 +167,7 @@ describe('answer', () => {
     const events = await collect('When is rent due?')
 
     expect(events).toEqual([
+      thinking,
       { event: 'error', data: { error: { code: 'ai_unavailable', message: 'The answer could not be completed.' } } },
     ])
   })

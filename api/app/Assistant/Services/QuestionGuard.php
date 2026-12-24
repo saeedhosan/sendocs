@@ -52,7 +52,7 @@ final class QuestionGuard
 
         $plan = $owner->effectivePlan();
 
-        if ($this->completedQuestions($owner, $plan) >= $plan->assistantQuestionQuota()) {
+        if (! $this->sandbox() && $this->completedQuestions($owner, $plan) >= $plan->assistantQuestionQuota()) {
             throw new ApiException(
                 'question_quota_exhausted',
                 'You have used all AI questions available on your current plan.',
@@ -61,6 +61,12 @@ final class QuestionGuard
         }
 
         return $documentRequest;
+    }
+
+    /** Both must hold, so a copied setting never lifts quotas on a real server. */
+    private function sandbox(): bool
+    {
+        return app()->environment('local') && config('services.ai.sandbox') === true;
     }
 
     private function completedQuestions(User $owner, Plan $plan): int

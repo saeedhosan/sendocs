@@ -7,6 +7,7 @@ namespace App\Assistant\Services;
 use App\Exceptions\ApiException;
 use App\Models\DocumentRequest;
 use App\Models\User;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -21,18 +22,22 @@ final readonly class QuestionService
      */
     private const int STREAM_TIME_LIMIT = 90;
 
+    private const int MESSAGE_LIMIT = 400;
+
     public function __construct(
         private AiServiceClient $client,
         private CitationMapper $citations,
     ) {}
 
-    public function stream(User $owner, DocumentRequest $request, string $question): StreamedResponse
+    /** Answer from every ready document of the request, or only the one on `$itemId`. */
+    public function stream(User $owner, DocumentRequest $request, string $question, ?string $itemId = null): StreamedResponse
     {
         $documents = DB::table('documents')
             ->join('request_items', 'request_items.id', '=', 'documents.request_item_id')
             ->join('document_ingestions', 'document_ingestions.document_id', '=', 'documents.id')
             ->where('request_items.request_id', $request->getKey())
             ->where('document_ingestions.status', 'ready')
+            ->when($itemId !== null, static fn (Builder $query): Builder => $query->where('request_items.id', $itemId))
             ->get([
                 'documents.id',
                 'documents.original_name',
@@ -143,6 +148,14 @@ final readonly class QuestionService
             return false;
         }
 
+        if ($name === 'stage') {
+            if (($data['stage'] ?? null) === 'thinking') {
+                $this->emit('stage', ['stage' => 'thinking']);
+            }
+
+            return false;
+        }
+
         if ($name === 'token') {
             if (is_string($data['text'] ?? null)) {
                 $this->emit('token', ['text' => $data['text']]);
@@ -186,10 +199,17 @@ final readonly class QuestionService
             return true;
         }
 
-        $this->emit('done', [
+        $result = [
             'found'     => $found,
             'citations' => $found ? array_values(array_unique($validNumbers)) : [],
-        ]);
+        ];
+
+        // The AI's own words on why nothing was found.
+        if ($data['found'] === false && is_string($data['message'] ?? null) && trim($data['message']) !== '') {
+            $result['message'] = Str::limit(trim($data['message']), self::MESSAGE_LIMIT, '');
+        }
+
+        $this->emit('done', $result);
 
         return true;
     }

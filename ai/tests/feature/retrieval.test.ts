@@ -137,16 +137,36 @@ describe('retrieve', () => {
   afterEach(() => {
     useModels()
   })
-
-  it('embeds the question and returns the ranked excerpts above the 0.70 floor', async () => {
+  it('applies the 0.70 floor when several files are searched', async () => {
     const embedding = useEmbeddings()
     const target = scope()
-    const documentId = await store(target, [0.5, 0.9, 0.75])
+    const documentIds = [await store(target, [0.5, 0.9]), await store(target, [0.6, 0.75])]
 
-    const hits = await retrieve({ ...target, documentIds: [documentId], question: 'When is rent due?' })
+    const hits = await retrieve({ ...target, documentIds, question: 'When is rent due?' })
 
     expect(embedding.doEmbedCalls.flatMap((call) => call.values)).toEqual(['When is rent due?'])
     expect(hits.map((hit) => hit.content)).toEqual(['Score 0.9', 'Score 0.75'])
+  })
+
+  it('keeps weak matches when one file is searched', async () => {
+    useEmbeddings()
+    const target = scope()
+    const documentId = await store(target, [0.2, 0.5])
+
+    const hits = await retrieve({ ...target, documentIds: [documentId], question: 'What is this file?' })
+
+    expect(hits.map((hit) => hit.content)).toEqual(['Score 0.5', 'Score 0.2'])
+  })
+
+  it('always includes the opening of one long file, within the limit', async () => {
+    useEmbeddings()
+    const target = scope()
+    const documentId = await store(target, [0.1, 0.9, 0.8, 0.85, 0.7, 0.75, 0.6, 0.65, 0.5, 0.55])
+
+    const hits = await retrieve({ ...target, documentIds: [documentId], question: 'What is this file?' })
+
+    expect(hits).toHaveLength(8)
+    expect(hits.at(-1)).toMatchObject({ position: 1, content: 'Score 0.1' })
   })
 
   it('makes no provider call when no document is ready', async () => {

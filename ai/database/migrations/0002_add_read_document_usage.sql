@@ -1,0 +1,2 @@
+ALTER TABLE "ai_usage_events" DROP CONSTRAINT "ai_usage_events_kind_check";--> statement-breakpoint
+ALTER TABLE "ai_usage_events" ADD CONSTRAINT "ai_usage_events_kind_check" CHECK ("ai_usage_events"."kind" in ('read_document', 'embed_document', 'embed_question', 'answer'));

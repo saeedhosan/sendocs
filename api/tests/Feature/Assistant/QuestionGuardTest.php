@@ -220,6 +220,22 @@ test('counts only completed questions in the current UTC calendar month for Free
     Http::assertSentCount(1);
 });
 
+test('skips the question quota only in the local sandbox', function (string $environment, bool $sandbox, int $status): void {
+    $owner   = User::factory()->create();
+    $request = makeGuardRequest($owner);
+    addCompletedQuestions($owner, $request->getKey(), 10, now());
+
+    app()->instance('env', $environment);
+    config(['services.ai.sandbox' => $sandbox]);
+
+    postAsAssistantOwner($owner, $request->getKey())->assertStatus($status);
+})->with([
+    'local with sandbox'      => ['local', true, 200],
+    'local without sandbox'   => ['local', false, 409],
+    'production with sandbox' => ['production', true, 409],
+    'staging with sandbox'    => ['staging', true, 409],
+]);
+
 test('uses the paid subscription period for Pro and Max question quotas', function (Plan $plan, int $quota): void {
     $this->travelTo(Carbon::parse('2026-12-22 12:00:00', 'UTC'));
 

@@ -13,6 +13,15 @@ export type RequestSummary = {
   revokedAt: string | null
 }
 
+/** Ask AI ingestion state of a document the owner has opted in. */
+export type QaStatus =
+  | 'pending'
+  | 'processing'
+  | 'ready'
+  | 'failed'
+  | 'unsupported'
+  | 'stale'
+
 export type RequestDocument = {
   id: string
   originalName: string
@@ -20,6 +29,8 @@ export type RequestDocument = {
   sizeBytes: number
   uploadedAt: string
   downloadUrl: string | null
+  /** `null` until the owner enables Ask AI for this document. */
+  qaStatus: QaStatus | null
 }
 
 export type RequestItem = {

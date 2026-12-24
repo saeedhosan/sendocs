@@ -831,7 +831,9 @@ paths:
         Explicitly opts in only the document attached to this request item. Documents
         without an ingestion record, including future uploads, are never sent to the AI
         service. Repeated calls are idempotent while ingestion is pending, processing,
-        ready, or unsupported. Calling again after a failed ingestion retries it.
+        or ready. Calling again on a failed or unsupported document retries it.
+        Retries are limited per document; over the limit, the 429 code is
+        `ai_retry_limited` and its message says when to try again.
         Other owners' requests and items without a document return the same 404.
       security: [{ sessionCookie: [] }, { csrfToken: [] }]
       x-rate-limit: { limit: 120, window: 60, key: user }
@@ -887,14 +889,23 @@ paths:
                   type: string
                   minLength: 1
                   maxLength: 500
+                itemId:
+                  type: string
+                  format: uuid
+                  description: |
+                    Answer from only this item's document. Omit to use every ready
+                    document. An item without a ready document returns `qa_not_ready`.
       responses:
         "200":
-          description: Server-Sent Events. Citations precede tokens; done is sent once after completion.
+          description: Server-Sent Events. An optional stage marks that excerpts were found and the model is working. Citations precede tokens; done is sent once after completion. When found is false, done may carry a message, the AI's plain-text explanation of up to 400 characters.
           content:
             text/event-stream:
               schema:
                 type: string
               example: |
+                event: stage
+                data: {"stage":"thinking"}
+
                 event: citation
                 data: {"n":1,"itemId":"00000000-0000-4000-8000-000000000001","itemLabel":"Invoice","originalName":"invoice.pdf","page":2}
 
