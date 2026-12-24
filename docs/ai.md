@@ -134,7 +134,7 @@ Use the existing Vercel AI SDK provider integration. Keep provider credentials i
 
 ### Model Context Protocol (MCP)
 
-MCP is a transport and interoperability layer, not a separate agent or business-logic layer.
+MCP is a transport and interoperability layer, not a separate agent or business-logic layer. The implementation direction follows the [Laravel MCP documentation](https://laravel.com/docs/13.x/mcp) and [Laravel Passport documentation](https://laravel.com/docs/13.x/passport).
 
 **Inbound Server**
 
