@@ -74,6 +74,7 @@ test('signs download URLs with the browser-facing endpoint', function (): void {
         ->toBe('/sendocs-private/requests/request/document.pdf')
         ->and($query['X-Amz-Algorithm'] ?? null)
         ->toBe('AWS4-HMAC-SHA256')
+        // The SDK reads its own clock, so a second can pass before it signs.
         ->and($query['X-Amz-Expires'] ?? null)
-        ->toBe('300');
+        ->toBeIn(['299', '300']);
 });
