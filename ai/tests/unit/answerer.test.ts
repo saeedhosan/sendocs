@@ -195,13 +195,25 @@ describe('answer', () => {
     expect(chat.doGenerateCalls).toHaveLength(0)
   })
 
-  it('makes no chat call without excerpts', async () => {
-    const chat = useChat(['Should not run.'])
+  it('answers nothing without excerpts, but still replies in the model’s words', async () => {
+    const chat = useChat(['Should not run.'], 'I could not find that. Which detail should I look for?')
 
     const events = await collect('Anything?', [])
 
-    expect(events).toEqual([{ event: 'done', data: { found: false, citations: [] } }])
+    expect(events).toEqual([
+      thinking,
+      {
+        event: 'done',
+        data: { found: false, citations: [], message: 'I could not find that. Which detail should I look for?' },
+      },
+    ])
     expect(chat.doStreamCalls).toHaveLength(0)
+  })
+
+  it('ends without a message when that reply fails too', async () => {
+    useChat(['Should not run.'])
+
+    expect(await collect('Anything?', [])).toEqual([thinking, { event: 'done', data: { found: false, citations: [] } }])
   })
 
   it('ends with one error event when the provider fails', async () => {

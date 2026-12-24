@@ -141,11 +141,23 @@ describe('POST /v1/answer', () => {
     expect(JSON.stringify(chat.doStreamCalls[0]?.prompt)).toContain('It is $900.')
   })
 
-  it('answers not found without a chat call when nothing matches', async () => {
+  it('never answers when nothing matches', async () => {
     const response = await ask(payload())
 
-    expect(events(response.body)).toEqual([{ event: 'done', data: { found: false, citations: [] } }])
+    expect(events(response.body)).toEqual([
+      { event: 'stage', data: { stage: 'thinking' } },
+      { event: 'done', data: { found: false, citations: [] } },
+    ])
     expect(chat.doStreamCalls).toHaveLength(0)
+  })
+
+  it('sends no other owner’s text when nothing matches', async () => {
+    const theirs = await store({ ownerId: randomUUID(), requestId: scope.requestId }, 'Their secret.')
+
+    await ask(payload({ documentIds: [theirs] }))
+
+    expect(chat.doGenerateCalls).toHaveLength(1)
+    expect(JSON.stringify(chat.doGenerateCalls[0]?.prompt)).not.toContain('Their secret.')
   })
 
   it('never answers from another owner’s chunks, even with their document id', async () => {
@@ -153,7 +165,10 @@ describe('POST /v1/answer', () => {
 
     const response = await ask(payload({ documentIds: [theirs] }))
 
-    expect(events(response.body)).toEqual([{ event: 'done', data: { found: false, citations: [] } }])
+    expect(events(response.body)).toEqual([
+      { event: 'stage', data: { stage: 'thinking' } },
+      { event: 'done', data: { found: false, citations: [] } },
+    ])
     expect(chat.doStreamCalls).toHaveLength(0)
   })
 

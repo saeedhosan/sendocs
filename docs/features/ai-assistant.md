@@ -435,7 +435,7 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 - The AI service loads chunks matching owner, request, and `documentIds`.
 - It ranks them by cosine similarity and keeps the top 8.
 - With one file, its first chunk and best matches always go to the chat model.
-- With several files, hits below a similarity floor are dropped; none left means "not found" with no chat call.
+- With several files, hits below a similarity floor are dropped; none left means "not found".
 - The floor is `AI_MIN_SIMILARITY` (default 0.70), tuned against real questions per embedding model.
 - Chunks from another embedding model or of another vector length are never ranked.
 
@@ -452,6 +452,7 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 - A `NOT_FOUND` reply is held back; the words after it become the `message` of `done`.
 - That message must not guess, cite, or use outside knowledge.
 - When a reply is withdrawn for having no citation, or is a bare `NOT_FOUND`, a second short call writes the message.
+- The same call writes the message when no excerpt was found, without guessing what the file holds.
 - It sees the same excerpts and conversation; if it fails, `done` has no `message`.
 - Tokens stream live; an answer with no valid citation still ends with `found: false`.
 - A provider failure mid-stream ends with one `error` event, `ai_unavailable`.
@@ -460,7 +461,7 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 
 - Plan quotas are the only spend limit, with no global daily cap (subscription.md).
 - A question makes one embedding call and one answer of at most 800 tokens.
-- Only a withdrawn answer adds a second call, of at most 200 output tokens.
+- A withdrawn answer adds a second call of at most 200 output tokens; nothing retrieved makes only that call.
 - Embedding cost is bounded by plan limits and only applies to files that were asked about.
 - The rate limit stops bursts; a provider billing limit is the last safety net.
 - `AI_SANDBOX=true` skips the monthly quota for local testing, only when `APP_ENV=local`.
@@ -579,7 +580,7 @@ These controls reduce risk; they do not make the model immune. When an answer fa
 - **Embeddings** - batched per document.
 - **Search** - one filtered query over one request's chunks.
 - **Context** - at most 8 excerpts.
-- **Nothing retrieved** - skips the chat model.
+- **Nothing retrieved** - skips the answer; one short call writes the reply.
 
 ## Observability
 
@@ -622,7 +623,7 @@ Every AI call is measured, never its content.
 - Extractor handles text PDFs and reports scans and photos as `scan`.
 - Scan reader keeps page numbers, enforces limits, and separates refusals from outages.
 - Search always applies both scope filters.
-- Low-similarity hits across several files return "not found" with no chat call.
+- Low-similarity hits across several files return "not found", with a guiding reply but no answer.
 - One file always sends its opening and best chunks, however weak the match.
 - Unknown citation numbers are dropped; models are faked with the AI SDK's mock models.
 - A long conversation drops its oldest exchanges first; follow-ups search with the questions before them.
