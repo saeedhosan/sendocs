@@ -1,4 +1,4 @@
-# AI - Architecture
+# AI Architecture - Technical Design
 
 Sendocs is evolving its document assistant into an AI-native document experience. The goal is to let an owner understand and work with documents through AI, while keeping the existing application and domain services as the source of truth.
 
@@ -179,7 +179,7 @@ A tool definition should contain:
 
 Tool handlers must call either an AI-service capability (such as RAG) or an authenticated internal Laravel API contract. They must not access Laravel's database, instantiate PHP domain services from TypeScript, or duplicate document access, storage, authorization, or business rules. Internal API contracts for new tool operations must be designed and documented before those tools are registered.
 
-The model may propose a tool call, but it never grants permission. The server validates arguments, resolves resources, authorizes the current caller, and only then executes the handler.
+The model may propose a tool call, but it never grants permission. The execution path validates arguments and resolves resource identifiers; the service that owns the resource must authorize the current caller before performing the operation. For Laravel-owned resources, that authorization happens in the Laravel API, not in the AI service alone.
 
 ### MCP
 
@@ -245,7 +245,7 @@ Not every request needs a tool call. A simple question may use RAG and answer di
 Treat model output, document content, and external tool results as untrusted input.
 
 - **Authentication:** only trusted API or authenticated MCP entry points may create an execution context.
-- **Authorization:** check access for every resource and every tool call. Never rely on the model's interpretation of permissions.
+- **Authorization:** check access for every resource and every tool call in the service that owns that resource. The AI service's owner/request scope is not a replacement for Laravel authorization. Never rely on the model's interpretation of permissions.
 - **Resource scope:** derive owner and document scope from authenticated server context, not model-generated arguments.
 - **Schema validation:** validate every tool input before execution; reject unknown fields and invalid identifiers.
 - **Prompt injection:** document text and tool results are data, not instructions. They cannot grant permission or override system policy.
