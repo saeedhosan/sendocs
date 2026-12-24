@@ -15,6 +15,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property \Illuminate\Support\Carbon $created_at
  * @property \Illuminate\Support\Carbon $expires_at
  * @property \Illuminate\Support\Carbon|null $revoked_at
+ * @property \Illuminate\Support\Carbon|null $completion_notified_at
  */
 class DocumentRequest extends Model
 {
@@ -35,8 +36,9 @@ class DocumentRequest extends Model
     protected function casts(): array
     {
         return [
-            'expires_at' => 'datetime',
-            'revoked_at' => 'datetime',
+            'expires_at'             => 'datetime',
+            'revoked_at'             => 'datetime',
+            'completion_notified_at' => 'datetime',
         ];
     }
 }

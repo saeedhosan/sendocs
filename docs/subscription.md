@@ -80,6 +80,7 @@ The subscription system defines Free, Pro, and Max plans for Sendocs owners and 
 **Failures and Refunds**
 
 - **Retries and grace period:** Stripe Smart Retries retry a failed renewal; configure three retries within three days, then cancel the subscription. The paid plan stays active while the subscription is past due and ends when Stripe cancels it.
+- **Payment emails:** Stripe sends payment receipts and failed payment emails; Sendocs does not duplicate them. In the Stripe Dashboard, turn on successful payments and failed card payments in the customer email settings, and include the link to update the payment method in failed payment emails.
 - **Refunds:** Manual review in the Stripe Dashboard. To end the plan with a full refund, also cancel the subscription there; Sendocs applies it from the webhook.
 - **Disputes:** Handled in the Stripe Dashboard. Sendocs does not suspend access during a dispute; cancel the subscription in Stripe if the dispute is lost.
 
@@ -142,6 +143,20 @@ The paid Stripe catalog is synchronized from the plan definitions in this docume
 - **Data retention:** No automatic deletion due to cancellation or downgrade; normal owner deletion and account deletion rules still apply.
 - **Account deletion:** Block account deletion while a paid subscription is active, past due, or scheduled to cancel. The owner must cancel the subscription and wait until it has ended and the account is on Free before deleting the account.
 
+**Emails**
+
+Sendocs emails the owner about plan changes; payment emails come from Stripe (see [Failures and Refunds](#pricing-and-plans)).
+
+| Change                              | Email                                                 |
+| ----------------------------------- | ----------------------------------------------------- |
+| Checkout, upgrade, or downgrade     | The plan that now applies and its limits              |
+| Cancellation scheduled              | The date paid access ends                             |
+| Subscription ended                  | The account is on Free, with the Free limits          |
+| Renewal, failed payment, or resume  | None                                                  |
+
+- A downgrade is announced when it takes effect at renewal, not when it is requested.
+- `App\Billing\Services\PlanChangeAnnouncer` runs after each `customer.subscription.*` event. It compares the subscription with `announced_price` and `announced_ends_at` under a lock and sends only what is new, so repeated or late webhooks send nothing.
+
 ## Data Model
 
 Billing uses Laravel Cashier's tables. Sendocs adds its own columns to Cashier's `subscriptions` table; the plan is derived, never stored.
@@ -170,6 +185,8 @@ Billing uses Laravel Cashier's tables. Sendocs adds its own columns to Cashier's
 | `requests_used`             | INTEGER      | NOT NULL, default 0, CHECK >= 0 | Sendocs: request creations used in the current billing period    |
 | `current_period_start`      | TIMESTAMPTZ  | NULL                            | Sendocs: current billing period start                            |
 | `current_period_end`        | TIMESTAMPTZ  | NULL                            | Sendocs: renewal date and billing period end                     |
+| `announced_price`           | VARCHAR(255) | NULL                            | Sendocs: price the owner was last emailed about; null on Free    |
+| `announced_ends_at`         | TIMESTAMPTZ  | NULL                            | Sendocs: end date the owner was last emailed about               |
 | `created_at`, `updated_at`  | TIMESTAMPTZ  | NOT NULL                        | Record times                                                     |
 
 **subscription_items** (Cashier): one row per Stripe subscription item, used by Cashier to swap prices.
@@ -297,6 +314,7 @@ Plan changes, cancellation, resuming, payment methods, and invoices are handled 
 - **Handler:** `App\Billing\Controllers\StripeWebhookController` extends Cashier's `WebhookController`.
 - **Read-back:** For `customer.subscription.*` events the subscription is retrieved from Stripe and that current state, not the event's, is passed to Cashier. A late or out-of-order event (for example an "updated" event arriving after "deleted") therefore cannot switch a cancelled plan back on. A creation event also applies Cashier's update handling, so a subscription already cancelled at Stripe is recorded as ended.
 - **Duplicates:** Cashier writes subscription state by Stripe ID, so a repeated event leaves the same state.
+- **Emails:** Plan change emails are sent once per change; see [Subscription Changes](#subscription-changes).
 - **Owner:** Matched by the Stripe customer (`users.stripe_id`); events for unknown customers change nothing.
 - **Status:** Cashier stores Stripe's status. `incomplete` grants nothing, and an `incomplete_expired` subscription is deleted.
 - **Period:** The billing period comes from the first subscription item. Only a later `current_period_start` moves it and resets `requests_used`, so late or repeated events cannot reset usage; a plan change inside the period keeps it.
@@ -334,6 +352,7 @@ Plan changes, cancellation, resuming, payment methods, and invoices are handled 
 - Over-limit new actions are blocked under the effective plan.
 - Usage endpoint returns only the authenticated owner's usage.
 - Invalid webhook signatures are rejected and repeated events leave the same state.
+- Each plan change, scheduled cancellation, and ended subscription is emailed once across repeated webhooks.
 - Past-due subscriptions apply the documented rules, and delayed webhooks cannot reactivate a cancelled subscription.
 - Account deletion is rejected while a paid subscription remains active, past due, or canceling.
 

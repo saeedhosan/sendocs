@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Auth\Actions;
 
 use App\Auth\Services\AccountTokenService;
+use App\Auth\Services\AuthMailer;
 use App\Auth\Services\SessionService;
 use App\Exceptions\ApiException;
 use App\Models\AccountToken;
@@ -16,6 +17,7 @@ final readonly class ResetPassword
     public function __construct(
         private AccountTokenService $accountTokens,
         private SessionService $sessions,
+        private AuthMailer $mailer,
     ) {}
 
     public function handle(array $attributes): Session
@@ -44,6 +46,8 @@ final readonly class ResetPassword
 
             $session = $this->sessions->issue($user);
             $this->sessions->revokeAllExcept($user, $session);
+
+            DB::afterCommit(fn () => $this->mailer->sendPasswordChanged($user));
 
             return $session;
         });

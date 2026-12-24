@@ -192,7 +192,7 @@ it('sends a new link and replaces the token the old one carried', function (): v
         ->and($row->expires_at->timestamp - now()->timestamp)->toBeGreaterThan(3599);
 
     // The link that was emailed is the one that works.
-    verifyEmail(rawVerificationToken())->assertOk();
+    verifyEmail(rawVerificationToken(VerifyEmailNotification::class))->assertOk();
 
     // And the owner is still signed in throughout.
     $this->getJson('/api/v1/auth/session')

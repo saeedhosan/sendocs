@@ -45,7 +45,7 @@ class ResetPasswordNotification extends Notification implements ShouldQueue
             ->subject('Reset your password')
             ->line('Use the link below to choose a new password for your account.')
             ->action('Reset password', $url)
-            ->line('The link expires in '.config('sendocs.account_token_lifetime_minutes').' minutes and can only be used once.')
+            ->line('The link expires in '.config('auth.account_token_lifetime_minutes').' minutes and can only be used once.')
             ->line('If you did not ask for this, you can ignore the email and your password stays as it is.');
     }
 }

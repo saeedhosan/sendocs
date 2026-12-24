@@ -15,6 +15,7 @@ Progress is the uploaded item count divided by the total item count, derived on 
 - Computing counts for one request and a page without N+1 queries.
 - Serializing progress consistently across API and screens.
 - Why progress can regress.
+- The email sent to the owner when a request is complete.
 
 ### Out of Scope
 
@@ -23,7 +24,7 @@ Progress is the uploaded item count divided by the total item count, derived on 
 - Screens displaying progress covered by owner-dashboard.md, client-portal.md.
 - Refetch/polling policy (owned by screens).
 - Link state, expiry, revocation covered by secure-magic-link.md.
-- Notifications, reminders, email digests, analytics.
+- Reminders, per-upload emails, email digests, analytics.
 - Per-file/per-byte progress.
 - Stored completion timestamp.
 
@@ -164,6 +165,15 @@ No endpoint exists for progress on its own
 - A stored counter would also need decrementing and could drift.
 - Screens show the current value; progress is not assumed monotonic.
 - A complete request can return to waiting.
+
+**Completion Email**
+
+- When an upload fills the last empty item, the owner gets one email with a link to the request.
+- It is sent once per request. Deleting and replacing a file later completes the request again but sends nothing.
+- `document_requests.completion_notified_at` records that the email was claimed. It is not progress: no read uses it, and it never goes back to null.
+- The upload claims it in its own transaction, under the owner lock, so two final uploads cannot both send.
+- The email is queued after commit. A queue failure is reported and never fails the upload.
+- The client is never emailed.
 
 **Reads Are Consistent Enough**
 

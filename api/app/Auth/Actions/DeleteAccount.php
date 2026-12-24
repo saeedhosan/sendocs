@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Auth\Actions;
 
 use App\Assistant\Services\AiDeletionOutbox;
+use App\Auth\Services\AuthMailer;
 use App\Auth\Services\SessionService;
 use App\Exceptions\ApiException;
 use App\Models\RequestItem;
@@ -20,6 +21,7 @@ final readonly class DeleteAccount
         private SessionService $sessions,
         private StorageDeletionOutbox $storageDeletionOutbox,
         private AiDeletionOutbox $aiDeletionOutbox,
+        private AuthMailer $mailer,
     ) {}
 
     public function handle(User $user, array $attributes): void
@@ -89,7 +91,11 @@ final readonly class DeleteAccount
             $this->storageDeletionOutbox->enqueue($entries);
             $this->aiDeletionOutbox->enqueue('owner', (string) $lockedUser->getKey());
 
+            $email = $lockedUser->email;
+
             $lockedUser->delete();
+
+            DB::afterCommit(fn () => $this->mailer->sendAccountDeleted($email));
         });
 
         $this->sessions->forgetCookie();

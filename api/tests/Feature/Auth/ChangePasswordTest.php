@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Auth\Notifications\PasswordChangedNotification;
 use App\Auth\Services\CsrfTokenService;
 use App\Models\AuthIdentity;
 use App\Models\Session;
@@ -10,6 +11,7 @@ use Illuminate\Cache\RateLimiter;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Notification;
 
 beforeEach(function (): void {
     $this->withCredentials();
@@ -53,6 +55,23 @@ it('changes the password and leaves the caller signed in', function (): void {
         ->assertOk()
         ->assertJsonPath('user.id', $this->owner->getKey())
         ->assertJsonPath('csrfToken', app(CsrfTokenService::class)->derive($session->getKey()));
+});
+
+it('emails the owner only when the password really changed', function (): void {
+    Notification::fake();
+    [$session] = signInAndKeepToken();
+
+    changePassword($session, 'not-the-password')->assertStatus(401);
+    Notification::assertNothingSent();
+
+    changePassword($session)->assertNoContent();
+
+    Notification::assertCount(1);
+    Notification::assertSentOnDemand(
+        PasswordChangedNotification::class,
+        fn (PasswordChangedNotification $sent, array $channels, object $to): bool => $to->routes['mail'] === 'ada@example.com'
+            && str_ends_with($sent->toMail($to)->actionUrl, '/forgot-password'),
+    );
 });
 
 it('revokes every other session', function (): void {
