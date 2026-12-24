@@ -1,4 +1,4 @@
-name: Deploy API documentation
+name: API documentation
 
 on:
     push:

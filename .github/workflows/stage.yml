@@ -1,4 +1,4 @@
-name: Deploy staging
+name: Staging
 
 on:
     workflow_dispatch:

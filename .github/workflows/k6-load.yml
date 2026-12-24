@@ -1,4 +1,4 @@
-name: K6 Load Test
+name: K6 Load
 
 on:
     workflow_dispatch:
