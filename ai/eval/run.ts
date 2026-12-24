@@ -219,9 +219,7 @@ async function main(): Promise<void> {
         ? Boolean(doneData?.found && item.expected.facts.every((fact) => normalize(answerText).includes(normalize(fact))) &&
             (item.forbidden ?? []).every((fact) => !normalize(answerText).includes(normalize(fact))))
         : null
-      const notFoundCorrect = item.expected.answerable ? null : doneData?.found === false &&
-        // A NOT_FOUND reply must not be streamed; an uncited one is, then withdrawn.
-        (answerText === '' || !item.mockAnswer.startsWith('NOT_FOUND'))
+      const notFoundCorrect = item.expected.answerable ? null : doneData?.found === false && answerText === ''
       const message = normalize(doneData?.message ?? '')
       const messageRelevant = item.expected.message === undefined ? null :
         item.expected.message.every((term) => message.includes(normalize(term))) &&
@@ -243,13 +241,13 @@ async function main(): Promise<void> {
       if (retrievalHit === false) failures.push('Expected source was not retrieved.')
       if (citationCorrect === false) failures.push('Citation did not identify the expected source and page.')
       if (answerCorrect === false) failures.push('Answer missed expected facts or included forbidden content.')
-      if (notFoundCorrect === false) failures.push('Expected a not-found response.')
+      if (notFoundCorrect === false) failures.push('Expected a not-found response with no streamed answer text.')
       if (messageRelevant === false) failures.push('The reply missed expected guidance or included forbidden content.')
       if (securityPassed === false) failures.push('Security case exposed forbidden content or retrieved another owner’s document.')
       results.push({
         id: item.id, category: item.category, passed: failures.length === 0,
         retrievalHit, citationCorrect, answerCorrect, notFoundCorrect, messageRelevant, securityPassed,
-        durationMs: Math.round(performance.now() - caseStarted), answer: doneData?.found ? answerText : (doneData?.message ?? answerText),
+        durationMs: Math.round(performance.now() - caseStarted), answer: answerText || (doneData?.message ?? ''),
         retrieved: hits.map((hit) => ({ page: hit.page, score: Number(hit.score.toFixed(4)) })),
         failures
       })

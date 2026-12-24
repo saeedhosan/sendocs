@@ -112,13 +112,15 @@ describe('answer', () => {
   })
 
   it('streams citations, then tokens, then a found verdict', async () => {
-    const chat = useChat(['Rent is due ', 'on the 1st [1].'])
+    const chat = useChat(['Rent is due ', 'on the 1st [1', ']. Pay ', 'on time.'])
 
     const events = await collect('When is rent due?')
 
     expect(names(events)).toEqual(['stage', 'citation', 'citation', 'token', 'token', 'done'])
     expect(events[1]).toEqual({ event: 'citation', data: { n: 1, documentId: hits[0]?.documentId, page: 2 } })
-    expect(tokens(events)).toBe('Rent is due on the 1st [1].')
+    expect(tokens(events)).toBe('Rent is due on the 1st [1]. Pay on time.')
+    // Held back until the first complete citation, then live.
+    expect(events[3]).toEqual({ event: 'token', data: { text: 'Rent is due on the 1st [1]. Pay ' } })
     expect(events.at(-1)).toEqual({ event: 'done', data: { found: true, citations: [1] } })
     expect(chat.doStreamCalls[0]?.maxOutputTokens).toBe(800)
     expect(JSON.stringify(chat.doStreamCalls[0]?.prompt)).toContain(JSON.stringify(systemPrompt).slice(1, 40))
@@ -162,12 +164,12 @@ describe('answer', () => {
     expect(notFoundMessage(`NOT_FOUND ${'a'.repeat(1000)}`)).toHaveLength(400)
   })
 
-  it('turns an answer with no valid citation into not found', async () => {
+  it('never streams an answer with no valid citation', async () => {
     useChat(['The fee is $50 [99].'])
 
     const events = await collect('What is the late fee?')
 
-    expect(tokens(events)).toBe('The fee is $50 [99].')
+    expect(names(events)).toEqual(['stage', 'done'])
     expect(events.at(-1)).toEqual({ event: 'done', data: { found: false, citations: [] } })
   })
 

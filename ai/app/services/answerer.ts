@@ -167,7 +167,8 @@ async function guide(prompt: string, signal?: AbortSignal, scope?: UsageScope, l
 /**
  * Stream an answer from the excerpts, read with the earlier conversation, as events: a `stage`, every excerpt as a
  * `citation` before the first token, the `token`s, then `done`. With no
- * excerpts nothing is answered from. A NOT_FOUND reply, which is held
+ * excerpts nothing is answered from. Text is held back until its first valid
+ * citation, so an unsupported answer never reaches the owner. A NOT_FOUND reply, which is held
  * back and passed on as the `message` of `done`, or an
  * answer with no valid citation, ends with `found: false`. When that leaves
  * nothing to tell the owner, a second short call writes the `message`. A provider
@@ -216,8 +217,8 @@ export async function* answer(question: string, hits: SearchHit[], signal?: Abor
 
       if (streaming) {
         yield { event: 'token', data: { text: part.text } }
-      } else if (!couldBeNotFound(text)) {
-        // Not the NOT_FOUND reply: send the excerpts, then what is held back.
+      } else if (!couldBeNotFound(text) && citedNumbers(text, hits.length).length > 0) {
+        // The first valid citation: send the excerpts, then what is held back.
         streaming = true
 
         for (const [index, hit] of hits.entries()) {
@@ -249,7 +250,7 @@ export async function* answer(question: string, hits: SearchHit[], signal?: Abor
     return
   }
 
-  const message = (streaming ? undefined : notFoundMessage(text)) ?? (await guide(prompt, signal, scope, logger))
+  const message = notFoundMessage(text) ?? (await guide(prompt, signal, scope, logger))
 
   yield notFoundDone(message)
 }

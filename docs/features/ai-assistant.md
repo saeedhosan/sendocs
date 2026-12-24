@@ -454,7 +454,8 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 - When a reply is withdrawn for having no citation, or is a bare `NOT_FOUND`, a second short call writes the message.
 - The same call writes the message when no excerpt was found, without guessing what the file holds.
 - It sees the same excerpts and conversation; if it fails, `done` has no `message`.
-- Tokens stream live; an answer with no valid citation still ends with `found: false`.
+- Text is held back until its first valid citation, then streams live.
+- So an answer with no valid citation is never shown; it ends with `found: false`.
 - A provider failure mid-stream ends with one `error` event, `ai_unavailable`.
 
 **Cost Limits**
@@ -567,7 +568,7 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 
 These controls reduce risk; they do not make the model immune. When an answer fails a check, the safe result wins:
 
-- **No valid citation** - a `found` answer with no valid citation becomes "not found".
+- **No valid citation** - the answer is never streamed and becomes "not found".
 - **Prompt leak** - a canary string sits in the system prompt.
 - If it appears in the output, the answer is withheld with `answer_blocked`.
 - **Links or markup** - stripped; the answer is plain text only.
@@ -625,6 +626,7 @@ Every AI call is measured, never its content.
 - Search always applies both scope filters.
 - Low-similarity hits across several files return "not found", with a guiding reply but no answer.
 - One file always sends its opening and best chunks, however weak the match.
+- An answer without a valid citation streams no text.
 - Unknown citation numbers are dropped; models are faked with the AI SDK's mock models.
 - A long conversation drops its oldest exchanges first; follow-ups search with the questions before them.
 - Excerpts containing delimiter text or fake citations are escaped in the prompt.
