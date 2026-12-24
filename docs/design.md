@@ -425,12 +425,14 @@ Enforced server-side:
 Browser (owner or client)
     |
     |  HTTPS, one origin
-Application (UI assets + API)
+Application (UI assets + Laravel API)
     |
     +-----> PostgreSQL        users, sessions, requests, metadata
     |
     +-----> Object Storage    private files, signed URLs
     |
+    +-----> Internal AI       authenticated HTTP
+                              separate AI database
 Response
 ```
 
