@@ -3,7 +3,9 @@
 declare(strict_types=1);
 
 use App\Billing\Plan;
+use App\DocumentRequests\Actions\DeleteDocument;
 use App\DocumentRequests\Actions\UploadDocument;
+use App\DocumentRequests\Notifications\RequestCompletedNotification;
 use App\Exceptions\ApiException;
 use App\Models\Document;
 use App\Models\DocumentRequest;
@@ -12,6 +14,7 @@ use App\Storage\StorageDeletionOutbox;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
@@ -133,6 +136,46 @@ test('uploads one file and returns the updated portal view', function (): void {
         ->toStartWith($request->getKey().'/')
         ->and($document->sha256)
         ->toBe(hash('sha256', Storage::get($document->storage_key)));
+});
+
+test('emails the owner once, when the last item gets its file', function (): void {
+    Notification::fake();
+    [$request, $items, $token] = portalUploadFixture();
+
+    uploadPortal($token, $items[0]->getKey(), validPdf())->assertOk();
+    Notification::assertNothingSent();
+
+    uploadPortal($token, $items[1]->getKey(), validPdf())->assertOk();
+
+    // A replacement completes the request again, but says nothing new.
+    app(DeleteDocument::class)->execute($request->fresh(), $items[1]->getKey());
+    uploadPortal($token, $items[1]->getKey(), validPdf())->assertOk();
+
+    Notification::assertCount(1);
+    Notification::assertSentOnDemand(
+        RequestCompletedNotification::class,
+        function (RequestCompletedNotification $sent, array $channels, object $to) use ($request): bool {
+            $mail = $sent->toMail($to);
+
+            return $to->routes['mail'] === $request->owner->email
+                && $mail->subject      === 'All files received: Tax Documents'
+                && str_ends_with($mail->actionUrl, '/requests/'.$request->getKey());
+        },
+    );
+});
+
+test('keeps the last upload when its email cannot be queued', function (): void {
+    [$request, $items, $token] = portalUploadFixture();
+    uploadPortal($token, $items[0]->getKey(), validPdf())->assertOk();
+
+    Notification::shouldReceive('send')->once()->andThrow(new RuntimeException('queue is down'));
+
+    uploadPortal($token, $items[1]->getKey(), validPdf())->assertOk();
+
+    $documents = Document::query()->get();
+
+    expect($documents)->toHaveCount(2);
+    $documents->each(fn (Document $document) => Storage::assertExists($document->storage_key));
 });
 
 test('rejects a second upload for the same item and keeps the first file', function (): void {

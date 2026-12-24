@@ -22,7 +22,7 @@ use Illuminate\Support\Str;
  * The ID token is verified against Google's published keys and never trusted
  * before that, so an unsigned or replayed assertion cannot create an account.
  */
-final class GoogleOAuthService
+final readonly class GoogleOAuthService
 {
     private const string AUTHORIZE_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
 
@@ -35,6 +35,10 @@ final class GoogleOAuthService
     private const array SCOPES = ['openid', 'email', 'profile'];
 
     private const string JWKS_CACHE_KEY = 'auth.oauth.google.jwks';
+
+    public function __construct(
+        private AuthMailer $mailer,
+    ) {}
 
     /**
      * Generate a state-protected authorization URL with a PKCE challenge.
@@ -179,6 +183,8 @@ final class GoogleOAuthService
                 'provider_id' => $profile['sub'],
                 'picture_url' => $profile['pictureUrl'] ?? null,
             ]);
+
+            DB::afterCommit(fn () => $this->mailer->sendWelcome($user));
 
             return $user;
         });

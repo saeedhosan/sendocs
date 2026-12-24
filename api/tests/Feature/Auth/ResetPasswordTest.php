@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Auth\Notifications\PasswordChangedNotification;
 use App\Auth\Notifications\ResetPasswordNotification;
 use App\Auth\Services\AccountTokenService;
 use App\Models\AccountToken;
@@ -66,6 +67,15 @@ it('sets the new password and signs the owner in', function (): void {
 
     expect($cookie)->not->toBeNull()
         ->and(Session::query()->sole()->user_id)->toBe($this->owner->getKey());
+});
+
+it('emails the owner once that the password changed', function (): void {
+    $token = requestResetToken($this->owner);
+
+    resetPassword($token)->assertOk();
+    resetPassword($token)->assertStatus(410);
+
+    Notification::assertSentOnDemandTimes(PasswordChangedNotification::class, 1);
 });
 
 it('marks the token used', function (): void {

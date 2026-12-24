@@ -12,7 +12,8 @@ use Laravel\Cashier\Subscription as CashierSubscription;
 
 /**
  * A Cashier subscription plus the Sendocs columns it carries: the paid
- * request counter and the billing period it counts in.
+ * request counter, the billing period it counts in, and the price and end date
+ * the owner was last emailed about.
  *
  * @property int $id
  * @property string $user_id
@@ -24,6 +25,8 @@ use Laravel\Cashier\Subscription as CashierSubscription;
  * @property int $requests_used
  * @property Carbon|null $current_period_start
  * @property Carbon|null $current_period_end
+ * @property string|null $announced_price
+ * @property Carbon|null $announced_ends_at
  */
 class Subscription extends CashierSubscription
 {
@@ -62,6 +65,7 @@ class Subscription extends CashierSubscription
             'requests_used'        => 'integer',
             'current_period_start' => 'datetime',
             'current_period_end'   => 'datetime',
+            'announced_ends_at'    => 'datetime',
         ];
     }
 }

@@ -288,7 +288,16 @@ Only the guard boundary is noted here; the endpoint itself is defined in secure-
 **Registration**
 
 - The user, session, and verification token are inserted in one transaction.
-- The verification email is dispatched after commit, so it is never sent rollback.
+- One welcome email is dispatched after commit, so a rolled-back registration sends nothing.
+- An email and password sign-up gets the verification link inside the welcome email, so there is no second email.
+- A first Google sign-in gets the welcome without a link, because the address is already verified. Later sign-ins send nothing.
+- The welcome never repeats the name typed at registration, so the form cannot send chosen text to someone else's inbox.
+
+**Security Notices**
+
+- A password change and a completed reset both email the owner "Your password was changed", with a link to `/forgot-password` in case it was not them.
+- Account deletion emails a confirmation to the address the account had, captured before the row is deleted.
+- Both are dispatched after commit; a rejected attempt sends nothing.
 
 **Google OAuth**
 
@@ -424,11 +433,13 @@ Only the guard boundary is noted here; the endpoint itself is defined in secure-
 - `tooManyAttempts(string $bucket, string $key, int $max): bool`
 - `availableIn(string $bucket, string $key): int` - seconds for `Retry-After`
 
-**AuthMailer** - Queue the three auth emails behind an interface.
+**AuthMailer** - Queue the auth emails.
 
-- `sendWelcome(User $u): void` - dispatches a queued job
-- `sendVerification(User $u): void` - dispatches a queued job
-- `sendPasswordReset(User $u): void` - dispatches a queued job
+- `sendWelcome(User $u, ?string $token): void` - after sign-up; carries the verification link when given a token
+- `sendVerification(User $u, string $token): void` - a new link the owner asked for
+- `sendPasswordReset(User $u, string $token): void` - the reset link
+- `sendPasswordChanged(User $u): void` - after a password change or reset
+- `sendAccountDeleted(string $email): void` - after account deletion
 
 **GoogleOAuthService** - Handle Google OAuth authentication.
 
@@ -696,6 +707,8 @@ Only the guard boundary is noted here; the endpoint itself is defined in secure-
 - forgot-password sends nothing when the address is unknown and response 202.
 - Reset with a valid token changes the password; the same token then returns `410`.
 - A reset from another browser signs out existing sessions.
+- Register and a first Google sign-in each send exactly one welcome email.
+- A password change, a reset, and an account deletion each notify the owner once.
 - Verification sets email_verified_at once, and a replayed link returns 410.
 - Mail is asserted through a faked queue, never a live send.
 - A failed job retries, then logs, and the owner can still resend.

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Auth\Actions;
 
+use App\Auth\Services\AuthMailer;
 use App\Auth\Services\SessionService;
 use App\Exceptions\ApiException;
 use App\Models\Session;
@@ -15,6 +16,7 @@ final readonly class ChangePassword
 {
     public function __construct(
         private SessionService $sessions,
+        private AuthMailer $mailer,
     ) {}
 
     public function handle(User $user, Session $session, array $attributes): void
@@ -30,6 +32,8 @@ final readonly class ChangePassword
         DB::transaction(function () use ($user, $session, $attributes): void {
             $user->update(['password' => $attributes['password']]);
             $this->sessions->revokeAllExcept($user, $session);
+
+            DB::afterCommit(fn () => $this->mailer->sendPasswordChanged($user));
         });
     }
 }

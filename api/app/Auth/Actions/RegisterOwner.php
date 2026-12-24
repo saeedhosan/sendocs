@@ -40,7 +40,7 @@ final readonly class RegisterOwner
                 $session = $this->sessions->issue($user);
                 $token   = $this->accountTokens->issue($user, AccountToken::PURPOSE_EMAIL_VERIFICATION);
 
-                DB::afterCommit(fn () => $this->mailer->sendVerification($user, $token));
+                DB::afterCommit(fn () => $this->mailer->sendWelcome($user, $token));
 
                 return [$user, $session];
             });

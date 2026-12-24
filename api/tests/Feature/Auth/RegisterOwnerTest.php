@@ -69,7 +69,7 @@ test('register returns a csrf token derived from the session id', function (): v
         ->toBe(app(CsrfTokenService::class)->derive(Session::query()->sole()->id));
 });
 
-test('register issues one verification token for sixty minutes and emails its raw value', function (): void {
+test('register sends one welcome email that carries a sixty minute verification token', function (): void {
     Notification::fake();
 
     registerOwner();
@@ -82,9 +82,12 @@ test('register issues one verification token for sixty minutes and emails its ra
         ->and($token->expires_at->timestamp - now()->timestamp)->toBeLessThanOrEqual(3600)
         ->and($token->token_hash)->toHaveLength(64);
 
-    $mail = catchVerificationNotification()->toMail(User::query()->sole());
+    $mail = catchNotification()->toMail(User::query()->sole());
 
-    expect($mail->actionUrl)->toMatch('#/verify-email\?token=[A-Za-z0-9_-]{43}$#');
+    expect($mail->actionUrl)->toMatch('#/verify-email\?token=[A-Za-z0-9_-]{43}$#')
+        ->and($mail->render()->toHtml())->not->toContain('Ada Lovelace');
+
+    Notification::assertCount(1);
 });
 
 test('register keeps the account, the session, and the token in one transaction', function (): void {

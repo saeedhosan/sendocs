@@ -45,6 +45,6 @@ class VerifyEmailNotification extends Notification implements ShouldQueue
             ->subject('Verify your email address')
             ->line('Confirm your email address to finish setting up your account.')
             ->action('Verify email address', $url)
-            ->line('The link expires in '.config('sendocs.account_token_lifetime_minutes').' minutes and can only be used once.');
+            ->line('The link expires in '.config('auth.account_token_lifetime_minutes').' minutes and can only be used once.');
     }
 }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Billing\Controllers;
 
+use App\Billing\Services\PlanChangeAnnouncer;
 use App\Exceptions\ApiException;
 use App\Models\Subscription;
 use App\Models\User;
@@ -19,8 +20,8 @@ use UnexpectedValueException;
 
 /**
  * Cashier's webhook handler, plus what Sendocs adds on top: subscriptions
- * read back from Stripe, and the billing period that resets the paid request
- * counter. The signature is verified before anything in the payload is used.
+ * read back from Stripe, the billing period that resets the paid request
+ * counter, and the emails about plan changes. The signature is verified before anything in the payload is used.
  */
 final class StripeWebhookController extends WebhookController
 {
@@ -29,7 +30,9 @@ final class StripeWebhookController extends WebhookController
      * is set and answering 403. Verification happens in handleWebhook instead,
      * so a missing secret refuses every event.
      */
-    public function __construct() {}
+    public function __construct(
+        private readonly PlanChangeAnnouncer $announcer,
+    ) {}
 
     public function handleWebhook(Request $request): Response
     {
@@ -70,6 +73,7 @@ final class StripeWebhookController extends WebhookController
         parent::handleCustomerSubscriptionUpdated($payload);
 
         $this->syncBillingPeriod($payload);
+        $this->announcer->announce($this->objectId($payload));
 
         return $response;
     }
@@ -82,6 +86,7 @@ final class StripeWebhookController extends WebhookController
         parent::handleCustomerSubscriptionUpdated($payload);
 
         $this->syncBillingPeriod($payload);
+        $this->announcer->announce($this->objectId($payload));
 
         return $this->successMethod();
     }
@@ -89,7 +94,11 @@ final class StripeWebhookController extends WebhookController
     /** @param  array<string, mixed>  $payload */
     protected function handleCustomerSubscriptionDeleted(array $payload): Response
     {
-        return parent::handleCustomerSubscriptionDeleted($this->withCurrentSubscription($payload));
+        $response = parent::handleCustomerSubscriptionDeleted($this->withCurrentSubscription($payload));
+
+        $this->announcer->announce($this->objectId($payload));
+
+        return $response;
     }
 
     /**
