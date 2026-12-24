@@ -1,0 +1,96 @@
+Unauthorized:
+  description: Missing, malformed, unknown, or expired session.
+  content:
+    application/json:
+      schema: { $ref: "./schemas.yml#/Error" }
+      example:
+        error:
+          code: unauthenticated
+          message: Sign in to continue.
+InvalidCredentials:
+  description: |
+    Wrong password, or an address that is not registered. Both cases return a
+    byte-identical body.
+  content:
+    application/json:
+      schema: { $ref: "./schemas.yml#/Error" }
+      example:
+        error:
+          code: invalid_credentials
+          message: Email or password is incorrect.
+CsrfFailed:
+  description: Valid session, but the `X-CSRF-Token` header is missing or does not match.
+  content:
+    application/json:
+      schema: { $ref: "./schemas.yml#/Error" }
+      example:
+        error:
+          code: csrf_failed
+          message: Refresh the page and try again.
+NotFound:
+  description: Missing or owned by another caller; both return the same body.
+  content:
+    application/json:
+      schema: { $ref: "./schemas.yml#/Error" }
+      example:
+        error:
+          code: not_found
+          message: Not found.
+PasswordNotSupported:
+  description: Password operations not supported for Google-only accounts.
+  content:
+    application/json:
+      schema: { $ref: "./schemas.yml#/Error" }
+      example:
+        error:
+          code: password_not_supported
+          message: Password operations are not available for this account.
+DuplicateUpload:
+  description: The item already has a file, so this upload was discarded.
+  content:
+    application/json:
+      schema: { $ref: "./schemas.yml#/Error" }
+      example:
+        error:
+          code: duplicate_upload
+          message: A file has already been uploaded for this item.
+StorageLimitExceeded:
+  description: The owner has reached the aggregate storage quota for the current plan. Pending object deletions count until cleanup succeeds.
+  content:
+    application/json:
+      schema: { $ref: "./schemas.yml#/Error" }
+      example:
+        error:
+          code: storage_limit_exceeded
+          message: The request owner has reached the storage limit.
+ValidationFailed:
+  description: Validation errors include a `details` map keyed by field.
+  content:
+    application/json:
+      schema: { $ref: "./schemas.yml#/ValidationError" }
+      example:
+        error:
+          code: validation_failed
+          message: Check the highlighted fields.
+          details:
+            items: "The number of items exceeds the current plan's item limit."
+RateLimited:
+  description: Rate limit exceeded.
+  headers:
+    Retry-After: { $ref: "./headers.yml#/RetryAfter" }
+  content:
+    application/json:
+      schema: { $ref: "./schemas.yml#/Error" }
+      example:
+        error:
+          code: rate_limited
+          message: Too many requests. Try again shortly.
+InternalError:
+  description: Unexpected error; internal details are never returned.
+  content:
+    application/json:
+      schema: { $ref: "./schemas.yml#/Error" }
+      example:
+        error:
+          code: internal_error
+          message: Something went wrong. Please try again.

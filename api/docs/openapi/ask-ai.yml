@@ -1,8 +1,8 @@
 paths:
   /api/v1/requests/{requestId}/items/{itemId}/assistant:
     parameters:
-      - $ref: "./openapi.yml#/components/parameters/RequestId"
-      - $ref: "./openapi.yml#/components/parameters/ItemId"
+      - $ref: "./components/parameters.yml#/RequestId"
+      - $ref: "./components/parameters.yml#/ItemId"
     post:
       tags: [Ask AI Chat]
       operationId: enableDocumentAssistant
@@ -27,16 +27,16 @@ paths:
                 required: [documentId, qaStatus]
                 properties:
                   documentId: { type: string, format: uuid }
-                  qaStatus: { $ref: "./openapi.yml#/components/schemas/QaStatus" }
-        "401": { $ref: "./openapi.yml#/components/responses/Unauthorized" }
-        "403": { $ref: "./openapi.yml#/components/responses/CsrfFailed" }
-        "404": { $ref: "./openapi.yml#/components/responses/NotFound" }
-        "429": { $ref: "./openapi.yml#/components/responses/RateLimited" }
+                  qaStatus: { $ref: "./components/schemas.yml#/QaStatus" }
+        "401": { $ref: "./components/responses.yml#/Unauthorized" }
+        "403": { $ref: "./components/responses.yml#/CsrfFailed" }
+        "404": { $ref: "./components/responses.yml#/NotFound" }
+        "429": { $ref: "./components/responses.yml#/RateLimited" }
 
   /api/v1/requests/{requestId}/items/{itemId}/conversation:
     parameters:
-      - $ref: "./openapi.yml#/components/parameters/RequestId"
-      - $ref: "./openapi.yml#/components/parameters/ItemId"
+      - $ref: "./components/parameters.yml#/RequestId"
+      - $ref: "./components/parameters.yml#/ItemId"
     get:
       tags: [Ask AI Chat]
       operationId: getDocumentConversation
@@ -65,10 +65,10 @@ paths:
                     type: array
                     items: { $ref: "#/components/schemas/AssistantMessage" }
                   nextCursor: { type: [string, "null"], format: uuid }
-        "401": { $ref: "./openapi.yml#/components/responses/Unauthorized" }
-        "404": { $ref: "./openapi.yml#/components/responses/NotFound" }
-        "422": { $ref: "./openapi.yml#/components/responses/ValidationFailed" }
-        "429": { $ref: "./openapi.yml#/components/responses/RateLimited" }
+        "401": { $ref: "./components/responses.yml#/Unauthorized" }
+        "404": { $ref: "./components/responses.yml#/NotFound" }
+        "422": { $ref: "./components/responses.yml#/ValidationFailed" }
+        "429": { $ref: "./components/responses.yml#/RateLimited" }
     delete:
       tags: [Ask AI Chat]
       operationId: clearDocumentConversation
@@ -79,14 +79,14 @@ paths:
       responses:
         "204":
           description: The conversation is empty.
-        "401": { $ref: "./openapi.yml#/components/responses/Unauthorized" }
-        "403": { $ref: "./openapi.yml#/components/responses/CsrfFailed" }
-        "404": { $ref: "./openapi.yml#/components/responses/NotFound" }
-        "429": { $ref: "./openapi.yml#/components/responses/RateLimited" }
+        "401": { $ref: "./components/responses.yml#/Unauthorized" }
+        "403": { $ref: "./components/responses.yml#/CsrfFailed" }
+        "404": { $ref: "./components/responses.yml#/NotFound" }
+        "429": { $ref: "./components/responses.yml#/RateLimited" }
 
   /api/v1/requests/{requestId}/questions:
     parameters:
-      - $ref: "./openapi.yml#/components/parameters/RequestId"
+      - $ref: "./components/parameters.yml#/RequestId"
     post:
       tags: [Ask AI Chat]
       operationId: askRequestQuestion
@@ -137,14 +137,14 @@ paths:
 
                 event: done
                 data: {"found":true,"citations":[1]}
-        "401": { $ref: "./openapi.yml#/components/responses/Unauthorized" }
-        "403": { $ref: "./openapi.yml#/components/responses/CsrfFailed" }
-        "404": { $ref: "./openapi.yml#/components/responses/NotFound" }
+        "401": { $ref: "./components/responses.yml#/Unauthorized" }
+        "403": { $ref: "./components/responses.yml#/CsrfFailed" }
+        "404": { $ref: "./components/responses.yml#/NotFound" }
         "409":
           description: No ready document exists, or the monthly question quota is exhausted.
           content:
             application/json:
-              schema: { $ref: "./openapi.yml#/components/schemas/Error" }
+              schema: { $ref: "./components/schemas.yml#/Error" }
               examples:
                 qaNotReady:
                   value:
@@ -156,13 +156,13 @@ paths:
                     error:
                       code: question_quota_exhausted
                       message: You have used all AI questions available on your current plan.
-        "422": { $ref: "./openapi.yml#/components/responses/ValidationFailed" }
-        "429": { $ref: "./openapi.yml#/components/responses/RateLimited" }
+        "422": { $ref: "./components/responses.yml#/ValidationFailed" }
+        "429": { $ref: "./components/responses.yml#/RateLimited" }
         "503":
           description: The AI service is unavailable before streaming starts.
           content:
             application/json:
-              schema: { $ref: "./openapi.yml#/components/schemas/Error" }
+              schema: { $ref: "./components/schemas.yml#/Error" }
               example:
                 error:
                   code: ai_unavailable

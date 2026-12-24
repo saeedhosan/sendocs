@@ -174,7 +174,7 @@ Individual steps:
 
 ## API contract
 
-Edit the source in `api/docs/openapi/` (one file per area, shared components in `openapi.yml`). `/docs` and GitHub Pages load these files directly. Lint them with:
+Edit the source in `api/docs/openapi/` (one file per area, shared components in `components/`). `/docs` and GitHub Pages load these files directly. Lint them with:
 
 ```bash
 docker run --rm -v "$PWD/api/docs/openapi:/spec" redocly/cli:2.99.0 lint openapi.yml

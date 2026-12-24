@@ -12,6 +12,6 @@ paths:
           description: The caller and a freshly derived CSRF token.
           content:
             application/json:
-              schema: { $ref: "./openapi.yml#/components/schemas/SessionPayload" }
-        "401": { $ref: "./openapi.yml#/components/responses/Unauthorized" }
-        "429": { $ref: "./openapi.yml#/components/responses/RateLimited" }
+              schema: { $ref: "./components/schemas.yml#/SessionPayload" }
+        "401": { $ref: "./components/responses.yml#/Unauthorized" }
+        "429": { $ref: "./components/responses.yml#/RateLimited" }

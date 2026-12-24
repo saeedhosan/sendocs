@@ -17,7 +17,7 @@ An owner creates a document request; the API returns a magic link once; the clie
   - plans, quotas, Stripe -> `docs/subscription.md`
   - React-wide rules -> `docs/frontend.md`
   - why a stack choice was made -> `docs/decisions.md` (TD-001 to TD-012)
-  - HTTP contract -> `api/docs/openapi/` (one `.yml` per area; shared components in `openapi.yml`)
+  - HTTP contract -> `api/docs/openapi/` (one `.yml` per area; shared ones in `components/`)
 - Skip unless asked: `docs/screenshots/`, `docs/diagram/`, `docs/plans/`, `docs/performance.md`, `tests/load/` (k6), `bun.lock`, `composer.lock`.
 
 ## Run and test

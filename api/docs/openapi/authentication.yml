@@ -19,10 +19,10 @@ paths:
             Set-Cookie: { $ref: "#/components/headers/SessionCookie" }
           content:
             application/json:
-              schema: { $ref: "./openapi.yml#/components/schemas/SessionPayload" }
+              schema: { $ref: "./components/schemas.yml#/SessionPayload" }
         "409": { $ref: "#/components/responses/Conflict" }
-        "422": { $ref: "./openapi.yml#/components/responses/ValidationFailed" }
-        "429": { $ref: "./openapi.yml#/components/responses/RateLimited" }
+        "422": { $ref: "./components/responses.yml#/ValidationFailed" }
+        "429": { $ref: "./components/responses.yml#/RateLimited" }
 
   /api/v1/auth/login:
     post:
@@ -44,10 +44,10 @@ paths:
             Set-Cookie: { $ref: "#/components/headers/SessionCookie" }
           content:
             application/json:
-              schema: { $ref: "./openapi.yml#/components/schemas/SessionPayload" }
-        "401": { $ref: "./openapi.yml#/components/responses/InvalidCredentials" }
-        "422": { $ref: "./openapi.yml#/components/responses/ValidationFailed" }
-        "429": { $ref: "./openapi.yml#/components/responses/RateLimited" }
+              schema: { $ref: "./components/schemas.yml#/SessionPayload" }
+        "401": { $ref: "./components/responses.yml#/InvalidCredentials" }
+        "422": { $ref: "./components/responses.yml#/ValidationFailed" }
+        "429": { $ref: "./components/responses.yml#/RateLimited" }
 
   /api/v1/auth/logout:
     post:
@@ -66,9 +66,9 @@ paths:
                 The session cookie, expired. The row is already deleted, so this only
                 stops the browser from presenting a dead cookie on later requests.
               schema: { type: string }
-        "401": { $ref: "./openapi.yml#/components/responses/Unauthorized" }
-        "403": { $ref: "./openapi.yml#/components/responses/CsrfFailed" }
-        "429": { $ref: "./openapi.yml#/components/responses/RateLimited" }
+        "401": { $ref: "./components/responses.yml#/Unauthorized" }
+        "403": { $ref: "./components/responses.yml#/CsrfFailed" }
+        "429": { $ref: "./components/responses.yml#/RateLimited" }
 
   /api/v1/auth/password/forgot:
     post:
@@ -86,12 +86,12 @@ paths:
               type: object
               required: [email]
               properties:
-                email: { $ref: "./openapi.yml#/components/schemas/Email" }
+                email: { $ref: "./components/schemas.yml#/Email" }
       responses:
         "202":
           description: Accepted, whether or not the address is on file.
-        "422": { $ref: "./openapi.yml#/components/responses/ValidationFailed" }
-        "429": { $ref: "./openapi.yml#/components/responses/RateLimited" }
+        "422": { $ref: "./components/responses.yml#/ValidationFailed" }
+        "429": { $ref: "./components/responses.yml#/RateLimited" }
 
   /api/v1/auth/password/reset:
     post:
@@ -120,11 +120,11 @@ paths:
             Set-Cookie: { $ref: "#/components/headers/SessionCookie" }
           content:
             application/json:
-              schema: { $ref: "./openapi.yml#/components/schemas/SessionPayload" }
-        "400": { $ref: "./openapi.yml#/components/responses/PasswordNotSupported" }
+              schema: { $ref: "./components/schemas.yml#/SessionPayload" }
+        "400": { $ref: "./components/responses.yml#/PasswordNotSupported" }
         "410": { $ref: "#/components/responses/InvalidToken" }
-        "422": { $ref: "./openapi.yml#/components/responses/ValidationFailed" }
-        "429": { $ref: "./openapi.yml#/components/responses/RateLimited" }
+        "422": { $ref: "./components/responses.yml#/ValidationFailed" }
+        "429": { $ref: "./components/responses.yml#/RateLimited" }
 
   /api/v1/auth/password/change:
     post:
@@ -147,11 +147,11 @@ paths:
       responses:
         "204":
           description: Password changed.
-        "400": { $ref: "./openapi.yml#/components/responses/PasswordNotSupported" }
-        "401": { $ref: "./openapi.yml#/components/responses/InvalidCredentials" }
-        "403": { $ref: "./openapi.yml#/components/responses/CsrfFailed" }
-        "422": { $ref: "./openapi.yml#/components/responses/ValidationFailed" }
-        "429": { $ref: "./openapi.yml#/components/responses/RateLimited" }
+        "400": { $ref: "./components/responses.yml#/PasswordNotSupported" }
+        "401": { $ref: "./components/responses.yml#/InvalidCredentials" }
+        "403": { $ref: "./components/responses.yml#/CsrfFailed" }
+        "422": { $ref: "./components/responses.yml#/ValidationFailed" }
+        "429": { $ref: "./components/responses.yml#/RateLimited" }
 
   /api/v1/auth/email/verify:
     get:
@@ -183,7 +183,7 @@ paths:
                 properties:
                   emailVerifiedAt: { type: string, format: date-time }
         "410": { $ref: "#/components/responses/InvalidToken" }
-        "422": { $ref: "./openapi.yml#/components/responses/ValidationFailed" }
+        "422": { $ref: "./components/responses.yml#/ValidationFailed" }
 
   /api/v1/auth/email/resend:
     post:
@@ -196,9 +196,9 @@ paths:
       responses:
         "202":
           description: Accepted.
-        "401": { $ref: "./openapi.yml#/components/responses/Unauthorized" }
-        "403": { $ref: "./openapi.yml#/components/responses/CsrfFailed" }
-        "429": { $ref: "./openapi.yml#/components/responses/RateLimited" }
+        "401": { $ref: "./components/responses.yml#/Unauthorized" }
+        "403": { $ref: "./components/responses.yml#/CsrfFailed" }
+        "429": { $ref: "./components/responses.yml#/RateLimited" }
 
   /api/v1/auth/oauth/google:
     get:
@@ -222,7 +222,7 @@ paths:
                 required: [authUrl]
                 properties:
                   authUrl: { type: string, format: uri }
-        "429": { $ref: "./openapi.yml#/components/responses/RateLimited" }
+        "429": { $ref: "./components/responses.yml#/RateLimited" }
 
   /api/v1/auth/oauth/google/callback:
     get:
@@ -248,11 +248,11 @@ paths:
             Set-Cookie: { $ref: "#/components/headers/SessionCookie" }
           content:
             application/json:
-              schema: { $ref: "./openapi.yml#/components/schemas/SessionPayload" }
+              schema: { $ref: "./components/schemas.yml#/SessionPayload" }
         "400": { $ref: "#/components/responses/OAuthFailed" }
         "409": { $ref: "#/components/responses/OAuthProviderConflict" }
-        "422": { $ref: "./openapi.yml#/components/responses/ValidationFailed" }
-        "429": { $ref: "./openapi.yml#/components/responses/RateLimited" }
+        "422": { $ref: "./components/responses.yml#/ValidationFailed" }
+        "429": { $ref: "./components/responses.yml#/RateLimited" }
 
 components:
   headers:
@@ -265,7 +265,7 @@ components:
       description: Reset or verification token unknown, expired, or already used.
       content:
         application/json:
-          schema: { $ref: "./openapi.yml#/components/schemas/Error" }
+          schema: { $ref: "./components/schemas.yml#/Error" }
           example:
             error:
               code: invalid_token
@@ -274,7 +274,7 @@ components:
       description: The email address is already registered.
       content:
         application/json:
-          schema: { $ref: "./openapi.yml#/components/schemas/Error" }
+          schema: { $ref: "./components/schemas.yml#/Error" }
           example:
             error:
               code: email_taken
@@ -283,7 +283,7 @@ components:
       description: The Google OAuth flow could not be completed.
       content:
         application/json:
-          schema: { $ref: "./openapi.yml#/components/schemas/Error" }
+          schema: { $ref: "./components/schemas.yml#/Error" }
           example:
             error:
               code: oauth_failed
@@ -292,7 +292,7 @@ components:
       description: Email exists under a different provider.
       content:
         application/json:
-          schema: { $ref: "./openapi.yml#/components/schemas/Error" }
+          schema: { $ref: "./components/schemas.yml#/Error" }
           example:
             error:
               code: oauth_provider_conflict
@@ -311,14 +311,14 @@ components:
       required: [name, email, password]
       properties:
         name: { type: string, minLength: 1, maxLength: 120 }
-        email: { $ref: "./openapi.yml#/components/schemas/Email" }
+        email: { $ref: "./components/schemas.yml#/Email" }
         password: { $ref: "#/components/schemas/Password" }
 
     LoginRequest:
       type: object
       required: [email, password]
       properties:
-        email: { $ref: "./openapi.yml#/components/schemas/Email" }
+        email: { $ref: "./components/schemas.yml#/Email" }
         password: { type: string, format: password }
         remember:
           type: boolean

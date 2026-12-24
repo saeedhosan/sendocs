@@ -16,9 +16,9 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/RequestPage" }
-        "401": { $ref: "./openapi.yml#/components/responses/Unauthorized" }
-        "422": { $ref: "./openapi.yml#/components/responses/ValidationFailed" }
-        "429": { $ref: "./openapi.yml#/components/responses/RateLimited" }
+        "401": { $ref: "./components/responses.yml#/Unauthorized" }
+        "422": { $ref: "./components/responses.yml#/ValidationFailed" }
+        "429": { $ref: "./components/responses.yml#/RateLimited" }
 
     post:
       tags: [Document Requests]
@@ -38,23 +38,23 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/CreatedRequest" }
-        "401": { $ref: "./openapi.yml#/components/responses/Unauthorized" }
-        "403": { $ref: "./openapi.yml#/components/responses/CsrfFailed" }
+        "401": { $ref: "./components/responses.yml#/Unauthorized" }
+        "403": { $ref: "./components/responses.yml#/CsrfFailed" }
         "409":
           description: The request quota for the current plan is exhausted.
           content:
             application/json:
-              schema: { $ref: "./openapi.yml#/components/schemas/Error" }
+              schema: { $ref: "./components/schemas.yml#/Error" }
               example:
                 error:
                   code: request_creation_quota_exhausted
                   message: You have used all request creations available on your current plan.
-        "422": { $ref: "./openapi.yml#/components/responses/ValidationFailed" }
-        "429": { $ref: "./openapi.yml#/components/responses/RateLimited" }
+        "422": { $ref: "./components/responses.yml#/ValidationFailed" }
+        "429": { $ref: "./components/responses.yml#/RateLimited" }
 
   /api/v1/requests/{requestId}:
     parameters:
-      - $ref: "./openapi.yml#/components/parameters/RequestId"
+      - $ref: "./components/parameters.yml#/RequestId"
     get:
       tags: [Document Requests]
       operationId: showRequest
@@ -68,9 +68,9 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/RequestDetail" }
-        "401": { $ref: "./openapi.yml#/components/responses/Unauthorized" }
-        "404": { $ref: "./openapi.yml#/components/responses/NotFound" }
-        "429": { $ref: "./openapi.yml#/components/responses/RateLimited" }
+        "401": { $ref: "./components/responses.yml#/Unauthorized" }
+        "404": { $ref: "./components/responses.yml#/NotFound" }
+        "429": { $ref: "./components/responses.yml#/RateLimited" }
 
     delete:
       tags: [Document Requests]
@@ -82,14 +82,14 @@ paths:
       responses:
         "204":
           description: Request, items, documents, and the link are gone.
-        "401": { $ref: "./openapi.yml#/components/responses/Unauthorized" }
-        "403": { $ref: "./openapi.yml#/components/responses/CsrfFailed" }
-        "404": { $ref: "./openapi.yml#/components/responses/NotFound" }
-        "429": { $ref: "./openapi.yml#/components/responses/RateLimited" }
+        "401": { $ref: "./components/responses.yml#/Unauthorized" }
+        "403": { $ref: "./components/responses.yml#/CsrfFailed" }
+        "404": { $ref: "./components/responses.yml#/NotFound" }
+        "429": { $ref: "./components/responses.yml#/RateLimited" }
 
   /api/v1/requests/{requestId}/revoke:
     parameters:
-      - $ref: "./openapi.yml#/components/parameters/RequestId"
+      - $ref: "./components/parameters.yml#/RequestId"
     post:
       tags: [Document Requests]
       operationId: revokeMagicLink
@@ -103,15 +103,15 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/RequestDetail" }
-        "401": { $ref: "./openapi.yml#/components/responses/Unauthorized" }
-        "403": { $ref: "./openapi.yml#/components/responses/CsrfFailed" }
-        "404": { $ref: "./openapi.yml#/components/responses/NotFound" }
-        "429": { $ref: "./openapi.yml#/components/responses/RateLimited" }
+        "401": { $ref: "./components/responses.yml#/Unauthorized" }
+        "403": { $ref: "./components/responses.yml#/CsrfFailed" }
+        "404": { $ref: "./components/responses.yml#/NotFound" }
+        "429": { $ref: "./components/responses.yml#/RateLimited" }
 
   /api/v1/requests/{requestId}/items/{itemId}/document:
     parameters:
-      - $ref: "./openapi.yml#/components/parameters/RequestId"
-      - $ref: "./openapi.yml#/components/parameters/ItemId"
+      - $ref: "./components/parameters.yml#/RequestId"
+      - $ref: "./components/parameters.yml#/ItemId"
     delete:
       tags: [Document Requests]
       operationId: deleteDocument
@@ -122,10 +122,10 @@ paths:
       responses:
         "204":
           description: Document removed, and the item is waiting again.
-        "401": { $ref: "./openapi.yml#/components/responses/Unauthorized" }
-        "403": { $ref: "./openapi.yml#/components/responses/CsrfFailed" }
-        "404": { $ref: "./openapi.yml#/components/responses/NotFound" }
-        "429": { $ref: "./openapi.yml#/components/responses/RateLimited" }
+        "401": { $ref: "./components/responses.yml#/Unauthorized" }
+        "403": { $ref: "./components/responses.yml#/CsrfFailed" }
+        "404": { $ref: "./components/responses.yml#/NotFound" }
+        "429": { $ref: "./components/responses.yml#/RateLimited" }
 
 components:
   parameters:
@@ -187,7 +187,7 @@ components:
       properties:
         id: { type: string, format: uuid }
         title: { type: string, maxLength: 200 }
-        status: { $ref: "./openapi.yml#/components/schemas/ProgressStatus" }
+        status: { $ref: "./components/schemas.yml#/ProgressStatus" }
         uploaded: { type: integer, minimum: 0, maximum: 20 }
         total: { type: integer, minimum: 1, maximum: 20 }
         lastActivityAt:
@@ -226,7 +226,7 @@ components:
             Ask AI ingestion status, or null when the owner has not enabled Ask AI for
             this document. Owner surface only; it never appears in `PortalView`.
           oneOf:
-            - $ref: "./openapi.yml#/components/schemas/QaStatus"
+            - $ref: "./components/schemas.yml#/QaStatus"
             - type: "null"
 
     RequestItem:
@@ -240,7 +240,7 @@ components:
           maxLength: 200
           description: Owner-written text. Treat as untrusted input.
         position: { type: integer, minimum: 1, maximum: 20 }
-        state: { $ref: "./openapi.yml#/components/schemas/ItemState" }
+        state: { $ref: "./components/schemas.yml#/ItemState" }
         document:
           oneOf:
             - $ref: "#/components/schemas/Document"
@@ -253,7 +253,7 @@ components:
       properties:
         id: { type: string, format: uuid }
         title: { type: string, maxLength: 200 }
-        status: { $ref: "./openapi.yml#/components/schemas/ProgressStatus" }
+        status: { $ref: "./components/schemas.yml#/ProgressStatus" }
         uploaded: { type: integer, minimum: 0, maximum: 20 }
         total: { type: integer, minimum: 1, maximum: 20 }
         lastActivityAt: { type: [string, "null"], format: date-time }

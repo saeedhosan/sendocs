@@ -1,0 +1,3 @@
+RetryAfter:
+  description: Seconds to wait before retrying.
+  schema: { type: integer, minimum: 0 }

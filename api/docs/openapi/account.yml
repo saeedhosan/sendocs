@@ -17,11 +17,11 @@ paths:
           description: Updated account and current session payload.
           content:
             application/json:
-              schema: { $ref: "./openapi.yml#/components/schemas/SessionPayload" }
-        "401": { $ref: "./openapi.yml#/components/responses/Unauthorized" }
-        "403": { $ref: "./openapi.yml#/components/responses/CsrfFailed" }
-        "422": { $ref: "./openapi.yml#/components/responses/ValidationFailed" }
-        "429": { $ref: "./openapi.yml#/components/responses/RateLimited" }
+              schema: { $ref: "./components/schemas.yml#/SessionPayload" }
+        "401": { $ref: "./components/responses.yml#/Unauthorized" }
+        "403": { $ref: "./components/responses.yml#/CsrfFailed" }
+        "422": { $ref: "./components/responses.yml#/ValidationFailed" }
+        "429": { $ref: "./components/responses.yml#/RateLimited" }
 
   /api/v1/auth/account:
     delete:
@@ -40,7 +40,7 @@ paths:
               required: [password, confirm]
               properties:
                 password: { type: string, format: password }
-                confirm: { $ref: "./openapi.yml#/components/schemas/Email" }
+                confirm: { $ref: "./components/schemas.yml#/Email" }
       responses:
         "204":
           description: Account deleted.
@@ -48,20 +48,20 @@ paths:
             Set-Cookie:
               description: Expires the now-dead session cookie.
               schema: { type: string }
-        "400": { $ref: "./openapi.yml#/components/responses/PasswordNotSupported" }
-        "401": { $ref: "./openapi.yml#/components/responses/InvalidCredentials" }
-        "403": { $ref: "./openapi.yml#/components/responses/CsrfFailed" }
+        "400": { $ref: "./components/responses.yml#/PasswordNotSupported" }
+        "401": { $ref: "./components/responses.yml#/InvalidCredentials" }
+        "403": { $ref: "./components/responses.yml#/CsrfFailed" }
         "409":
           description: Account deletion is blocked while a paid subscription has not ended.
           content:
             application/json:
-              schema: { $ref: "./openapi.yml#/components/schemas/Error" }
+              schema: { $ref: "./components/schemas.yml#/Error" }
               example:
                 error:
                   code: paid_subscription_active
                   message: Cancel your paid subscription and wait for it to end before deleting your account.
-        "422": { $ref: "./openapi.yml#/components/responses/ValidationFailed" }
-        "429": { $ref: "./openapi.yml#/components/responses/RateLimited" }
+        "422": { $ref: "./components/responses.yml#/ValidationFailed" }
+        "429": { $ref: "./components/responses.yml#/RateLimited" }
 
   /api/v1/account/usage:
     get:
@@ -76,8 +76,8 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/AccountUsage" }
-        "401": { $ref: "./openapi.yml#/components/responses/Unauthorized" }
-        "429": { $ref: "./openapi.yml#/components/responses/RateLimited" }
+        "401": { $ref: "./components/responses.yml#/Unauthorized" }
+        "429": { $ref: "./components/responses.yml#/RateLimited" }
 
 components:
   schemas:

@@ -13,7 +13,7 @@ Route::get('/docs/openapi/{file}', function (string $file): BinaryFileResponse {
     abort_unless(is_file($path), 404);
 
     return response()->file($path, ['Content-Type' => 'text/yaml']);
-})->where('file', '[a-z-]+\.yml');
+})->where('file', '(components/)?[a-z-]+\.yml');
 
 Route::get('/docs', fn (): Factory|View => view('docs'));
 

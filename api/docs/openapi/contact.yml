@@ -19,7 +19,7 @@ paths:
               required: [name, email, topic, message]
               properties:
                 name: { type: string, minLength: 1, maxLength: 100 }
-                email: { $ref: "./openapi.yml#/components/schemas/Email" }
+                email: { $ref: "./components/schemas.yml#/Email" }
                 topic: { type: string, enum: [support, billing, sales, privacy, other] }
                 message: { type: string, minLength: 10, maxLength: 5000 }
                 website:
@@ -29,5 +29,5 @@ paths:
       responses:
         "202":
           description: Accepted. Both emails are queued.
-        "422": { $ref: "./openapi.yml#/components/responses/ValidationFailed" }
-        "429": { $ref: "./openapi.yml#/components/responses/RateLimited" }
+        "422": { $ref: "./components/responses.yml#/ValidationFailed" }
+        "429": { $ref: "./components/responses.yml#/RateLimited" }

@@ -566,7 +566,8 @@ The OpenAPI contract was one file of about 2,000 lines, which made edits and rev
 Keep the source in `api/docs/openapi/`, with one `.yml` file per area. Scalar loads `openapi.yml` and resolves the other files in the browser, so there is no bundle or build step.
 
 - Each area file holds its own `paths` and the `components` only it uses.
-- `openapi.yml` holds the path index, security schemes, and components shared by several areas.
+- `components/` holds the components shared by several areas, one file per kind.
+- `openapi.yml` holds the path index and security schemes.
 - CI lints the files with a pinned **Redocly CLI** Docker image and fails on errors, such as a broken reference.
 
 ### Alternatives Considered

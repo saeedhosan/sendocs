@@ -21,25 +21,25 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/CheckoutRedirect" }
-        "401": { $ref: "./openapi.yml#/components/responses/Unauthorized" }
-        "403": { $ref: "./openapi.yml#/components/responses/CsrfFailed" }
+        "401": { $ref: "./components/responses.yml#/Unauthorized" }
+        "403": { $ref: "./components/responses.yml#/CsrfFailed" }
         "409":
           description: The owner already has a subscription that has not ended, here or at Stripe (`subscription_exists`), or another billing change is running (`billing_in_progress`).
           content:
             application/json:
-              schema: { $ref: "./openapi.yml#/components/schemas/Error" }
+              schema: { $ref: "./components/schemas.yml#/Error" }
               example:
                 error:
                   code: subscription_exists
                   message: You already have a paid subscription. Manage it from Billing & usage.
-        "422": { $ref: "./openapi.yml#/components/responses/ValidationFailed" }
-        "429": { $ref: "./openapi.yml#/components/responses/RateLimited" }
+        "422": { $ref: "./components/responses.yml#/ValidationFailed" }
+        "429": { $ref: "./components/responses.yml#/RateLimited" }
         "502": { $ref: "#/components/responses/BillingProviderError" }
         "503":
           description: Stripe credentials or the plan's price are not configured.
           content:
             application/json:
-              schema: { $ref: "./openapi.yml#/components/schemas/Error" }
+              schema: { $ref: "./components/schemas.yml#/Error" }
               example:
                 error:
                   code: billing_unavailable
@@ -63,18 +63,18 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/CheckoutRedirect" }
-        "401": { $ref: "./openapi.yml#/components/responses/Unauthorized" }
-        "403": { $ref: "./openapi.yml#/components/responses/CsrfFailed" }
+        "401": { $ref: "./components/responses.yml#/Unauthorized" }
+        "403": { $ref: "./components/responses.yml#/CsrfFailed" }
         "409":
           description: The owner has never had a Stripe customer (`no_subscription`), or another billing change is running (`billing_in_progress`).
           content:
             application/json:
-              schema: { $ref: "./openapi.yml#/components/schemas/Error" }
+              schema: { $ref: "./components/schemas.yml#/Error" }
               example:
                 error:
                   code: no_subscription
                   message: You do not have a paid subscription.
-        "429": { $ref: "./openapi.yml#/components/responses/RateLimited" }
+        "429": { $ref: "./components/responses.yml#/RateLimited" }
         "502": { $ref: "#/components/responses/BillingProviderError" }
         "503": { $ref: "#/components/responses/BillingUnavailable" }
 
@@ -112,17 +112,17 @@ paths:
           description: The signature is missing, forged, or outside the tolerance.
           content:
             application/json:
-              schema: { $ref: "./openapi.yml#/components/schemas/Error" }
+              schema: { $ref: "./components/schemas.yml#/Error" }
               example:
                 error:
                   code: invalid_signature
                   message: The webhook signature is not valid.
-        "429": { $ref: "./openapi.yml#/components/responses/RateLimited" }
+        "429": { $ref: "./components/responses.yml#/RateLimited" }
         "503":
           description: The webhook secret is not configured.
           content:
             application/json:
-              schema: { $ref: "./openapi.yml#/components/schemas/Error" }
+              schema: { $ref: "./components/schemas.yml#/Error" }
               example:
                 error:
                   code: billing_unavailable
@@ -134,7 +134,7 @@ components:
       description: Stripe returned an error or could not be reached. Details are logged, never returned.
       content:
         application/json:
-          schema: { $ref: "./openapi.yml#/components/schemas/Error" }
+          schema: { $ref: "./components/schemas.yml#/Error" }
           example:
             error:
               code: billing_provider_error
@@ -143,7 +143,7 @@ components:
       description: Stripe is not configured.
       content:
         application/json:
-          schema: { $ref: "./openapi.yml#/components/schemas/Error" }
+          schema: { $ref: "./components/schemas.yml#/Error" }
           example:
             error:
               code: billing_unavailable
