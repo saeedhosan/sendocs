@@ -192,6 +192,8 @@ test('requires an authenticated session and csrf token', function (): void {
 });
 
 test('limits how often the owner can retry one document', function (string $status): void {
+    test()->freezeSecond();
+
     Queue::fake();
 
     $owner             = User::factory()->create();
