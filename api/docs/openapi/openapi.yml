@@ -42,12 +42,12 @@ servers:
     description: Local API base URL.
 
 tags:
+  - name: Health Check
+    description: Check that the application is serving traffic.
   - name: Authentication
     description: Register, sign in, sign out, recover a password, and verify an email address.
   - name: Authorization
     description: Resolve the current session and the CSRF token that authorizes owner requests.
-  - name: Health Checks
-    description: Check that the application is serving traffic.
   - name: Client Portal
     description: Open a magic link and upload files without an account.
   - name: Ask AI Chat
@@ -62,6 +62,9 @@ tags:
     description: Send a message from the public contact form.
 
 paths:
+  /health:
+    $ref: "./health.yml#/paths/~1health"
+
   /api/v1/auth/register:
     $ref: "./authentication.yml#/paths/~1api~1v1~1auth~1register"
   /api/v1/auth/login:
@@ -85,9 +88,6 @@ paths:
 
   /api/v1/auth/session:
     $ref: "./authorization.yml#/paths/~1api~1v1~1auth~1session"
-
-  /health:
-    $ref: "./health.yml#/paths/~1health"
 
   /api/v1/portal/{token}:
     $ref: "./portal.yml#/paths/~1api~1v1~1portal~1{token}"

@@ -1,7 +1,7 @@
 paths:
   /health:
     get:
-      tags: [Health Checks]
+      tags: [Health Check]
       operationId: health
       summary: Check application health.
       description: Used after deployment.
