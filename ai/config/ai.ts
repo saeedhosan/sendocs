@@ -225,12 +225,14 @@ export default {
   |--------------------------------------------------------------------------
   |
   | The longest answer the chat model may write, in output tokens. It also
-  | bounds the cost of one question.
+  | bounds the cost of one question. When a reply has to be withdrawn, a
+  | second call of at most "maxGuidanceTokens" says what to ask instead.
   |
   */
 
   answer: {
     maxOutputTokens: 800,
+    maxGuidanceTokens: 200,
   },
 
   /*

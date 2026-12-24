@@ -85,7 +85,8 @@ Owner Downloads a Cited File Through Its Signed URL
 - Nothing uploaded: no Ask AI button.
 - While an enabled document is being ingested, only the chat shows progress.
 - The row updates itself: the page refetches every 3 s, then every 15 s after a minute.
-- Not in the file: the AI says what is missing and suggests what to ask; a fixed text is the fallback.
+- Not in the file or unclear: the AI replies in its own words, asks what is meant, and suggests questions.
+- A fixed text shows only when the AI cannot write that reply.
 - Quota used up: message linking to `/account/billing`.
 - AI unavailable: error with retry; the rest of the page still works.
 - Saved chat fails to load: error with retry; no question is sent until it loads.
@@ -450,13 +451,16 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 - The AI service streams `stage`, then `citation` (`n`, `documentId`, `page`) for every excerpt, then `token`, then `done`.
 - A `NOT_FOUND` reply is held back; the words after it become the `message` of `done`.
 - That message must not guess, cite, or use outside knowledge.
+- When a reply is withdrawn for having no citation, or is a bare `NOT_FOUND`, a second short call writes the message.
+- It sees the same excerpts and conversation; if it fails, `done` has no `message`.
 - Tokens stream live; an answer with no valid citation still ends with `found: false`.
 - A provider failure mid-stream ends with one `error` event, `ai_unavailable`.
 
 **Cost Limits**
 
 - Plan quotas are the only spend limit, with no global daily cap (subscription.md).
-- A question makes one embedding and one answer of at most 800 tokens.
+- A question makes one embedding call and one answer of at most 800 tokens.
+- Only a withdrawn answer adds a second call, of at most 200 output tokens.
 - Embedding cost is bounded by plan limits and only applies to files that were asked about.
 - The rate limit stops bursts; a provider billing limit is the last safety net.
 - `AI_SANDBOX=true` skips the monthly quota for local testing, only when `APP_ENV=local`.
@@ -575,7 +579,7 @@ These controls reduce risk; they do not make the model immune. When an answer fa
 - **Embeddings** - batched per document.
 - **Search** - one filtered query over one request's chunks.
 - **Context** - at most 8 excerpts.
-- **Not found** - skips the chat model.
+- **Nothing retrieved** - skips the chat model.
 
 ## Observability
 

@@ -19,8 +19,20 @@ const hits: SearchHit[] = [
   { documentId: '22222222-2222-4222-8222-222222222222', page: null, position: 4, content: 'Late fee: $50.', score: 0.8 },
 ]
 
-function useChat(deltas: string[] | 'fail'): MockLanguageModelV4 {
+function useChat(deltas: string[] | 'fail', guidance?: string): MockLanguageModelV4 {
   const chat = new MockLanguageModelV4({
+    doGenerate: () =>
+      guidance === undefined
+        ? Promise.reject(new Error('no guidance'))
+        : Promise.resolve({
+            content: [{ type: 'text', text: guidance }],
+            finishReason: { unified: 'stop', raw: 'stop' },
+            usage: {
+              inputTokens: { total: 10, noCache: 10, cacheRead: undefined, cacheWrite: undefined },
+              outputTokens: { total: 5, text: 5, reasoning: undefined },
+            },
+            warnings: [],
+          }),
     doStream: () => {
       if (deltas === 'fail') {
         return Promise.reject(new Error('provider down'))
@@ -157,6 +169,30 @@ describe('answer', () => {
 
     expect(tokens(events)).toBe('The fee is $50 [99].')
     expect(events.at(-1)).toEqual({ event: 'done', data: { found: false, citations: [] } })
+  })
+
+  it.each([
+    ['an uncited reply', ['Hi! Do you mean the rent or the fee?']],
+    ['a bare NOT_FOUND', ['NOT_FOUND']],
+  ])('lets the model write the message after %s', async (_name, deltas) => {
+    const chat = useChat(deltas, 'I am not sure what you mean [1]. Try asking when rent is due.')
+
+    const events = await collect('that one?')
+
+    expect(events.at(-1)).toEqual({
+      event: 'done',
+      data: { found: false, citations: [], message: 'I am not sure what you mean. Try asking when rent is due.' },
+    })
+    expect(chat.doGenerateCalls[0]?.maxOutputTokens).toBe(200)
+    expect(JSON.stringify(chat.doGenerateCalls[0]?.prompt)).toContain('that one?')
+  })
+
+  it('makes no second call when the reply already explains itself', async () => {
+    const chat = useChat(['NOT_FOUND This file has no pet policy.'], 'Unused.')
+
+    await collect('What is the pet policy?')
+
+    expect(chat.doGenerateCalls).toHaveLength(0)
   })
 
   it('makes no chat call without excerpts', async () => {

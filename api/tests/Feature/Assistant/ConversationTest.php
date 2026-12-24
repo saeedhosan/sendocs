@@ -211,6 +211,25 @@ test('replaces only the incomplete attempts of a question that is asked again', 
     ])->and(AssistantMessage::query()->where('document_id', $other->document()->firstOrFail()->getKey())->count())->toBe(1);
 });
 
+test('keeps one message when a question fails, is retried, and is then answered', function (): void {
+    Http::fakeSequence()
+        ->pushStatus(503)
+        ->push("event: token\ndata: {\"text\":\"It is\"}\n\n", 200, ['Content-Type' => 'text/event-stream'])
+        ->push("event: done\ndata: {\"found\":false,\"citations\":[],\"message\":\"No total here.\"}\n\n", 200, ['Content-Type' => 'text/event-stream']);
+
+    $url      = "/api/v1/requests/{$this->item->request_id}/questions";
+    $question = ['question' => 'What is the total?', 'itemId' => $this->item->getKey()];
+
+    asConversationOwner($this->owner, 'POST', $url, $question)->assertServiceUnavailable();
+    expect(AssistantMessage::query()->sole()->status)->toBe('incomplete');
+
+    askInConversation($this->owner, $this->item, 'What is the total?');
+    expect(AssistantMessage::query()->sole())->status->toBe('incomplete')->answer->toBe('It is');
+
+    askInConversation($this->owner, $this->item, 'What is the total?');
+    expect(AssistantMessage::query()->sole())->status->toBe('not_found')->answer->toBe('No total here.');
+});
+
 test('sends the completed exchanges about this file as context, oldest first', function (): void {
     fakeAnswer([['done', ['found' => false, 'citations' => []]]]);
     saveMessage($this->item, 'First?', answer: 'One [1].');
