@@ -29,7 +29,7 @@ Design docs live in `docs/`. Each feature has one doc and one owner, so rules ar
 | [`subscription.md`](subscription.md)                    | Plans, quotas, billing, and subscription lifecycle            |
 | [`frontend.md`](frontend.md)                            | Shared React rendering, loading, and data handling            |
 | [`development.md`](development.md)                      | Repository layout, containers, and local commands             |
-| [`openapi.yaml`](../api/docs/openapi.yaml)              | HTTP contract: endpoints, bodies, responses, and limits       |
+| [`openapi.yml`](../api/docs/openapi/openapi.yml)        | HTTP contract: endpoints, bodies, responses, and limits       |
 | [`decisions.md`](decisions.md)                          | Architectural decisions and their reasoning                   |
 
 ## Conventions
@@ -38,5 +38,5 @@ Design docs live in `docs/`. Each feature has one doc and one owner, so rules ar
 - Shared numbers have one owner.
 - Undecided items stay in Open Questions.
 - Stack choices go in `docs/decisions.md`.
-- API changes update the owning doc and `api/docs/openapi/`, then rebuild `openapi.yaml` with `scripts/openapi.sh`.
+- API changes update the owning doc and `api/docs/openapi/`.
 - Decisions link to feature docs and do not duplicate their rules.

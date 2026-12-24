@@ -32,7 +32,7 @@ jobs:
               uses: actions/upload-pages-artifact@v5
               with:
                   name: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
-                  path: api/docs
+                  path: api/docs/openapi
 
     # Deploy runs in its own job: in the same job, deploy-pages can list the
     # run's artifacts before the fresh upload is visible and fail with

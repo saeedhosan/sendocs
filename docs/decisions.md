@@ -559,26 +559,23 @@ Add a separate **Node.js + TypeScript service (Fastify)** in `ai/`, with **its o
 
 ### Context
 
-The OpenAPI contract was one file of about 2,000 lines, which made edits and reviews slow. The `/docs` route and GitHub Pages both load it as a single file.
+The OpenAPI contract was one file of about 2,000 lines, which made edits and reviews slow. The `/docs` route and GitHub Pages both render it with Scalar.
 
 ### Decision
 
-Keep the source in `api/docs/openapi/`, with one `.yml` file per area. **Redocly CLI** lints it and bundles it into the committed `api/docs/openapi.yaml`.
+Keep the source in `api/docs/openapi/`, with one `.yml` file per area. Scalar loads `openapi.yml` and resolves the other files in the browser, so there is no bundle or build step.
 
 - Each area file holds its own `paths` and the `components` only it uses.
 - `openapi.yml` holds the path index, security schemes, and components shared by several areas.
-- `scripts/openapi.sh` runs a pinned Redocly Docker image, so no Node.js install is needed.
-- CI runs `scripts/openapi.sh --check` and fails on new lint problems or a stale bundle.
-- Problems that predate the split are listed in `.redocly.lint-ignore.yaml`.
+- CI lints the files with a pinned **Redocly CLI** Docker image and fails on errors, such as a broken reference.
 
 ### Alternatives Considered
 
 - **Single file:** No build step, but harder to navigate and review.
-- **Serve the split files directly:** No bundle, but both docs pages would have to serve and resolve every file.
-- **Bundle only in CI and the image build:** No generated file in git, but the local `/docs` page needs a build first.
+- **Committed bundle:** One file for every tool, but a rebuild and a second diff on each change.
 
 ### Consequences
 
-- The published URLs do not change.
-- An API change shows up in both the source and the bundle diff.
+- The spec URL changes from `openapi.yaml` to `openapi/openapi.yml` on the API, and to `openapi.yml` on GitHub Pages.
+- A tool that cannot follow file references needs a bundle made first.
 - A new path is added in its area file and in the `openapi.yml` index.

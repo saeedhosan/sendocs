@@ -55,8 +55,8 @@ sendocs/
 │   └── package.json
 ├── mobile/           Mobile client, when scheduled
 ├── desktop/          Desktop client, when scheduled
-├── docs/             Design documents (OpenAPI contract is in api/docs/)
-├── scripts/          Helper scripts: migrations, bucket setup, OpenAPI bundle
+├── docs/             Design documents (OpenAPI contract is in api/docs/openapi/)
+├── scripts/          Helper scripts: migrations, bucket setup
 ├── compose.yaml      Service composition for every environment
 └── .env.example      Documented environment variables
 ```
@@ -174,11 +174,10 @@ Individual steps:
 
 ## API contract
 
-Edit the source in `api/docs/openapi/` (one file per area, shared components in `openapi.yml`), then rebuild the bundle that `/docs` and GitHub Pages serve:
+Edit the source in `api/docs/openapi/` (one file per area, shared components in `openapi.yml`). `/docs` and GitHub Pages load these files directly. Lint them with:
 
 ```bash
-scripts/openapi.sh          # lint, then rebuild api/docs/openapi.yaml
-scripts/openapi.sh --check  # lint, then fail if the bundle is stale (CI)
+docker run --rm -v "$PWD/api/docs/openapi:/spec" redocly/cli:2.99.0 lint openapi.yml
 ```
 
 ## Running Without Docker

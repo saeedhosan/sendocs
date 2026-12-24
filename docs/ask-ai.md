@@ -732,7 +732,7 @@ The bridge between the UI and the AI service; it keeps the public API in one pla
 - **Deletion Outbox** - Record AI deletes with each delete and retry them every minute.
 - **Guards** - Check session, CSRF, ownership, monthly quota, and rate limit before any AI call.
 - **Enable Ask AI** - Add `POST /api/v1/requests/{requestId}/items/{itemId}/assistant`; queue `IngestDocumentJob` for that document only.
-- **Question API** - Add `POST /api/v1/requests/{id}/questions`, relay the stream, map citations, and update `openapi.yaml`.
+- **Question API** - Add `POST /api/v1/requests/{id}/questions`, relay the stream, map citations, and update `api/docs/openapi/`.
 - **Conversation API** - Save each question about a file, serve and clear it, and send it as history.
 - **Status** - Expose `qaStatus` on the request detail from `document_ingestions`.
 - **Gateway Tests** - Prove guards, error mapping, and that other owners never reach the service.
@@ -800,7 +800,7 @@ The bridge between the UI and the AI service; it keeps the public API in one pla
 - Each step ships as a small PR that references #188.
 - Empty folders in the tree keep a `.gitkeep` until they hold files.
 - `web/` calls `/api` only, never the AI service.
-- API changes update this doc and `openapi.yaml` in the same PR.
+- API changes update this doc and `api/docs/openapi/` in the same PR.
 - Decided questions move out of Open Questions into their owning section.
 
 ## Open Questions
