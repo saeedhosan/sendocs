@@ -43,46 +43,51 @@ The current implementation does not include a general tool registry, multi-step 
 - **Backend API** - authentication, authorization, document metadata, business rules, quotas, and application data.
 - **AI service** - ingestion, embeddings, retrieval, model calls, and AI usage data.
 - **AI orchestrator (planned)** - coordinates model calls, retrieval, and approved tool execution.
-- **MCP server/client (planned)** - expose Sendocs tools to external clients and connect to approved external tools.
+- **Backend MCP server (planned)** - exposes selected Sendocs capabilities to external MCP clients using Laravel's `laravel/mcp` package.
+- **AI-service MCP client (planned)** - connects to explicitly approved external MCP servers when outbound integrations are introduced.
 
-The services communicate only through authenticated HTTP contracts. Neither service reads the other's database.
+The Backend remains the owner of application identity, authorization, and domain behavior. The AI service remains a separate process and communicates with Backend only through authenticated HTTP contracts. Neither service reads the other's database.
 
 **Target Design**
 
-This is a logical design. The orchestrator and tool system extend the existing AI service; they do not require another service.
+This is a logical design. The MCP server is part of the Laravel Backend; it does not require a new service. The AI orchestrator and retrieval system remain in the existing TypeScript AI service.
 
 ```text
-Owner -> Sendocs Application -> Backend API
-                                  |
-                         authenticated HTTP
-                                  |
-                                  v
-                             AI Service
-                                  |
-                           AI Orchestrator
-                            /     |      \
-                           v      v       v
-                         RAG   Tool Registry  MCP Client
-                                / Executor   (outbound)
-                                   |
-                          +--------+--------+
-                          |                 |
-                          v                 v
-                    AI capabilities   Backend internal API
-                                      (when required)
+Owner / External MCP Client
+          |
+          | HTTPS / MCP (OAuth or bearer token)
+          v
+   Laravel Backend API
+          |
+          +---- Authentication and authorization
+          |
+          +---- Laravel MCP Server (inbound)
+          |          |
+          |          v
+          |    Backend application services
+          |    and domain policies
+          |
+          +---- Authenticated internal HTTP
+                     |
+                     v
+                TypeScript AI Service
+                     |
+              AI Orchestrator
+                /       \\
+               v         v
+             RAG     Backend tool contracts
+                     (authenticated HTTP)
 
-
-External MCP Client <-> MCP Server -> Tool Registry
-                                  (inbound)
+   AI Service ---- MCP Client (outbound) ---- External MCP Servers
 ```
 
-Tools that need Backend-owned data or behavior must call an explicitly defined internal API contract. AI-service code must not access the Backend database, call PHP classes, or duplicate Backend business rules. Add internal contracts only when a concrete capability requires them.
+Inbound MCP tool handlers are thin adapters over Backend-owned application services and policies. The AI orchestrator invokes the corresponding Backend capabilities through explicit authenticated internal HTTP contracts. These are separate transport adapters over the same domain behavior, not a shared executable registry across PHP and TypeScript. Do not add a generic proxy or expose internal endpoints publicly. The AI service must not access the Backend database, call PHP classes, or duplicate Backend business rules.
 
 ### Orchestration and Tools
 
 The orchestrator receives a validated request and trusted context from Backend, builds permitted conversation context, and coordinates retrieval or registered tools. It validates tool inputs, applies execution limits, and returns grounded results.
 
-A tool has a stable name, input schema, handler, permission requirements, resource scope, and bounded result. Native tools are registered capabilities executed by the AI service through explicit service contracts. They are not direct database access or unrestricted API proxies.
+A native capability has a stable name, input schema, permission requirements, resource scope, and bounded result. Backend owns the implementation and business rules for capabilities that read or change Sendocs data. The AI service invokes these capabilities through authenticated internal HTTP contracts; the inbound Laravel MCP adapter invokes the same Backend application services directly. Neither adapter bypasses the owning service's authorization or lifecycle rules. Tools are not direct database access or unrestricted API proxies.
 
 **Native Tool Set (planned)**
 
@@ -129,12 +134,36 @@ Use the existing Vercel AI SDK provider integration. Keep provider credentials i
 
 ### Model Context Protocol (MCP)
 
-MCP is an adapter around the shared tool system, not a separate agent or business-logic layer.
+MCP is a transport and interoperability layer, not a separate agent or business-logic layer.
 
-- **Server (inbound):** exposes selected Sendocs tools to external MCP clients. It must reuse the same tool handlers and authorization rules.
-- **Client (outbound):** connects to explicitly configured external MCP servers. Treat remote tools and results as untrusted; validate schemas and require explicit connection and tool approval.
+**Inbound Server**
 
-MCP is not implemented. External-client authentication remains an open decision: the current owner API uses same-origin cookies and CSRF and does not provide general-purpose API tokens. Never expose the internal service token or trust an owner identifier supplied as a tool argument.
+The inbound MCP server belongs in the Laravel Backend and should use the official `laravel/mcp` package. This keeps external MCP access beside Sendocs identity, domain services, ownership checks, and authorization policies. Register the web MCP endpoint in Laravel and expose only explicitly approved tools. Do not host this server in the TypeScript AI service.
+
+External clients connect to the Sendocs MCP endpoint over HTTPS using Streamable HTTP. The server resolves each request to the authenticated Sendocs user; tool arguments must never select or override the user identity.
+
+**Authentication**
+
+The current owner application uses same-origin cookie sessions and CSRF protection. Those browser credentials are not a suitable authentication mechanism for remote MCP clients. The MCP server needs a separate bearer-token authentication path.
+
+- **Primary: OAuth 2.1 with Laravel Passport.** Use Laravel MCP's `Mcp::oauthRoutes()` integration and Passport authentication on the MCP route. The client discovers the authorization endpoints, opens the Sendocs authorization flow, and the user signs in and approves the connection before the client receives an access token. Follow the package's Authorization Code + PKCE flow and token validation behavior. Passport is not currently installed in the Backend.
+- **Optional: personal access tokens with Laravel Sanctum.** For clients that support a manually supplied bearer token, Sanctum tokens can serve as user-managed Sendocs API keys. They should be named, shown only once at creation, revocable, and limited to the MCP use case. Sanctum is not currently installed in the Backend. Do not build a separate custom API-key format or store plaintext secrets.
+
+Laravel MCP's documented Passport integration currently advertises a single `mcp:use` scope; it does not provide custom per-tool OAuth scopes. Treat that scope only as permission to use the MCP server. Enforce finer-grained access in Sendocs: every tool must check the authenticated user's current account status, resource ownership, and applicable domain policy. If Sanctum token abilities are used, they are an additional restriction, not a replacement for those checks. Revoked, expired, suspended, or otherwise invalid credentials must fail closed. Never expose the internal AI-service token.
+
+The dynamic client-registration route exposed by the OAuth integration must be rate-limited. Configure redirect URI validation, token lifetimes and revocation, and the authorization/consent experience according to the package and Passport documentation. Do not assume that a client registration or OAuth consent grants access to every Sendocs resource.
+
+**Authorization and Writes**
+
+MCP tools use the same Backend application services and policies as first-party API operations. The authenticated principal is derived only from validated credentials. Never trust user IDs, ownership, or permission claims supplied as tool arguments.
+
+MCP clients do not guarantee a consistent user-confirmation interface for consequential actions. Therefore, destructive tools and other high-impact writes must remain unavailable until Sendocs has a server-enforced confirmation mechanism or a verified client approval flow. A model-generated tool call or OAuth consent is not confirmation of an individual destructive action.
+
+**Outbound Client**
+
+The outbound MCP client is separate from inbound server authentication. It connects only to explicitly configured external MCP servers, with per-user account linking and credential storage designed for each integration. Treat remote tools and results as untrusted; validate schemas and require explicit connection and tool approval.
+
+MCP is not implemented. The package and authentication drivers above are the planned direction, not current dependencies or working endpoints.
 
 ## Data and Security
 
@@ -157,8 +186,9 @@ Implement incrementally:
 2. Introduce an orchestrator around the existing answer flow.
 3. Add a shared tool contract, registry, and bounded executor.
 4. Add native document, document-request, and document-file tools, read-only account tools, and Sendocs information and controlled feedback or issue submission tools.
-5. Expose only approved native tools through an MCP server.
-6. Consider an MCP client after the internal tool system is established.
+5. Add the Laravel MCP package to the Backend and expose approved native capabilities through thin MCP adapters.
+6. Add and verify Passport OAuth 2.1 for external clients; offer Sanctum personal access tokens only if there is a concrete need for manual bearer-token setup.
+7. Add an outbound MCP client only after the internal tool system and per-integration credential handling are established.
 
 Do not introduce additional services or a general agent framework without a demonstrated need.
 
@@ -188,13 +218,16 @@ Do not introduce additional services or a general agent framework without a demo
 **Planned Tool and MCP Tests**
 
 - Validate tool schemas, permissions, resource scope, and execution limits.
-- Verify MCP clients cannot access unapproved tools or resources.
-- Test explicit approval for any future write-capable operation.
+- Verify OAuth discovery, Authorization Code + PKCE, token validation, revocation, and rate limits on dynamic client registration.
+- Verify Sanctum tokens, if supported, are scoped, revocable, and rejected after expiry or account suspension.
+- Verify MCP requests enforce current user status, resource ownership, and Backend policies.
+- Keep destructive and consequential write tools disabled until a server-enforced confirmation mechanism is tested.
 
 ## Open Questions
 
 - Which model capabilities should be required versus handled by provider adapters?
-- Which authentication flow should external MCP clients use?
-- Should any tools support writes, and what confirmation should they require?
+- Which Passport and Sanctum token lifetimes and account-level controls should apply to MCP credentials?
+- What server-enforced confirmation mechanism should protect destructive and consequential MCP operations?
+- Which external MCP integrations, if any, justify implementing the outbound client?
 
 Record lasting architecture decisions in [decisions.md](decisions.md).
