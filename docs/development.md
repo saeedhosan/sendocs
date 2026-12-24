@@ -56,6 +56,7 @@ sendocs/
 ├── mobile/           Mobile client, when scheduled
 ├── desktop/          Desktop client, when scheduled
 ├── docs/             Design documents (OpenAPI contract is in api/docs/)
+├── scripts/          Compose helper scripts: migrations, bucket setup
 ├── compose.yaml      Service composition for every environment
 └── .env.example      Documented environment variables
 ```
