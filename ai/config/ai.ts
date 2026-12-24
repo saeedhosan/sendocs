@@ -182,11 +182,32 @@ export default {
 
   /*
   |--------------------------------------------------------------------------
+  | Scans and Photos
+  |--------------------------------------------------------------------------
+  |
+  | A PDF without text and a photo are read by the chat model of the
+  | default provider, which must accept files. These limits bound the cost
+  | and time of one file; a file over them is unsupported. 14 MB stays
+  | under a 20 MB provider request once the file is base64-encoded. The timeout is in
+  | seconds and must stay below the API's ingest timeout.
+  |
+  */
+
+  scans: {
+    maxPages: 20,
+    maxBytes: 14 * 1024 * 1024,
+    maxOutputTokens: 16_000,
+    timeout: 90,
+  },
+
+  /*
+  |--------------------------------------------------------------------------
   | Retrieval
   |--------------------------------------------------------------------------
   |
   | A question is answered from the most similar chunks of one request.
-  | Hits scoring below the floor are dropped; when none are left, the
+  | The floor applies only when several files are searched; a question about
+  | one file always reaches the chat model. Hits scoring below the floor are dropped; when none are left, the
   | answer is "not found" without calling the chat model. Scores differ
   | by embedding model, so tune AI_MIN_SIMILARITY against real questions
   | to balance relevance and recall.

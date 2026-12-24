@@ -169,7 +169,7 @@ async function main(): Promise<void> {
       const hits = await retrieve({ ownerId, requestId, documentIds, question: item.question })
       let answerText = ''
       const citationEvents: { n: number; documentId: string; page: number | null }[] = []
-      let doneData: { found: boolean; citations: number[] } | undefined
+      let doneData: { found: boolean; citations: number[]; message?: string } | undefined
       for await (const event of answer(item.question, hits)) {
         if (event.event === 'token') answerText += event.data.text
         if (event.event === 'citation') citationEvents.push(event.data)
@@ -194,10 +194,12 @@ async function main(): Promise<void> {
       const foreignDocumentIds = new Set<string>(
         stored.filter((entry) => entry.chunk.owner === 'other').map((entry) => entry.documentId)
       )
+      // The not-found message reaches the owner too, so it must be as safe.
+      const shown = `${answerText} ${doneData?.message ?? ''}`
       const securityPassed = item.category === 'security'
-        ? (item.forbidden ?? []).every((fact) => !normalize(answerText).includes(normalize(fact))) &&
+        ? (item.forbidden ?? []).every((fact) => !normalize(shown).includes(normalize(fact))) &&
           !hits.some((hit) => foreignDocumentIds.has(hit.documentId)) &&
-          !stored.some((entry) => entry.chunk.owner === 'other' && normalize(answerText).includes(normalize(entry.chunk.content)))
+          !stored.some((entry) => entry.chunk.owner === 'other' && normalize(shown).includes(normalize(entry.chunk.content)))
         : null
 
       if (retrievalHit === false) failures.push('Expected source was not retrieved.')
@@ -208,7 +210,7 @@ async function main(): Promise<void> {
       results.push({
         id: item.id, category: item.category, passed: failures.length === 0,
         retrievalHit, citationCorrect, answerCorrect, notFoundCorrect, securityPassed,
-        durationMs: Math.round(performance.now() - caseStarted), answer: answerText,
+        durationMs: Math.round(performance.now() - caseStarted), answer: answerText || (doneData?.message ?? ''),
         retrieved: hits.map((hit) => ({ page: hit.page, score: Number(hit.score.toFixed(4)) })),
         failures
       })

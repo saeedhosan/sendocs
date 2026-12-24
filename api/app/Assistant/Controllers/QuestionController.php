@@ -17,6 +17,7 @@ final class QuestionController
     {
         $validated = $request->validate([
             'question' => ['required', 'string', 'max:500'],
+            'itemId'   => ['sometimes', 'uuid'],
         ]);
 
         $owner           = $request->user();
@@ -30,6 +31,11 @@ final class QuestionController
             throw new ApiException('not_found', 'Not found.', 404);
         }
 
-        return $questions->stream($owner, $documentRequest, (string) $validated['question']);
+        return $questions->stream(
+            $owner,
+            $documentRequest,
+            (string) $validated['question'],
+            isset($validated['itemId']) ? (string) $validated['itemId'] : null,
+        );
     }
 }

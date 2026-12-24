@@ -9,7 +9,7 @@ export interface UsageInput {
   ownerId: string
   requestId: string
   correlationId: string
-  kind: 'embed_document' | 'embed_question' | 'answer'
+  kind: 'read_document' | 'embed_document' | 'embed_question' | 'answer'
   provider: string
   model: string
   inputTokens: number

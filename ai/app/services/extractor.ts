@@ -1,6 +1,6 @@
 import { labelRows } from '../support/rows.js'
 import type { Page } from './chunker.js'
-import { isValidFile } from './file-validator.js'
+import { imageTypes, isValidFile } from './file-validator.js'
 import { binaryTypes } from './parser-types.js'
 import { parseInSandbox } from './sandbox.js'
 
@@ -79,18 +79,30 @@ const extractors: Record<string, Extract> = {
   'application/csv': csv,
 }
 
+export type Extraction =
+  | { status: 'text'; pages: Page[] }
+  /** Valid, but its text is only in pictures: a photo, or a PDF with no text. */
+  | { status: 'scan'; mimeType: string; pageCount: number }
+  | { status: 'unsupported' }
+
+const unsupported: Extraction = { status: 'unsupported' }
+
 /**
  * Extract a file's text as pages. The file is validated first (format,
  * signature, size, archive limits). Text formats are read here; PDF, DOCX,
- * and XLSX are parsed in a sandboxed child process. Returns null when the
- * type is not supported, the file has no text or cannot be parsed, or it
- * has more than `maxCharacters`.
+ * and XLSX are parsed in a sandboxed child process. A file is unsupported
+ * when its type is not allowed, it is empty or cannot be parsed, or it has
+ * more than `maxCharacters`.
  */
-export async function extract(file: Uint8Array, mimeType: string): Promise<Page[] | null> {
+export async function extract(file: Uint8Array, mimeType: string): Promise<Extraction> {
   const type = mimeType.split(';')[0]?.trim().toLowerCase() ?? ''
 
   if (!(await isValidFile(file, type))) {
-    return null
+    return unsupported
+  }
+
+  if (imageTypes.includes(type)) {
+    return { status: 'scan', mimeType: type, pageCount: 1 }
   }
 
   const extractor = extractors[type]
@@ -101,11 +113,15 @@ export async function extract(file: Uint8Array, mimeType: string): Promise<Page[
   } else if (binaryTypes.includes(type)) {
     pages = await parseInSandbox(file, type)
   } else {
-    return null
+    return unsupported
   }
 
   const filled = (pages ?? []).filter((page) => page.text.trim() !== '')
   const characters = filled.reduce((total, page) => total + page.text.length, 0)
 
-  return filled.length === 0 || characters > maxCharacters ? null : filled
+  if (filled.length === 0 && type === 'application/pdf' && pages !== null && pages.length > 0) {
+    return { status: 'scan', mimeType: type, pageCount: pages.length }
+  }
+
+  return filled.length === 0 || characters > maxCharacters ? unsupported : { status: 'text', pages: filled }
 }

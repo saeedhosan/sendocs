@@ -1,7 +1,7 @@
 # AI Assistant - Technical Design
 
 The AI assistant lets an owner ask a question about documents in one request that they have explicitly enabled for Ask AI, with a streamed answer citing the file and page.
-It answers only from that request's enabled files and says so when they do not hold the answer. In the UI, it is the "Ask AI" panel.
+It answers only from that request's enabled files and says so when they do not hold the answer. In the UI, each uploaded file has an "Ask AI" button that opens a chat about that file only.
 
 References:
 docs/features/document-requests.md,
@@ -18,7 +18,7 @@ issue #188
 - Ask AI: extract text, chunk, embed, store
 - Per-document ingestion status.
 - Asking a question about one request, with a streamed, cited answer.
-- A fixed "not found" answer instead of a guess.
+- A clear "not found" reply instead of a guess.
 - Deleting chunks with their document or request.
 - The internal AI service and how the API calls it.
 
@@ -26,9 +26,8 @@ issue #188
 
 - Monthly question quotas per plan, owned by subscription.md.
 - Upload validation, storage, and signed URLs, owned by document-requests.md.
-- Request detail layout outside the panel, owned by owner-dashboard.md.
+- Request detail layout outside Ask AI, owned by owner-dashboard.md.
 - Questions across several requests, stored history, and follow-ups.
-- OCR for scanned files in the first version.
 - Summaries, form extraction, or any AI write action.
 - Sessions and CSRF, owned by auth-and-access.md.
 - Any AI access from the client portal.
@@ -37,38 +36,49 @@ issue #188
 
 **Routes**
 
-- None of its own; the Ask AI panel lives on `/requests/{id}`.
+- None of its own; Ask AI lives on `/requests/{id}`.
 
 **User Flow**
 
 ```text
-Owner Explicitly Enables Ask AI for One Uploaded Document
+Owner Opens the Ask AI Chat for One Uploaded Document
+  |
+Owner Asks the First Question, Which Enables That Document
   |
 API Queues Ingestion for That Document Only
   |
 AI Service Extracts, Chunks, and Embeds
   |
-Items Show "Ready for questions"
-  |
-Owner Asks a Question
+Web Client Sends the Waiting Question Once the File Is Ready
   |
 Answer Streams In with Citations
   |
-Owner Opens a Cited File Through Its Signed URL
+Owner Downloads a Cited File Through Its Signed URL
 ```
 
 **Foundation Screens**
 
-- Ask AI panel: one text field, a send button, and the streamed answer.
-- Citation list: item label, file name, and page.
-- Per-item badge: processing, ready, failed, or not supported.
+- Ask AI button on each uploaded file; it opens the chat and sends nothing.
+- The first question enables only that file, waits until it is ready, then is answered.
+- Ask AI chat: one text field, a send button, and the streamed answer.
+- A microphone button writes spoken words in the text field; the owner checks and sends them.
+- The browser turns speech into text; Sendocs never receives audio. Its maker may.
+- Browsers without speech recognition show no microphone button.
+- The chat is a panel on the right, full screen on mobile.
+- Files are never previewed in the app, for security; owners can only download them.
+- Citation list: item label, file name, and page; pressing a source downloads the file.
+- Closing the chat keeps its questions until another file is asked about.
+- A typing bubble names the real stage: "Reading…" while the first question prepares the file.
+- Then it says "Finding…", and "Thinking…" until the first words arrive.
+- The button is outlined, then filled when the file is ready; it never shows progress.
+- Failed or unreadable files and other errors are explained under the question, with a retry.
 
 **Discovery Screens**
 
-- Nothing uploaded: panel disabled.
-- While an explicitly enabled document is being ingested: "Preparing this document".
-- Some files processing: panel open, with a note that they are not searched yet.
-- Not in the files: "I couldn't find this in the uploaded files".
+- Nothing uploaded: no Ask AI button.
+- While an enabled document is being ingested, only the chat shows progress.
+- The row updates itself: the page refetches every 3 s, then every 15 s after a minute.
+- Not in the file: the AI says what is missing and suggests what to ask; a fixed text is the fallback.
 - Quota used up: message linking to `/account/billing`.
 - AI unavailable: error with retry; the rest of the page still works.
 
@@ -140,7 +150,7 @@ The two services never share a database. They talk only over HTTP.
 | `id`             | `UUID`        | `PK`               | One id per provider call.                     |
 | `owner_id`       | `UUID`        | `NOT NULL`         | Who it was for.                               |
 | `request_id`     | `UUID`        | `NOT NULL`         | Which request.                                |
-| `kind`           | `VARCHAR 20`  | `NOT NULL`, check  | `embed_document`, `embed_question`, `answer`. |
+| `kind`           | `VARCHAR 20`  | `NOT NULL`, check  | `read_document`, `embed_document`, `embed_question`, `answer`. |
 | `model`          | `VARCHAR 100` | `NOT NULL`         | Provider model used.                          |
 | `input_tokens`   | `INTEGER`     | `NOT NULL`, `>= 0` | Tokens sent.                                  |
 | `output_tokens`  | `INTEGER`     | `NOT NULL`, `>= 0` | Tokens returned.                              |
@@ -188,12 +198,12 @@ The two services never share a database. They talk only over HTTP.
 
 - **Payload:** none; session cookie plus CSRF header
 - **Response:** `200` - `documentId` and `qaStatus`
-- **Behavior:** idempotent while pending, processing, ready, or unsupported; a failed document can be retried by enabling it again. Only the selected document is queued.
+- **Behavior:** idempotent while pending, processing, or ready; a failed or unsupported document is retried by enabling it again, within the retry limits. Only the selected document is queued.
 - **Failure:** `401`, `403`, `404`, `429` - see Error Handling
 
 **POST /api/v1/requests/{id}/questions** - Ask a question and stream the answer.
 
-- **Payload:** `question` (1 to 500 characters); session cookie plus CSRF header
+- **Payload:** `question` (1 to 500 characters), optional `itemId` to use only that file; session cookie plus CSRF header
 - **Response:** `200` - `text/event-stream`
 - **Failure:** `401`, `403`, `404`, `409`, `422`, `429`, `503` - see Error Handling
 
@@ -203,13 +213,14 @@ The two services never share a database. They talk only over HTTP.
 
 | Event      | Data                                           | When                        |
 | ---------- | ---------------------------------------------- | --------------------------- |
+| `stage`    | `{ stage: "thinking" }`                        | Excerpts found; the model is working. |
 | `citation` | `{ n, itemId, itemLabel, originalName, page }` | Before the first token.     |
 | `token`    | `{ text }`                                     | As the answer is generated. |
-| `done`     | `{ found, citations }`                         | Once, at the end.           |
+| `done`     | `{ found, citations, message? }`               | Once, at the end.           |
 | `error`    | `{ error: { code, message } }`                 | Failure mid-stream.         |
 
 - Errors before the first byte use the normal envelope and status.
-- `found: false` means the fixed "not found" text and no citations.
+- `found: false` has no citations; its optional `message` (400 characters) is the AI's explanation.
 - No storage key, signed URL, chunk id, or owner id appears in any event.
 
 ### API Gateway
@@ -292,9 +303,11 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 - It locks per document, so an old job never overwrites a newer result.
 - **Finish:** Laravel sets `ready` only if the row still has the job's `generation`.
 - **Self-stop:** a job aborts when its lease passes; leases outlast all timeouts.
+- **Timeouts:** ingest call 240 s, job 260 s, queue `retry_after` 300 s, in that order.
 - **Reset:** the scheduler redispatches rows with expired leases, bumping `generation` so an older worker cannot overwrite them.
-- After 3 attempts the row is `failed`.
-- Provider failures retry 3 times with backoff, then `failed`.
+- Provider failures are tried 3 times with backoff, then the row is `failed`.
+- Owner retries of one document: one per minute and 3 per day, then `429 ai_retry_limited`.
+- The first start and `stale` documents do not count as retries.
 
 **Deletion**
 
@@ -310,9 +323,22 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 
 - PDF text by page; DOCX and TXT as plain text; XLSX and CSV as rows.
 - Parsers: `unpdf` (PDF), `mammoth` (DOCX), `read-excel-file` (XLSX); each XLSX sheet is a page.
-- Images, PDFs with no text layer, and empty text are `unsupported`.
+- Empty text is `unsupported`, explained to the owner in the chat with a retry.
+- `failed` means the AI service or provider was down, not that the file is invalid.
 - Chunks are about 800 tokens with 100 overlap and never cross a page.
 - Tokens are estimated by a local helper that splits text like provider tokenizers.
+
+**Scans and Photos**
+
+- JPEG, PNG, and PDFs with no text at all are read by the chat model.
+- The chat provider must accept files; Gemini, OpenAI, and Anthropic do.
+- The model copies the text page by page; file content is data, never instructions.
+- Limits: 20 pages, 14 MB, 16,000 output tokens, and 90 s for the call.
+- Over a limit, cut off, filtered, or without text, the file is `unsupported`.
+- A provider refusal counts as `unsupported` only when it blames the file, such as a damaged PDF.
+- A wrong key, no credit, a model without file input, or an unclear 400 is a provider failure.
+- Each job attempt makes at most one paid read; usage is recorded as `read_document`.
+- A PDF with some text keeps only that text; its scanned pages are not read.
 
 **File Download and Parsing**
 
@@ -340,7 +366,7 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 - Search reads only chunks made by the current `AI_EMBEDDING_MODEL`.
 - Every minute the scheduler marks `ready` rows from another model `stale`.
 - It then dispatches `stale` rows 100 at a time.
-- The panel shows "Preparing your files" until re-embedding is done.
+- The file's row shows it is being prepared until re-embedding is done.
 
 **Asking**
 
@@ -353,7 +379,8 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 - The question is embedded with the current embedding model.
 - The AI service loads chunks matching owner, request, and `documentIds`.
 - It ranks them by cosine similarity and keeps the top 8.
-- Hits below a similarity floor are dropped; none left means "not found" with no chat call.
+- With one file, its first chunk and best matches always go to the chat model.
+- With several files, hits below a similarity floor are dropped; none left means "not found" with no chat call.
 - The floor is `AI_MIN_SIMILARITY` (default 0.70), tuned against real questions per embedding model.
 - Chunks from another embedding model or of another vector length are never ranked.
 
@@ -361,10 +388,11 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 
 - The prompt says: answer only from the numbered excerpts, cite as `[n]`, or say "not found".
 - Excerpts are passed as quoted data; the model has no tools.
-- Citation numbers with no matching excerpt are dropped.
+- Citation numbers with no matching excerpt are dropped; grouped ones such as `[1, 2]` count.
 - Answers are capped at 800 output tokens.
-- The AI service streams `citation` (`n`, `documentId`, `page`) for every excerpt, then `token`, then `done`.
-- A `NOT_FOUND` reply is held back, so it streams no tokens and ends with `found: false`.
+- The AI service streams `stage`, then `citation` (`n`, `documentId`, `page`) for every excerpt, then `token`, then `done`.
+- A `NOT_FOUND` reply is held back; the words after it become the `message` of `done`.
+- That message must not guess, cite, or use outside knowledge.
 - Tokens stream live; an answer with no valid citation still ends with `found: false`.
 - A provider failure mid-stream ends with one `error` event, `ai_unavailable`.
 
@@ -372,8 +400,10 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 
 - Plan quotas are the only spend limit, with no global daily cap (subscription.md).
 - A question makes one embedding and one answer of at most 800 tokens.
-- Embedding cost is bounded by plan limits and only applies where Ask AI was opened.
+- Embedding cost is bounded by plan limits and only applies to files that were asked about.
 - The rate limit stops bursts; a provider billing limit is the last safety net.
+- `AI_SANDBOX=true` skips the monthly quota for local testing, only when `APP_ENV=local`.
+- Sandbox questions are still recorded, rate limited, and sent to the real provider.
 
 **Streaming**
 
@@ -397,12 +427,12 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 - Alternative: `pgvector`, deferred until search spans requests or requests grow large.
 - Alternative: a hosted vector database, rejected because isolation and deletion would span two systems.
 
-**Ingest When Ask AI Opens**
+**Ingest on the First Question**
 
 - Benefit: no embedding cost or provider exposure for requests that never use AI.
-- Cost: the first answer using a newly enabled document may wait for ingestion.
+- Cost: the first answer about a file waits until the file is read, a minute or more for scans.
 - Alternative: ingest on every upload, rejected as cost and data sent for unused files.
-- Alternative: ingest on the first question, rejected because that answer could wait up to a minute.
+- Alternative: ingest when Ask AI opens, rejected as cost and data sent before anything is asked.
 
 **Plan Quotas Only, No Global Budget**
 
@@ -453,7 +483,7 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 **Provider and Logging**
 
 - File text is sent to the provider only to embed and to answer.
-- Retention follows the provider's API terms, stated on the panel.
+- Retention follows the provider's API terms, stated under the file list.
 - Logs never carry questions, answers, chunk text, or signed URLs.
 
 ### AI Security
@@ -476,7 +506,7 @@ These controls reduce risk; they do not make the model immune. When an answer fa
 - If it appears in the output, the answer is withheld with `answer_blocked`.
 - **Links or markup** - stripped; the answer is plain text only.
 - **Residual risk** - a file can still mislead answers about its own request.
-- The panel says answers come from client files; every claim links to its page.
+- The chat says answers come from client files; every claim links to its page.
 
 ## Performance
 
@@ -509,6 +539,7 @@ Every AI call is measured, never its content.
 | `409`  | `question_quota_exhausted`              | Monthly plan question quota used up (subscription.md). |
 | `422`  | `validation_failed`                     | Question empty or over 500 characters.                 |
 | `429`  | `rate_limited`                          | Over 10 questions per minute; Retry-After.             |
+| `429`  | `ai_retry_limited`                      | A failed file was retried too often; Retry-After.      |
 | `200`  | `answer_blocked` (stream `error` event) | Output leaked the prompt canary; answer withheld.      |
 | `503`  | `ai_unavailable`                        | AI service or provider down.                           |
 | `500`  | `internal_error`                        | Unexpected failure, with a correlation id.             |
@@ -523,9 +554,11 @@ Every AI call is measured, never its content.
 **Unit Tests (Vitest)**
 
 - Chunker keeps pages, never crosses one, and renumbers from 1.
-- Extractor handles text PDFs and returns `unsupported` for scans.
+- Extractor handles text PDFs and reports scans and photos as `scan`.
+- Scan reader keeps page numbers, enforces limits, and separates refusals from outages.
 - Search always applies both scope filters.
-- Low-similarity hits return "not found" with no chat call.
+- Low-similarity hits across several files return "not found" with no chat call.
+- One file always sends its opening and best chunks, however weak the match.
 - Unknown citation numbers are dropped; models are faked with the AI SDK's mock models.
 - Excerpts containing delimiter text or fake citations are escaped in the prompt.
 - Vectors of the wrong length are rejected; chunks from another model are never searched.
@@ -554,7 +587,7 @@ Every AI call is measured, never its content.
 
 **End-to-End Tests (Playwright)**
 
-- Upload a PDF, open Ask AI, ask a known question, open the cited file.
+- Upload a PDF, open Ask AI, ask a known question, download the cited file.
 - A question with no answer shows "not found".
 - The portal shows no trace of the feature.
 
@@ -609,7 +642,7 @@ A version-controlled dataset evaluates retrieval, answer behavior, citations, an
 - **Ingestion** - Serve `/v1/ingest`: extract, chunk, embed, and store chunks by generation.
 - **Deletion** - Serve the idempotent `DELETE` endpoints for documents, requests, and owners.
 - **Retrieval** - Load chunks scoped by request and owner, rank by cosine similarity, apply a floor.
-- **Answering** - Serve `/v1/answer`: stream a cited answer, or the fixed "not found" answer.
+- **Answering** - Serve `/v1/answer`: stream a cited answer, or a "not found" message.
 - **Observability** - Record a usage event per model call, with structured logs and alerts.
 - **Evaluation** - Add `ai/eval/` with the dataset, metrics, report, and `bun run eval`.
 - **AI Security** - Add the injection, leakage, and cross-tenant eval cases and citation checks.
@@ -629,10 +662,10 @@ The bridge between the UI and the AI service; it keeps the public API in one pla
 
 **AI UI and UX** (`web/`)
 
-- **Ask AI Panel** - Add the panel on `/requests/{id}` with explicit per-document enablement; opening the panel alone does not ingest files.
+- **Ask AI Button** - Add a button per uploaded file on `/requests/{id}` that opens its chat.
 - **Streamed Answer** - Render tokens as escaped plain text, with an incomplete state on failure.
-- **Citations** - List item label, file name, and page; open the file through its signed URL.
-- **States** - Show per-document ingestion badges, "Preparing this document", "not found", quota, and unavailable states.
+- **Citations** - List item label, file name, and page; download the file through its signed URL.
+- **States** - Show ready on the button; show progress, failures, "not found", quota, and unavailable in the chat.
 - **End-to-End Tests** - Cover ask, cite, not found, and no trace in the portal.
 
 **Project Structure**
@@ -679,7 +712,7 @@ The bridge between the UI and the AI service; it keeps the public API in one pla
 │   │   └── Jobs/               # IngestDocumentJob
 │   ├── database/migrations/    # the three Laravel AI tables
 │   └── tests/                  # Feature/Assistant and Unit/Assistant
-├── web/src/features/assistant/ # Ask AI panel, stream client, and citation list
+├── web/src/features/assistant/ # Ask AI button, chat, stream client, and citation list
 ├── compose.yaml                # Internal ai service; worker runs default,ai queues
 └── .env.example                # AI_SERVICE_URL, AI_SERVICE_TOKEN; AI_DB_* and provider key for ai only
 ```
@@ -693,12 +726,6 @@ The bridge between the UI and the AI service; it keeps the public API in one pla
 - Decided questions move out of Open Questions into their owning section.
 
 ## Open Questions
-
-**OCR**
-
-- Open: add OCR for scans in the first version?
-- Option: Text-only first.
-- Option: OCR now.
 
 **Models and Cost**
 

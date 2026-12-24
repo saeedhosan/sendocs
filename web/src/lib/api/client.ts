@@ -1,4 +1,5 @@
 import { getCsrfToken } from './csrf'
+import { readEvents, type ServerSentEvent } from './sse'
 
 const envBase = import.meta.env.VITE_API_URL?.replace(/\/+$/, '') ?? ''
 
@@ -108,17 +109,12 @@ async function parseError(response: Response): Promise<ApiError> {
   )
 }
 
-/**
- * Call the versioned API on the same origin.
- *
- * Throws an {@link ApiError} for every non-2xx response, and a synthetic
- * `network_error` when the request never reaches the API.
- */
-export async function apiRequest<T>(
+async function send(
   path: string,
-  { method = 'GET', body, signal }: RequestOptions = {},
-): Promise<T> {
-  const headers = new Headers({ Accept: 'application/json' })
+  { method = 'GET', body, signal }: RequestOptions,
+  accept: string,
+): Promise<Response> {
+  const headers = new Headers({ Accept: accept })
 
   if (body !== undefined) {
     headers.set('Content-Type', 'application/json')
@@ -168,9 +164,53 @@ export async function apiRequest<T>(
     throw error
   }
 
+  return response
+}
+
+/**
+ * Call the versioned API on the same origin.
+ *
+ * Throws an {@link ApiError} for every non-2xx response, and a synthetic
+ * `network_error` when the request never reaches the API.
+ */
+export async function apiRequest<T>(
+  path: string,
+  options: RequestOptions = {},
+): Promise<T> {
+  const response = await send(path, options, 'application/json')
+
   if (response.status === 204) {
     return undefined as T
   }
 
   return (await response.json()) as T
+}
+
+/** Like {@link apiRequest}, but yields the response's Server-Sent Events. */
+export async function* apiStream(
+  path: string,
+  options: RequestOptions = {},
+): AsyncGenerator<ServerSentEvent> {
+  // JSON comes first so an error before the stream keeps the envelope.
+  const response = await send(path, options, 'application/json, text/event-stream')
+
+  if (response.body !== null) {
+    yield* readEvents(response.body)
+  }
+}
+
+/**
+ * A stale CSRF token invalidates the in-memory session. The UI asks the owner
+ * to sign in again, which obtains a fresh token without a session read.
+ */
+export async function withCsrfRetry<T>(attempt: () => Promise<T>): Promise<T> {
+  try {
+    return await attempt()
+  } catch (error) {
+    if (error instanceof ApiError && error.code === 'csrf_failed') {
+      notifySessionInvalid()
+    }
+
+    throw error
+  }
 }

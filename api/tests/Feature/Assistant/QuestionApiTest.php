@@ -111,6 +111,40 @@ test('streams mapped citations and records one completed question', function ():
     });
 });
 
+test('relays only the known answer stage', function (): void {
+    Http::fake(['*' => Http::response(
+        "event: stage\ndata: {\"stage\":\"thinking\",\"internal\":\"x\"}\n\n"
+        ."event: stage\ndata: {\"stage\":\"other\"}\n\n"
+        ."event: done\ndata: {\"found\":false,\"citations\":[]}\n\n",
+        200,
+        ['Content-Type' => 'text/event-stream'],
+    )]);
+
+    $owner            = User::factory()->create();
+    [$request, $item] = makeQuestionApiRequest($owner);
+    addQuestionApiDocument($item);
+
+    expect(postQuestionApiRequest($owner, $request->getKey())->assertOk()->streamedContent())
+        ->toStartWith("event: stage\ndata: {\"stage\":\"thinking\"}\n\n")
+        ->not->toContain('other')
+        ->not->toContain('internal');
+});
+
+test('relays the message of a not-found answer, limited in length', function (): void {
+    Http::fake(['*' => Http::response(
+        "event: done\ndata: ".json_encode(['found' => false, 'citations' => [], 'message' => str_repeat('a', 500), 'internal' => 'x'])."\n\n",
+        200,
+        ['Content-Type' => 'text/event-stream'],
+    )]);
+
+    $owner            = User::factory()->create();
+    [$request, $item] = makeQuestionApiRequest($owner);
+    addQuestionApiDocument($item);
+
+    expect(postQuestionApiRequest($owner, $request->getKey())->assertOk()->streamedContent())
+        ->toBe("event: done\ndata: ".json_encode(['found' => false, 'citations' => [], 'message' => str_repeat('a', 400)])."\n\n");
+});
+
 test('does not send unenabled documents to the AI service', function (): void {
     Http::fake(['*' => Http::response("event: done\ndata: {\"found\":false,\"citations\":[]}\n\n", 200, ['Content-Type' => 'text/event-stream'])]);
 
@@ -455,4 +489,39 @@ test('ends with one error event when reading the AI stream fails', function (): 
         ->toEndWith("event: error\ndata: {\"error\":{\"code\":\"ai_unavailable\",\"message\":\"The answer could not be completed.\"}}\n\n")
         ->not->toContain('ai:3001')
         ->and(DB::table('assistant_questions')->count())->toBe(0);
+});
+
+test('answers from only the requested item', function (): void {
+    Http::fake(['*' => Http::response("event: done\ndata: {\"found\":false,\"citations\":[]}\n\n", 200, ['Content-Type' => 'text/event-stream'])]);
+
+    $owner            = User::factory()->create();
+    [$request, $item] = makeQuestionApiRequest($owner);
+    $documentId       = addQuestionApiDocument($item);
+    addQuestionApiDocument($request->items()->create(['label' => 'Contract', 'position' => 2]));
+
+    postQuestionApiRequest($owner, $request->getKey(), ['question' => 'Total?', 'itemId' => $item->getKey()])
+        ->assertOk()
+        ->streamedContent();
+
+    Http::assertSent(fn (ClientRequest $sent): bool => $sent->data()['documentIds'] === [$documentId]);
+});
+
+test('never answers from an item that is not ready or belongs to another request', function (): void {
+    Http::fake();
+
+    $owner            = User::factory()->create();
+    [$request, $item] = makeQuestionApiRequest($owner);
+    addQuestionApiDocument($item);
+    $pendingItem = $request->items()->create(['label' => 'Contract', 'position' => 2]);
+    addQuestionApiDocument($pendingItem, 'pending');
+    [, $foreignItem] = makeQuestionApiRequest(User::factory()->create());
+    addQuestionApiDocument($foreignItem);
+
+    foreach ([$pendingItem, $foreignItem] as $unavailable) {
+        postQuestionApiRequest($owner, $request->getKey(), ['question' => 'Total?', 'itemId' => $unavailable->getKey()])
+            ->assertConflict()
+            ->assertJsonPath('error.code', 'qa_not_ready');
+    }
+
+    Http::assertNothingSent();
 });

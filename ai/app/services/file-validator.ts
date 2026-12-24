@@ -21,6 +21,9 @@ const binaryTypes = [
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
 ]
 
+/** Read by the chat model rather than a parser. */
+export const imageTypes = ['image/jpeg', 'image/png']
+
 function startsWith(file: Uint8Array, signature: number[]): boolean {
   return signature.every((byte, index) => file[index] === byte)
 }
@@ -80,7 +83,7 @@ function validText(file: Uint8Array): boolean {
  * 4. a file with no detectable type is accepted only as UTF-8 text.
  */
 export async function isValidFile(file: Uint8Array, mimeType: string): Promise<boolean> {
-  const allowed = textTypes.includes(mimeType) || binaryTypes.includes(mimeType)
+  const allowed = [...textTypes, ...binaryTypes, ...imageTypes].includes(mimeType)
 
   if (!allowed || file.byteLength === 0 || file.byteLength > maxFileBytes) {
     return false

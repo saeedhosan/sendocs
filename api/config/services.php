@@ -47,6 +47,10 @@ return [
     'ai' => [
         'url'   => env('AI_SERVICE_URL'),
         'token' => env('AI_SERVICE_TOKEN'),
+
+        // Local testing only: skips the monthly question quota. Ignored
+        // unless APP_ENV is "local".
+        'sandbox' => (bool) env('AI_SANDBOX', false),
     ],
 
 ];

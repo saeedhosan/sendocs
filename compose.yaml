@@ -97,6 +97,7 @@ services:
             - php
             - artisan
             - queue:work
+            - --queue=default,ai
             - --sleep=3
             - --tries=3
             - --max-time=3600

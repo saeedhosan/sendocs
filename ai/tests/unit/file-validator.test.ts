@@ -77,7 +77,7 @@ describe('isValidFile', () => {
 
   it.each([
     ['an unknown type', text('hello'), 'application/x-msdownload'],
-    ['an image', new Uint8Array([0x89, 0x50, 0x4e, 0x47]), 'image/png'],
+    ['a broken image', new Uint8Array([0x89, 0x50, 0x4e, 0x47]), 'image/png'],
     ['an empty file', new Uint8Array(), 'text/plain'],
     ['a file over the hard cap', new Uint8Array(maxFileBytes + 1), 'text/plain'],
   ])('rejects %s', async (_name, file, type) => {
