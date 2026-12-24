@@ -1,5 +1,5 @@
 import { Dialog as DialogPrimitive } from '@base-ui/react/dialog'
-import { MicIcon, SendIcon, SquareIcon, XIcon } from 'lucide-react'
+import { MicIcon, SendIcon, SquareIcon, Trash2Icon, XIcon } from 'lucide-react'
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import { Button } from '@/components/ui/button'
 import {
@@ -9,7 +9,10 @@ import {
   DialogPortal,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { Spinner } from '@/components/ui/spinner'
+import { ConfirmDialog } from '@/features/requests/components/ConfirmDialog'
 import type { QaStatus, RequestDocument, RequestItem } from '@/features/requests/types'
+import { errorMessage } from '@/lib/api/errors'
 import { MAX_QUESTION_LENGTH, type Citation } from '../api'
 import { useConversation, type Conversation } from '../hooks/useConversation'
 import { useVoiceInput } from '../hooks/useVoiceInput'
@@ -28,7 +31,7 @@ export type AskAiPanelProps = {
 }
 
 /**
- * The chat about one file. Opening it sends nothing; the first question does.
+ * The chat about one file. Opening it shows the saved chat and sends nothing to the AI.
  * It sits beside the page, or over it on small screens, and is not modal. It
  * never shows the file.
  */
@@ -64,11 +67,16 @@ export function AskAiPanel({
                 {label} · {originalName}
               </DialogDescription>
             </div>
-            <DialogClose
-              render={<Button variant="ghost" size="icon-sm" aria-label="Close Ask AI" />}
-            >
-              <XIcon />
-            </DialogClose>
+            <div className="flex items-center gap-1">
+              {conversation.exchanges.length > 0 ? (
+                <ClearChat conversation={conversation} fileName={originalName} />
+              ) : null}
+              <DialogClose
+                render={<Button variant="ghost" size="icon-sm" aria-label="Close Ask AI" />}
+              >
+                <XIcon />
+              </DialogClose>
+            </div>
           </header>
 
           <Chat
@@ -84,8 +92,64 @@ export function AskAiPanel({
   )
 }
 
+function ClearChat({ conversation, fileName }: { conversation: Conversation; fileName: string }) {
+  const [open, setOpen] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  async function clear() {
+    setBusy(true)
+    setError(null)
+
+    try {
+      // The chat is empty after this, so the button and its dialog go away.
+      await conversation.clear()
+    } catch (reason) {
+      setError(errorMessage(reason))
+      setBusy(false)
+    }
+  }
+
+  return (
+    <>
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        aria-label="Clear chat"
+        title="Clear chat"
+        disabled={conversation.streaming}
+        onClick={() => {
+          setError(null)
+          setOpen(true)
+        }}
+      >
+        <Trash2Icon />
+      </Button>
+      <ConfirmDialog
+        open={open}
+        busy={busy}
+        title="Clear this chat?"
+        description={
+          <>
+            This permanently deletes all questions and answers about “{fileName}”. The file stays.
+            Questions you already used are not given back.
+            {error !== null ? (
+              <span role="alert" className="block mt-2 text-danger-text">
+                {error}
+              </span>
+            ) : null}
+          </>
+        }
+        confirmLabel="Clear chat"
+        onCancel={() => setOpen(false)}
+        onConfirm={() => void clear()}
+      />
+    </>
+  )
+}
+
 function Chat({
-  conversation: { exchanges, streaming, ask },
+  conversation: { exchanges, streaming, ask, history, reload, hasEarlier, loadEarlier },
   ready,
   inputRef,
   error,
@@ -102,11 +166,24 @@ function Chat({
   const voice = useVoiceInput((spoken) =>
     setQuestion(`${typed.current}${spoken}`.slice(0, MAX_QUESTION_LENGTH)),
   )
-  const canSend = question.trim() !== '' && !streaming
+  const [earlier, setEarlier] = useState<'idle' | 'loading' | 'error'>('idle')
+  const canSend = question.trim() !== '' && !streaming && history === 'ready'
+  const latest = exchanges.at(-1)
 
   useEffect(() => {
     endRef.current?.scrollIntoView?.({ block: 'end' })
-  }, [exchanges, error])
+  }, [latest, error])
+
+  async function showEarlier() {
+    setEarlier('loading')
+
+    try {
+      await loadEarlier()
+      setEarlier('idle')
+    } catch {
+      setEarlier('error')
+    }
+  }
 
   function submit() {
     if (canSend) {
@@ -136,10 +213,39 @@ function Chat({
         aria-busy={streaming}
         className="flex flex-col flex-1 gap-5 min-h-0 overflow-y-auto overscroll-contain p-4"
       >
-        {exchanges.length === 0 ? (
+        {hasEarlier ? (
+          <div className="flex flex-col items-center gap-1.5">
+            <Button
+              variant="outline"
+              size="xs"
+              disabled={earlier === 'loading'}
+              onClick={() => void showEarlier()}
+            >
+              Show earlier questions
+            </Button>
+            {earlier === 'error' ? (
+              <p role="alert" className="text-xs text-danger-text">
+                Earlier questions could not be loaded. Try again.
+              </p>
+            ) : null}
+          </div>
+        ) : null}
+        {history === 'loading' ? (
+          <p role="status" className="flex items-center gap-2 m-auto text-ink-muted">
+            <Spinner aria-hidden="true" />
+            Loading your chat…
+          </p>
+        ) : history === 'error' ? (
+          <div role="alert" className="flex flex-col items-center gap-3 m-auto text-center">
+            <p className="text-ink-muted">Your earlier chat could not be loaded.</p>
+            <Button variant="outline" size="sm" onClick={reload}>
+              Try again
+            </Button>
+          </div>
+        ) : exchanges.length === 0 ? (
           <p className="m-auto max-w-60 text-center text-ink-muted">
             {ready
-              ? 'Ask anything about this file. Each question is answered on its own.'
+              ? 'Ask anything about this file. Your chat is saved here until you clear it or delete the file.'
               : 'Ask anything about this file. The first answer takes longer, because I read the file first.'}
           </p>
         ) : (

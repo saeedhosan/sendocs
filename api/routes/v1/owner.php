@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Account\Controllers\AccountController;
 use App\Account\Controllers\AccountUsageController;
+use App\Assistant\Controllers\ConversationController;
 use App\Assistant\Controllers\DocumentAssistantController;
 use App\Assistant\Controllers\QuestionController;
 use App\Assistant\Middleware\EnsureQuestionAllowed;
@@ -48,6 +49,14 @@ Route::get('requests/{requestId}', [DocumentRequestController::class, 'show'])
 Route::post('requests/{requestId}/items/{itemId}/assistant', [DocumentAssistantController::class, 'enable'])
     ->middleware([VerifyCsrfToken::class, 'throttle:document-requests.write'])
     ->name('requests.items.assistant.enable');
+
+Route::get('requests/{requestId}/items/{itemId}/conversation', [ConversationController::class, 'show'])
+    ->middleware('throttle:document-requests.read')
+    ->name('requests.items.conversation.show');
+
+Route::delete('requests/{requestId}/items/{itemId}/conversation', [ConversationController::class, 'destroy'])
+    ->middleware([VerifyCsrfToken::class, 'throttle:document-requests.write'])
+    ->name('requests.items.conversation.destroy');
 
 Route::post('requests/{requestId}/questions', [QuestionController::class, 'store'])
     ->middleware([VerifyCsrfToken::class, 'throttle:assistant.questions', EnsureQuestionAllowed::class])

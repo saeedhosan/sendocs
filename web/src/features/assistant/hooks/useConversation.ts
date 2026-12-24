@@ -2,11 +2,12 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { QaStatus } from '@/features/requests/types'
 import { ApiError } from '@/lib/api/client'
 import { errorMessage } from '@/lib/api/errors'
-import { assistantApi, type AnswerEvent, type Citation } from '../api'
+import { assistantApi, type AnswerEvent, type Citation, type SavedMessage } from '../api'
 import { isPreparing } from '../status'
 
 export type Exchange = {
-  id: number
+  /** A saved message has the API's id; one asked on this page has a number. */
+  id: string | number
   question: string
   answer: string
   /** What happens before the first words: the file is prepared, searched, then answered from. */
@@ -46,6 +47,27 @@ function fail(exchange: Exchange, error: Exchange['error']): Exchange {
   }
 }
 
+function fromSaved({ id, question, answer, status, citations }: SavedMessage): Exchange {
+  const exchange: Exchange = {
+    id,
+    question,
+    answer,
+    stage: 'thinking',
+    citations,
+    status: 'answered',
+    error: null,
+  }
+
+  switch (status) {
+    case 'answered':
+      return exchange
+    case 'not_found':
+      return { ...exchange, status, answer: answer === '' ? notFound : answer }
+    case 'incomplete':
+      return fail(exchange, interrupted)
+  }
+}
+
 function applyEvent(exchange: Exchange, { event, data }: AnswerEvent): Exchange {
   if (exchange.status !== 'streaming') {
     return exchange
@@ -78,7 +100,8 @@ function applyEvent(exchange: Exchange, { event, data }: AnswerEvent): Exchange 
 export type Conversation = ReturnType<typeof useConversation>
 
 /**
- * The questions asked while the file is open. Nothing is stored; each is answered on its own.
+ * The chat about one file: its saved messages, then the questions asked on this page. The API
+ * saves each one and gives the AI the earlier ones, so nothing is sent back from here.
  * A file that is not ready is prepared by the first question, which then waits for it.
  * `onPrepare` starts that and resolves to the new status; `qaStatus` must follow it.
  */
@@ -89,6 +112,11 @@ export function useConversation(
   onPrepare: () => Promise<QaStatus>,
 ) {
   const [exchanges, setExchanges] = useState<Exchange[]>([])
+  // A file never sent to the AI has no chat to load.
+  const [history, setHistory] = useState<'loading' | 'error' | 'ready'>(
+    qaStatus === null ? 'ready' : 'loading',
+  )
+  const [earlierCursor, setEarlierCursor] = useState<string | null>(null)
   const controller = useRef<AbortController | null>(null)
   const nextId = useRef(1)
   /** Set while a question waits for the file. */
@@ -96,6 +124,51 @@ export function useConversation(
   const streaming = exchanges.some(({ status }) => status === 'streaming')
 
   useEffect(() => () => controller.current?.abort(), [])
+
+  useEffect(() => {
+    if (history !== 'loading') {
+      return
+    }
+
+    const loading = new AbortController()
+
+    assistantApi.conversation(requestId, itemId, { signal: loading.signal }).then(
+      ({ data, nextCursor }) => {
+        if (!loading.signal.aborted) {
+          setExchanges(data.map(fromSaved))
+          setEarlierCursor(nextCursor)
+          setHistory('ready')
+        }
+      },
+      () => {
+        if (!loading.signal.aborted) {
+          setHistory('error')
+        }
+      },
+    )
+
+    return () => loading.abort()
+  }, [requestId, itemId, history])
+
+  const reload = useCallback(() => setHistory('loading'), [])
+
+  /** Add the messages before the oldest one shown. */
+  const loadEarlier = useCallback(async () => {
+    if (earlierCursor !== null) {
+      const { data, nextCursor } = await assistantApi.conversation(requestId, itemId, {
+        cursor: earlierCursor,
+      })
+      setExchanges((all) => [...data.map(fromSaved), ...all])
+      setEarlierCursor(nextCursor)
+    }
+  }, [requestId, itemId, earlierCursor])
+
+  /** Delete the saved chat for good. */
+  const clear = useCallback(async () => {
+    await assistantApi.clearConversation(requestId, itemId)
+    setExchanges([])
+    setEarlierCursor(null)
+  }, [requestId, itemId])
 
   useEffect(() => {
     if (!isPreparing(qaStatus)) {
@@ -165,5 +238,14 @@ export function useConversation(
     [requestId, itemId, qaStatus, onPrepare],
   )
 
-  return { exchanges, streaming, ask }
+  return {
+    exchanges,
+    streaming,
+    ask,
+    history,
+    reload,
+    hasEarlier: earlierCursor !== null,
+    loadEarlier,
+    clear,
+  }
 }

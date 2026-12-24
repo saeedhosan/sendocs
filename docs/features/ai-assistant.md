@@ -18,6 +18,7 @@ issue #188
 - Ask AI: extract text, chunk, embed, store
 - Per-document ingestion status.
 - Asking a question about one request, with a streamed, cited answer.
+- One saved conversation per file, which the AI uses to understand follow-up questions.
 - A clear "not found" reply instead of a guess.
 - Deleting chunks with their document or request.
 - The internal AI service and how the API calls it.
@@ -27,7 +28,8 @@ issue #188
 - Monthly question quotas per plan, owned by subscription.md.
 - Upload validation, storage, and signed URLs, owned by document-requests.md.
 - Request detail layout outside Ask AI, owned by owner-dashboard.md.
-- Questions across several requests, stored history, and follow-ups.
+- Questions across several requests.
+- Tool calling and an MCP server; planned for later.
 - Summaries, form extraction, or any AI write action.
 - Sessions and CSRF, owned by auth-and-access.md.
 - Any AI access from the client portal.
@@ -42,6 +44,8 @@ issue #188
 
 ```text
 Owner Opens the Ask AI Chat for One Uploaded Document
+  |
+Web Client Loads the Saved Conversation, If Any
   |
 Owner Asks the First Question, Which Enables That Document
   |
@@ -58,7 +62,10 @@ Owner Downloads a Cited File Through Its Signed URL
 
 **Foundation Screens**
 
-- Ask AI button on each uploaded file; it opens the chat and sends nothing.
+- Ask AI button on each uploaded file; it opens the chat and sends nothing to the AI.
+- The chat opens with the file's saved questions and answers, on any device.
+- The newest 30 load first; "Show earlier questions" loads the ones before.
+- "Clear chat" deletes the conversation after a confirmation; it gives no quota back.
 - The first question enables only that file, waits until it is ready, then is answered.
 - Ask AI chat: one text field, a send button, and the streamed answer.
 - A microphone button writes spoken words in the text field; the owner checks and sends them.
@@ -67,7 +74,7 @@ Owner Downloads a Cited File Through Its Signed URL
 - The chat is a panel on the right, full screen on mobile.
 - Files are never previewed in the app, for security; owners can only download them.
 - Citation list: item label, file name, and page; pressing a source downloads the file.
-- Closing the chat keeps its questions until another file is asked about.
+- An answer cut off midway stays in the chat as incomplete, with a retry.
 - A typing bubble names the real stage: "Reading…" while the first question prepares the file.
 - Then it says "Finding…", and "Thinking…" until the first words arrive.
 - The button is outlined, then filled when the file is ready; it never shows progress.
@@ -81,12 +88,13 @@ Owner Downloads a Cited File Through Its Signed URL
 - Not in the file: the AI says what is missing and suggests what to ask; a fixed text is the fallback.
 - Quota used up: message linking to `/account/billing`.
 - AI unavailable: error with retry; the rest of the page still works.
+- Saved chat fails to load: error with retry; no question is sent until it loads.
 
 ## Data Design
 
 The two services never share a database. They talk only over HTTP.
 
-- **Laravel database** - `document_ingestions`, `assistant_questions`, `ai_deletion_outbox`.
+- **Laravel database** - `document_ingestions`, `assistant_questions`, `assistant_messages`, `ai_deletion_outbox`.
 - **AI database** (`sendocs_ai`) - `document_chunks`, `ai_usage_events`, `ai_deletions`.
 
 ### Laravel Database
@@ -112,6 +120,18 @@ The two services never share a database. They talk only over HTTP.
 | `owner_id`   | `UUID`        | `FK > users.id`, cascade             | Who asked.                     |
 | `request_id` | `UUID`        | `FK > document_requests.id`, nullify | Which request; kept on delete. |
 | `created_at` | `TIMESTAMPTZ` | `NOT NULL`                           | When the answer completed.     |
+
+**assistant_messages**
+
+| Column        | Type          | Key / Constraint                   | Purpose                                                      |
+| ------------- | ------------- | ---------------------------------- | ------------------------------------------------------------ |
+| `id`          | `UUID`        | `PK`, version 7                    | Time-ordered, so it also gives the order.                    |
+| `document_id` | `UUID`        | `FK > documents.id`, cascade       | The file the conversation is about.                          |
+| `question`    | `TEXT`        | `NOT NULL`, encrypted              | What the owner asked.                                        |
+| `answer`      | `TEXT`        | `NOT NULL`, encrypted              | The answer, the not-found message, or partial text.          |
+| `citations`   | `JSON`        | `NOT NULL`                         | Cited numbers and pages; names come from the item on read.   |
+| `status`      | `VARCHAR 20`  | `NOT NULL`                         | `answered`, `not_found`, `incomplete`.                       |
+| `created_at`  | `TIMESTAMPTZ` | `NOT NULL`                         | When it was asked.                                           |
 
 **ai_deletion_outbox**
 
@@ -172,6 +192,7 @@ The two services never share a database. They talk only over HTTP.
 **Indexes:**
 
 - `assistant_questions (owner_id, created_at)` - monthly quota count
+- `assistant_messages (document_id, id)` - one file's conversation, newest first
 - `ai_deletion_outbox (next_attempt_at)` - scheduler retries
 - `document_chunks (document_id, position)` unique - one chunk set per document
 - `document_chunks (owner_id, request_id)` - scoped search
@@ -188,7 +209,10 @@ The two services never share a database. They talk only over HTTP.
 - Owner and request ids on chunks are set by the API, never by browser input.
 - Deletes reach the AI database only through the outbox and AI service endpoints.
 - The scheduler purges usage events older than 90 days.
-- No question or answer text is stored anywhere.
+- Question and answer text is stored only in `assistant_messages`, encrypted with `APP_KEY`.
+- When `APP_KEY` changes, keep the old one in `APP_PREVIOUS_KEYS`, or saved chats become unreadable.
+- `assistant_questions` is the quota counter; it outlives a cleared chat and holds no text.
+- The AI service stores no conversation; the API sends it with each question.
 
 ## API Design
 
@@ -206,6 +230,19 @@ The two services never share a database. They talk only over HTTP.
 - **Payload:** `question` (1 to 500 characters), optional `itemId` to use only that file; session cookie plus CSRF header
 - **Response:** `200` - `text/event-stream`
 - **Failure:** `401`, `403`, `404`, `409`, `422`, `429`, `503` - see Error Handling
+
+**GET /api/v1/requests/{requestId}/items/{itemId}/conversation** - Load the saved conversation of the item's document.
+
+- **Payload:** optional `cursor` query, the `nextCursor` of an earlier page
+- **Response:** `200` - `data` (oldest first: `id`, `question`, `answer`, `status`, `citations`, `createdAt`) and `nextCursor`, or `null`
+- **Behavior:** never calls the AI and uses no quota.
+- **Failure:** `401`, `404`, `422`, `429` - see Error Handling
+
+**DELETE /api/v1/requests/{requestId}/items/{itemId}/conversation** - Clear it.
+
+- **Payload:** none; session cookie plus CSRF header
+- **Response:** `204`, also when it is already empty
+- **Failure:** `401`, `403`, `404`, `429` - see Error Handling
 
 **GET /api/v1/requests/{id}** - Existing; each `document` carries `qaStatus`, its ingestion status, or `null` when Ask AI is not enabled for it.
 
@@ -243,7 +280,7 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 | Endpoint                    | Payload                                                                                   | Response                                                        |
 | --------------------------- | ----------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
 | `POST /v1/ingest`           | `documentId`, `requestId`, `ownerId`, `generation`, `mimeType`, `downloadUrl`, `maxBytes` | `{ status: ready \| unsupported \| superseded, chunks, model }` |
-| `POST /v1/answer`           | `requestId`, `ownerId`, `documentIds`, `question`                                         | `text/event-stream`, citations by `documentId`                  |
+| `POST /v1/answer`           | `requestId`, `ownerId`, `documentIds`, `question`, `history`                              | `text/event-stream`, citations by `documentId`                  |
 | `DELETE /v1/documents/{id}` | none                                                                                      | `204`, idempotent                                               |
 | `DELETE /v1/requests/{id}`  | none                                                                                      | `204`, idempotent                                               |
 | `DELETE /v1/owners/{id}`    | none                                                                                      | `204`, chunks and usage events                                  |
@@ -261,6 +298,9 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 - **DocumentAssistantController** - `enable(Request $r, string $requestId, string $itemId): JsonResponse`
 - **QuestionController** - `store(Request $r, string $id): StreamedResponse`
 - **QuestionService** - Authorize, check readiness and quota, relay the stream.
+- **ConversationController** - `show(...)` and `destroy(...)` for one file's conversation.
+- **ConversationService** - Loads, pages, and clears a conversation, and builds the history for a question.
+- **AnswerTranscript** - Collects one relayed answer and saves it.
 - **AiServiceClient** - `ingest(...)`, `answer(...)`, and the three `delete` calls.
 - **AiDeletionOutbox** - Records deletes and retries them every minute until `204`.
 - **IngestDocumentJob** - Runs on the `ai` queue; `failed()` marks the ingestion `failed`.
@@ -272,8 +312,9 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 - **Extractor** - `extract(stream, mimeType): Promise<Page[]>`
 - **Chunker** - `chunk(pages): Chunk[]`
 - **ChunkStore** - `replaceChunks(scope, documentId, generation, model, chunks)`, `searchChunks(scope, vector, options)`
-- **Retriever** - `retrieve({ ownerId, requestId, documentIds, question })`: embed, then search.
-- **Answerer** - `answer(question, hits, signal)`: builds the prompt, streams events, checks citations.
+- **Retriever** - `retrieve({ ownerId, requestId, documentIds, question, history })`: embed, then search.
+- **Conversation** - `recentTurns(history)`, `searchTexts(question, history)`
+- **Answerer** - `answer(question, hits, signal, ..., history)`: builds the prompt, streams events, checks citations.
 
 ## Low-Level Design
 
@@ -374,9 +415,21 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 - Expired or revoked requests can still be asked about.
 - If the browser disconnects, the API closes the upstream stream.
 
+**Conversation**
+
+- A question with an `itemId` belongs to that document's conversation; one without is not saved.
+- It is saved as `incomplete` when the stream opens, then updated when the answer ends.
+- So a closed page or a provider failure keeps the question and any partial text.
+- A question the AI service refuses before streaming is not saved.
+- The API sends the latest 30 completed exchanges as `history`; browser input is never used.
+- The AI service keeps the newest that fit 6,000 tokens, which bounds the cost of a long chat.
+- It is kept as long as its document; a file uploaded again is a new document and starts empty.
+
 **Retrieval**
 
 - The question is embedded with the current embedding model.
+- A follow-up is embedded twice: alone, and after the two questions before it.
+- A chunk scores by the closer of the two, so "and in May?" still finds the right page.
 - The AI service loads chunks matching owner, request, and `documentIds`.
 - It ranks them by cosine similarity and keeps the top 8.
 - With one file, its first chunk and best matches always go to the chat model.
@@ -388,6 +441,9 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 
 - The prompt says: answer only from the numbered excerpts, cite as `[n]`, or say "not found".
 - Excerpts are passed as quoted data; the model has no tools.
+- The earlier conversation is quoted data too, used only to understand the question.
+- Facts must still come from the excerpts, and old citation numbers are removed.
+- A question about the chat itself is answered in the not-found `message`, without citations.
 - Citation numbers with no matching excerpt are dropped; grouped ones such as `[1, 2]` count.
 - Answers are capped at 800 output tokens.
 - The AI service streams `stage`, then `citation` (`n`, `documentId`, `page`) for every excerpt, then `token`, then `done`.
@@ -446,10 +502,12 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 - Cost: no cross-database cascades, so deletes go through an outbox.
 - Alternative: one shared database with column grants, rejected to keep services isolated.
 
-**Stateless Questions**
+**Saved Conversations**
 
-- Benefit: no sensitive answers at rest.
-- Cost: no history or follow-ups.
+- Benefit: owners resume a chat without asking again, and follow-up questions work.
+- Cost: sensitive answers at rest, reduced by encryption, "Clear chat", and deletion with the file.
+- Cost: each question sends up to 6,000 more tokens to the provider.
+- Alternative: stateless questions, replaced because repeated questions used up quota.
 
 ## Security
 
@@ -483,6 +541,7 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 **Provider and Logging**
 
 - File text is sent to the provider only to embed and to answer.
+- The recent conversation about the file is sent with each new question about it.
 - Retention follows the provider's API terms, stated under the file list.
 - Logs never carry questions, answers, chunk text, or signed URLs.
 
@@ -491,6 +550,7 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 | Threat                 | Defense                                                                        | Proven by                                              |
 | ---------------------- | ------------------------------------------------------------------------------ | ------------------------------------------------------ |
 | Prompt injection       | Excerpts passed as quoted data; fixed system prompt; model has no tools        | Eval cases with planted instructions in files          |
+| Injection through chat | Earlier answers passed as quoted data, escaped, without citations              | Unit test with tags inside an earlier answer           |
 | Data leakage           | Answers use only retrieved excerpts; no system prompt, keys, or ids in context | Eval cases asking for the prompt, keys, or other files |
 | Cross-tenant retrieval | Session owner filter, API `documentIds`, and the AI service owner scope        | Pest test: two owners, identical files, zero overlap   |
 | Forged citations       | API rebuilds citations from its own rows; unknown numbers dropped              | Unit test with an answer citing `[99]`                 |
@@ -560,6 +620,7 @@ Every AI call is measured, never its content.
 - Low-similarity hits across several files return "not found" with no chat call.
 - One file always sends its opening and best chunks, however weak the match.
 - Unknown citation numbers are dropped; models are faked with the AI SDK's mock models.
+- A long conversation drops its oldest exchanges first; follow-ups search with the questions before them.
 - Excerpts containing delimiter text or fake citations are escaped in the prompt.
 - Vectors of the wrong length are rejected; chunks from another model are never searched.
 - Download refuses other hosts and redirects; oversized and zip-bomb files hit their limits.
@@ -577,6 +638,9 @@ Every AI call is measured, never its content.
 - Deleting a document, request, or account writes an outbox row; retries reach `204`.
 - Two owners with identical files never retrieve each other's chunks.
 - A completed answer adds one `assistant_questions` row; a failed one adds none.
+- Answered, not-found, and interrupted questions are saved, encrypted, and returned to their owner only.
+- History holds only this file's completed exchanges; deleting the file, request, or account deletes them.
+- Clearing removes one file's conversation and leaves the quota count.
 
 **Feature Tests (Vitest, AI database)**
 
@@ -588,6 +652,7 @@ Every AI call is measured, never its content.
 **End-to-End Tests (Playwright)**
 
 - Upload a PDF, open Ask AI, ask a known question, download the cited file.
+- Reload the page and find the chat again; clear it and find it empty.
 - A question with no answer shows "not found".
 - The portal shows no trace of the feature.
 
@@ -657,6 +722,7 @@ The bridge between the UI and the AI service; it keeps the public API in one pla
 - **Guards** - Check session, CSRF, ownership, monthly quota, and rate limit before any AI call.
 - **Enable Ask AI** - Add `POST /api/v1/requests/{requestId}/items/{itemId}/assistant`; queue `IngestDocumentJob` for that document only.
 - **Question API** - Add `POST /api/v1/requests/{id}/questions`, relay the stream, map citations, and update `openapi.yaml`.
+- **Conversation API** - Save each question about a file, serve and clear it, and send it as history.
 - **Status** - Expose `qaStatus` on the request detail from `document_ingestions`.
 - **Gateway Tests** - Prove guards, error mapping, and that other owners never reach the service.
 
@@ -666,6 +732,7 @@ The bridge between the UI and the AI service; it keeps the public API in one pla
 - **Streamed Answer** - Render tokens as escaped plain text, with an incomplete state on failure.
 - **Citations** - List item label, file name, and page; download the file through its signed URL.
 - **States** - Show ready on the button; show progress, failures, "not found", quota, and unavailable in the chat.
+- **Saved Chat** - Load the file's conversation, page back through it, and clear it.
 - **End-to-End Tests** - Cover ask, cite, not found, and no trace in the portal.
 
 **Project Structure**
@@ -707,10 +774,10 @@ The bridge between the UI and the AI service; it keeps the public API in one pla
 │   └── package.json
 ├── api/
 │   ├── app/Assistant/
-│   │   ├── Controllers/        # DocumentAssistantController, QuestionController
-│   │   ├── Services/           # QuestionService, AiServiceClient, AiDocumentDownloadUrl, CitationMapper, outbox
+│   │   ├── Controllers/        # DocumentAssistantController, QuestionController, ConversationController
+│   │   ├── Services/           # QuestionService, ConversationService, AiServiceClient, AiDocumentDownloadUrl, CitationMapper, outbox
 │   │   └── Jobs/               # IngestDocumentJob
-│   ├── database/migrations/    # the three Laravel AI tables
+│   ├── database/migrations/    # the Laravel AI tables
 │   └── tests/                  # Feature/Assistant and Unit/Assistant
 ├── web/src/features/assistant/ # Ask AI button, chat, stream client, and citation list
 ├── compose.yaml                # Internal ai service; worker runs default,ai queues
@@ -738,9 +805,3 @@ The bridge between the UI and the AI service; it keeps the public API in one pla
 - Open: delete chunks when a request expires?
 - Option: Keep them with the document.
 - Option: Delete at expiry, re-ingest on demand.
-
-**Conversation History**
-
-- Open: keep past answers per request?
-- Option: Stay stateless.
-- Option: Store with a retention limit.

@@ -860,6 +860,70 @@ paths:
         "429":
           $ref: "#/components/responses/RateLimited"
 
+  /api/v1/requests/{requestId}/items/{itemId}/conversation:
+    parameters:
+      - $ref: "#/components/parameters/RequestId"
+      - $ref: "#/components/parameters/ItemId"
+    get:
+      tags: [Document Requests]
+      operationId: getDocumentConversation
+      summary: Load the saved Ask AI conversation of one document.
+      description: |
+        Returns up to 30 of the newest messages, oldest first. Pass `nextCursor` as `cursor`
+        for the ones before. It never calls the AI and uses no quota. Other owners'
+        requests and items without a document return the same 404.
+      security: [{ sessionCookie: [] }]
+      x-rate-limit: { limit: 120, window: 60, key: user }
+      parameters:
+        - name: cursor
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: One page of the conversation, empty when nothing was asked.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, nextCursor]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/AssistantMessage"
+                  nextCursor:
+                    type: [string, "null"]
+                    format: uuid
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+    delete:
+      tags: [Document Requests]
+      operationId: clearDocumentConversation
+      summary: Clear the saved Ask AI conversation of one document.
+      description: Permanently deletes its messages. Used questions still count toward the monthly quota.
+      security: [{ sessionCookie: [] }, { csrfToken: [] }]
+      x-rate-limit: { limit: 120, window: 60, key: user }
+      responses:
+        "204":
+          description: The conversation is empty.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/CsrfFailed"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
   /api/v1/requests/{requestId}/questions:
     parameters:
       - $ref: "#/components/parameters/RequestId"
@@ -869,8 +933,11 @@ paths:
       summary: Ask a question about explicitly enabled documents.
       description: |
         Streams an answer from the request's explicitly enabled, ready documents only.
-        The question is never stored. A completed answer, including a not-found answer,
-        consumes one monthly question; a stream that ends with an error does not.
+        A completed answer, including a not-found answer, consumes one monthly question; a
+        stream that ends with an error does not.
+        With an `itemId`, the question and answer are saved, encrypted, in that document's
+        conversation, and its earlier exchanges give the AI context. Without one, nothing
+        is saved.
         Citations are mapped to request item labels and file names by the API. No storage
         keys, signed URLs, chunk ids, or owner ids are included.
       security:
@@ -1682,6 +1749,41 @@ components:
             - $ref: "#/components/schemas/QaStatus"
             - type: "null"
 
+    AssistantMessage:
+      type: object
+      required: [id, question, answer, status, citations, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        question:
+          type: string
+        answer:
+          type: string
+          description: The answer, the not-found explanation, or partial text; empty when there is none.
+        status:
+          type: string
+          enum: [answered, not_found, incomplete]
+        citations:
+          type: array
+          items:
+            type: object
+            required: [n, itemId, itemLabel, originalName, page]
+            properties:
+              n:
+                type: integer
+              itemId:
+                type: string
+                format: uuid
+              itemLabel:
+                type: string
+              originalName:
+                type: string
+              page:
+                type: [integer, "null"]
+        createdAt:
+          type: string
+          format: date-time
     QaStatus:
       type: string
       enum: [pending, processing, ready, failed, unsupported, stale]

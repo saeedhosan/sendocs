@@ -110,7 +110,8 @@ beforeEach(() => {
       ? new Response('event: done\ndata: {"found":false,"citations":[],"message":"Not in here."}\n\n')
       : enable()
   })
-  vi.stubGlobal('fetch', fetchMock)
+  vi.stubGlobal('fetch', ((url, init) =>
+    String(url).includes('/conversation') ? Promise.resolve(json({ data: [], nextCursor: null })) : fetchMock(url, init)) as typeof fetch)
 })
 
 afterEach(() => {

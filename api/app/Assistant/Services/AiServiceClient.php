@@ -41,7 +41,7 @@ final class AiServiceClient
      * Start a streamed answer response. The caller is responsible for relaying
      * the response body to the browser without buffering it.
      *
-     * @param  array{requestId: string, ownerId: string, documentIds: list<string>, question: string}  $payload
+     * @param  array{requestId: string, ownerId: string, documentIds: list<string>, question: string, history?: list<array{question: string, answer: string}>}  $payload
      */
     public function answer(array $payload): Response
     {

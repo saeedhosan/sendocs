@@ -1,21 +1,25 @@
-import { embed } from 'ai'
+import { embedMany } from 'ai'
 import type { FastifyBaseLogger } from 'fastify'
 
 import config from '../../config/ai.js'
 import { models } from '../providers/ai.js'
 import { ApiError } from '../support/errors.js'
 import { recordUsage } from './usage-recorder.js'
+import { type Turn, searchTexts } from './conversation.js'
 import { type ChunkScope, type SearchHit, searchChunks } from './chunk-store.js'
 
 export interface RetrieveInput extends ChunkScope {
   documentIds: string[]
   question: string
+  /** The earlier chat about the file; its latest questions guide the search. */
+  history?: Turn[]
 }
 
 /**
  * Find the excerpts that best answer a question about one request: embed
  * the question with the current embedding model, then rank that
- * request's ready chunks. An empty result means "not found".
+ * request's ready chunks. A follow-up is also searched together with the
+ * questions before it. An empty result means "not found".
  *
  * With one document, the owner already chose where to look, so its opening
  * and best chunks always reach the chat model, which decides if they hold
@@ -28,11 +32,11 @@ export async function retrieve(input: RetrieveInput, logger?: FastifyBaseLogger)
 
   const { embedding, embeddingOptions, embeddingModelName, embeddingProviderName, embeddingModelId } = models()
   const started = performance.now()
-  let vector: number[]
+  let vectors: number[][]
 
   try {
-    const result = await embed({ model: embedding, value: input.question, providerOptions: embeddingOptions, maxRetries: 3 })
-    vector = result.embedding
+    const result = await embedMany({ model: embedding, values: searchTexts(input.question, input.history), providerOptions: embeddingOptions, maxRetries: 3 })
+    vectors = result.embeddings
     if (logger) await recordUsage({ ownerId: input.ownerId, requestId: input.requestId, correlationId: input.requestId, kind: 'embed_question', provider: embeddingProviderName, model: embeddingModelId, inputTokens: result.usage.tokens, latencyMs: Math.round(performance.now() - started), status: 'ok' }, logger)
   } catch {
     if (logger) await recordUsage({ ownerId: input.ownerId, requestId: input.requestId, correlationId: input.requestId, kind: 'embed_question', provider: embeddingProviderName, model: embeddingModelId, inputTokens: 0, latencyMs: Math.round(performance.now() - started), status: 'failed', errorCode: 'ai_unavailable' }, logger)
@@ -40,7 +44,7 @@ export async function retrieve(input: RetrieveInput, logger?: FastifyBaseLogger)
   }
 
   const oneDocument = input.documentIds.length === 1
-  const hits = await searchChunks({ ownerId: input.ownerId, requestId: input.requestId }, vector, {
+  const hits = await searchChunks({ ownerId: input.ownerId, requestId: input.requestId }, vectors, {
     documentIds: input.documentIds,
     model: embeddingModelName,
     limit: config.retrieval.limit,
