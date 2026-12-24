@@ -91,11 +91,13 @@ components:
           maxLength: 120
           description: Trimmed display name.
 
+    Plan: { type: string, enum: [free, pro, max] }
+
     AccountUsage:
       type: object
       required: [plan, requests, storage, itemsPerRequestLimit, maxFileSizeBytes, subscription]
       properties:
-        plan: { type: string, enum: [free, pro, max] }
+        plan: { $ref: "#/components/schemas/Plan" }
         requests:
           type: object
           required: [used, limit, remaining, resetsAt]
@@ -113,16 +115,14 @@ components:
           properties:
             usedBytes: { type: integer, minimum: 0 }
             limitBytes: { type: integer, minimum: 1 }
-        itemsPerRequestLimit: { type: integer, minimum: 1, maximum: 20 }
+        itemsPerRequestLimit: { $ref: "./components/schemas.yml#/ItemCount" }
         maxFileSizeBytes: { type: integer, minimum: 1 }
-
         subscription:
           type: object
           required: [plan, status, cancelAtPeriodEnd, currentPeriodEnd]
           properties:
             plan:
-              type: string
-              enum: [free, pro, max]
+              $ref: "#/components/schemas/Plan"
               description: The plan that applies now, the same as the top-level `plan`.
             status: { type: string, enum: [free, active, past_due, canceling] }
             cancelAtPeriodEnd: { type: boolean }

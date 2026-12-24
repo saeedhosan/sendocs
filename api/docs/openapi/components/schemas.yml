@@ -81,3 +81,20 @@ ItemState:
   description: "'uploaded' means exactly one thing: the item has a document."
 
 QaStatus: { type: string, enum: [pending, processing, ready, failed, unsupported, stale] }
+
+ItemCount: { type: integer, minimum: 1, maximum: 20 }
+
+UploadedCount: { type: integer, minimum: 0, maximum: 20 }
+
+ItemPosition: { type: integer, minimum: 1, maximum: 20 }
+
+UploadedFile:
+  type: object
+  required: [originalName, sizeBytes, uploadedAt]
+  properties:
+    originalName:
+      type: string
+      maxLength: 255
+      description: Display only; never used in paths or storage keys.
+    sizeBytes: { type: integer, minimum: 1 }
+    uploadedAt: { type: string, format: date-time }

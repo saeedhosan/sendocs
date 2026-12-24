@@ -38,13 +38,7 @@ paths:
           application/json:
             schema: { $ref: "#/components/schemas/LoginRequest" }
       responses:
-        "200":
-          description: Signed in, session cookie set.
-          headers:
-            Set-Cookie: { $ref: "#/components/headers/SessionCookie" }
-          content:
-            application/json:
-              schema: { $ref: "./components/schemas.yml#/SessionPayload" }
+        "200": { $ref: "#/components/responses/SignedIn" }
         "401": { $ref: "./components/responses.yml#/InvalidCredentials" }
         "422": { $ref: "./components/responses.yml#/ValidationFailed" }
         "429": { $ref: "./components/responses.yml#/RateLimited" }
@@ -242,13 +236,7 @@ paths:
           required: true
           schema: { type: string }
       responses:
-        "200":
-          description: Signed in, session cookie set.
-          headers:
-            Set-Cookie: { $ref: "#/components/headers/SessionCookie" }
-          content:
-            application/json:
-              schema: { $ref: "./components/schemas.yml#/SessionPayload" }
+        "200": { $ref: "#/components/responses/SignedIn" }
         "400": { $ref: "#/components/responses/OAuthFailed" }
         "409": { $ref: "#/components/responses/OAuthProviderConflict" }
         "422": { $ref: "./components/responses.yml#/ValidationFailed" }
@@ -261,6 +249,13 @@ components:
       schema: { type: string }
 
   responses:
+    SignedIn:
+      description: Signed in, session cookie set.
+      headers:
+        Set-Cookie: { $ref: "#/components/headers/SessionCookie" }
+      content:
+        application/json:
+          schema: { $ref: "./components/schemas.yml#/SessionPayload" }
     InvalidToken:
       description: Reset or verification token unknown, expired, or already used.
       content:

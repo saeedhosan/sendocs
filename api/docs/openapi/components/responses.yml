@@ -45,24 +45,6 @@ PasswordNotSupported:
         error:
           code: password_not_supported
           message: Password operations are not available for this account.
-DuplicateUpload:
-  description: The item already has a file, so this upload was discarded.
-  content:
-    application/json:
-      schema: { $ref: "./schemas.yml#/Error" }
-      example:
-        error:
-          code: duplicate_upload
-          message: A file has already been uploaded for this item.
-StorageLimitExceeded:
-  description: The owner has reached the aggregate storage quota for the current plan. Pending object deletions count until cleanup succeeds.
-  content:
-    application/json:
-      schema: { $ref: "./schemas.yml#/Error" }
-      example:
-        error:
-          code: storage_limit_exceeded
-          message: The request owner has reached the storage limit.
 ValidationFailed:
   description: Validation errors include a `details` map keyed by field.
   content:

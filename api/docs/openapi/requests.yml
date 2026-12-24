@@ -188,8 +188,8 @@ components:
         id: { type: string, format: uuid }
         title: { type: string, maxLength: 200 }
         status: { $ref: "./components/schemas.yml#/ProgressStatus" }
-        uploaded: { type: integer, minimum: 0, maximum: 20 }
-        total: { type: integer, minimum: 1, maximum: 20 }
+        uploaded: { $ref: "./components/schemas.yml#/UploadedCount" }
+        total: { $ref: "./components/schemas.yml#/ItemCount" }
         lastActivityAt:
           type: [string, "null"]
           format: date-time
@@ -199,35 +199,31 @@ components:
         revokedAt: { type: [string, "null"], format: date-time }
 
     Document:
-      type: object
-      required: [id, originalName, mimeType, sizeBytes, uploadedAt, qaStatus]
-      properties:
-        id: { type: string, format: uuid }
-        originalName:
-          type: string
-          maxLength: 255
-          description: Display only; never used in paths or storage keys.
-        mimeType:
-          type: string
-          description: Detected from file content, not the request header.
-        sizeBytes: { type: integer, minimum: 1 }
-        uploadedAt: { type: string, format: date-time }
-        downloadUrl:
-          type: [string, "null"]
-          format: uri
-          description: |
-            Presigned object-storage URL, valid for five minutes and served with
-            `attachment` and `nosniff`. Null when the item has no document.
+      allOf:
+        - $ref: "./components/schemas.yml#/UploadedFile"
+        - type: object
+          required: [id, mimeType, qaStatus]
+          properties:
+            id: { type: string, format: uuid }
+            mimeType:
+              type: string
+              description: Detected from file content, not the request header.
+            downloadUrl:
+              type: [string, "null"]
+              format: uri
+              description: |
+                Presigned object-storage URL, valid for five minutes and served with
+                `attachment` and `nosniff`. Null when the item has no document.
 
-            Owner surface only, so this field never appears in `PortalView`: the portal
-            has its own item schema that carries no URL, key, or `mimeType`.
-        qaStatus:
-          description: |
-            Ask AI ingestion status, or null when the owner has not enabled Ask AI for
-            this document. Owner surface only; it never appears in `PortalView`.
-          oneOf:
-            - $ref: "./components/schemas.yml#/QaStatus"
-            - type: "null"
+                Owner surface only, so this field never appears in `PortalView`: the portal
+                has its own item schema that carries no URL, key, or `mimeType`.
+            qaStatus:
+              description: |
+                Ask AI ingestion status, or null when the owner has not enabled Ask AI for
+                this document. Owner surface only; it never appears in `PortalView`.
+              oneOf:
+                - $ref: "./components/schemas.yml#/QaStatus"
+                - type: "null"
 
     RequestItem:
       type: object
@@ -239,7 +235,7 @@ components:
           type: string
           maxLength: 200
           description: Owner-written text. Treat as untrusted input.
-        position: { type: integer, minimum: 1, maximum: 20 }
+        position: { $ref: "./components/schemas.yml#/ItemPosition" }
         state: { $ref: "./components/schemas.yml#/ItemState" }
         document:
           oneOf:
@@ -247,24 +243,16 @@ components:
             - type: "null"
 
     RequestDetail:
-      type: object
-      required:
-        [id, title, status, uploaded, total, createdAt, expiresAt, items]
-      properties:
-        id: { type: string, format: uuid }
-        title: { type: string, maxLength: 200 }
-        status: { $ref: "./components/schemas.yml#/ProgressStatus" }
-        uploaded: { type: integer, minimum: 0, maximum: 20 }
-        total: { type: integer, minimum: 1, maximum: 20 }
-        lastActivityAt: { type: [string, "null"], format: date-time }
-        createdAt: { type: string, format: date-time }
-        expiresAt: { type: string, format: date-time }
-        revokedAt: { type: [string, "null"], format: date-time }
-        items:
-          type: array
-          minItems: 1
-          maxItems: 20
-          items: { $ref: "#/components/schemas/RequestItem" }
+      allOf:
+        - $ref: "#/components/schemas/RequestSummary"
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              minItems: 1
+              maxItems: 20
+              items: { $ref: "#/components/schemas/RequestItem" }
 
     CreatedRequest:
       type: object

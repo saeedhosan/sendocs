@@ -136,8 +136,8 @@ components:
           maxLength: 200
           description: Owner-written text; render as text, not markup.
         status: { $ref: "./components/schemas.yml#/ProgressStatus" }
-        uploaded: { type: integer, minimum: 0, maximum: 20 }
-        total: { type: integer, minimum: 1, maximum: 20 }
+        uploaded: { $ref: "./components/schemas.yml#/UploadedCount" }
+        total: { $ref: "./components/schemas.yml#/ItemCount" }
         lastActivityAt:
           type: [string, "null"]
           format: date-time
@@ -170,18 +170,10 @@ components:
           type: string
           maxLength: 200
           description: Untrusted owner text; render as a text node.
-        position: { type: integer, minimum: 1, maximum: 20 }
+        position: { $ref: "./components/schemas.yml#/ItemPosition" }
         state: { $ref: "./components/schemas.yml#/ItemState" }
         file:
           description: What this client uploaded, or null while the item is waiting.
           oneOf:
-            - type: object
-              required: [originalName, sizeBytes, uploadedAt]
-              properties:
-                originalName:
-                  type: string
-                  maxLength: 255
-                  description: Display only; never used in paths or keys.
-                sizeBytes: { type: integer, minimum: 1 }
-                uploadedAt: { type: string, format: date-time }
+            - $ref: "./components/schemas.yml#/UploadedFile"
             - type: "null"
