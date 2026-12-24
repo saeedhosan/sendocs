@@ -31,14 +31,17 @@ References:
 
 ## Current Foundation
 
-The current implementation is a document-scoped Ask AI feature:
+The current implementation is the Ask AI feature described in [Ask AI](ask-ai.md):
 
-- The owner explicitly enables AI for an uploaded document.
-- The Laravel API checks the owner session, CSRF, ownership, readiness, quota, and rate limits.
-- The API calls the internal TypeScript AI service; the browser never calls that service directly.
-- The AI service extracts and chunks content, creates embeddings, retrieves relevant chunks, and streams cited answers.
-- Conversations and ingestion state are owned by the API database. Chunks and AI usage events are owned by the AI database.
-- Document, request, and owner deletion is propagated to the AI service through the deletion outbox.
+- Owners can ask questions across ready documents in one request; the UI also supports a conversation for an individual uploaded document.
+- The owner explicitly enables ingestion for a document before its content is sent for indexing.
+- The Laravel API authenticates the owner, enforces CSRF on writes, checks ownership and readiness, and applies question quotas and rate limits.
+- The browser calls the Laravel API only. The API calls the internal TypeScript AI service over authenticated HTTP.
+- The AI service downloads the authorized file through a short-lived URL, extracts and chunks content, creates embeddings, retrieves relevant chunks, and streams answers with citation references.
+- Conversations, question counts, ingestion state, and the AI deletion outbox are owned by the Laravel database. Chunks, deletion records, and AI usage events are owned by the AI database.
+- Document, request, and owner deletion is propagated to the AI service through the outbox.
+
+The current assistant does not yet have a general tool registry, multi-step tool execution, or MCP support. Its existing citation checks validate citation references; they are not a claim-by-claim semantic proof of every statement.
 
 See [Ask AI](ask-ai.md) for the current endpoints, data model, ingestion lifecycle, provider configuration, retrieval behavior, and security details.
 
@@ -47,45 +50,60 @@ See [Ask AI](ask-ai.md) for the current endpoints, data model, ingestion lifecyc
 The application remains the entry point and owns authentication, authorization, document access, and business rules. The AI Orchestrator coordinates the AI work and delegates to capabilities.
 
 ```text
-Sendocs Application
-  Documents · Knowledge · Assistant
-                |
-                v
-          AI Orchestrator
-     Context · Planning · Tool selection
-                |
-        +-------+-------+
-        |       |       |
-        v       v       v
-       RAG    Tools    MCP
-     Retrieve Native  External
-     knowledge actions connectivity
-        |       |       |
-        +-------+-------+
-                |
-                v
-       Existing domain services
-    Documents · Storage · Permissions
-                |
-                v
-             Database
+Owner / external MCP client
+          |
+          v
+     Sendocs Application
+  Web UI -> Laravel API
+          |  auth, CSRF, ownership,
+          |  quotas, document lifecycle
+          |
+          | authenticated internal HTTP
+          v
+       AI Service
+    AI Orchestrator
+  context, model, execution
+          |
+     +----+---------+
+     |              |
+     v              v
+    RAG        Tool Registry
+ retrieval     + Executor
+     |              |
+     |        +-----+------+
+     |        |            |
+     |        v            v
+     |   AI capabilities  Laravel internal
+     |                    tool/API contracts
+     |                         |
+     +-------------------------+
+                               v
+                    Existing domain services
+                    documents, storage, access
+
+ External MCP client <-> MCP Server adapter
+                         (exposes approved tools)
+
+ External MCP servers <-> MCP Client adapter
+                         (imports approved tools)
 ```
 
-The diagram describes logical responsibilities, not a requirement to deploy each box as a separate service. Initially, the orchestrator and its capabilities should live in the existing TypeScript AI service where practical. MCP protocol adapters may be separate entry points, but should reuse the same execution contracts.
+This is a logical architecture, not a deployment diagram. The existing TypeScript AI service is the intended home for the orchestrator, RAG capability, shared tool registry, and execution coordinator. The Laravel API remains the authenticated application boundary and source of truth for owner identity, document metadata, access checks, and business operations. When a tool needs Laravel-owned behavior, its handler must call a deliberately defined, authenticated internal API contract; TypeScript code must not reach into Laravel classes or its database. RAG operations remain in the AI service. MCP server and client adapters expose or consume the shared tool contract; they do not implement document business logic.
 
 ### Application and API
 
 The Laravel API remains responsible for:
 
-- Authenticating the owner and enforcing CSRF on cookie-authenticated requests.
+- Authenticating the owner through the existing session-cookie flow and enforcing CSRF on writes.
 - Authorizing access to requests and documents before AI work begins.
-- Resolving the exact documents the current owner may use.
-- Enforcing application-level quotas and rate limits.
-- Supplying trusted owner and resource scope to the AI service.
-- Persisting conversations and relaying streamed events.
+- Resolving the exact document ids and short-lived file URLs the AI service may use.
+- Enforcing application-level question quotas and rate limits.
+- Supplying trusted owner and resource scope to the AI service over the existing service-token-protected connection.
+- Persisting conversations and question counts, and relaying streamed events.
 - Owning document lifecycle and deletion propagation.
+- Providing any future Laravel-owned tool operation through an explicit internal API contract with its own validation and authorization.
 
-The browser must not receive the internal AI service token or call internal AI endpoints directly.
+The browser must not receive the internal AI service token, file storage keys, or call internal AI endpoints directly.
 
 ### AI Orchestrator
 
@@ -159,7 +177,7 @@ A tool definition should contain:
 - Required permission and resource-scope rules.
 - Execution limits and a predictable result shape.
 
-Tool handlers must call existing domain services or the knowledge capability. They must not duplicate document access, storage, authorization, or business rules.
+Tool handlers must call either an AI-service capability (such as RAG) or an authenticated internal Laravel API contract. They must not access Laravel's database, instantiate PHP domain services from TypeScript, or duplicate document access, storage, authorization, or business rules. Internal API contracts for new tool operations must be designed and documented before those tools are registered.
 
 The model may propose a tool call, but it never grants permission. The server validates arguments, resolves resources, authorizes the current caller, and only then executes the handler.
 
@@ -171,11 +189,11 @@ MCP is the interoperability layer around the tool system. It is a protocol, not 
 
 The server exposes selected Sendocs capabilities to external MCP clients. It should reuse the same tool definitions, execution handlers, authorization rules, and limits as the internal assistant.
 
-Start with read-only capabilities such as document search, metadata lookup, document reading, knowledge search, and cited Q&A. The server must authenticate the connecting client and derive the owner scope from verified credentials; it must never trust an owner id supplied as a tool argument.
+Start with read-only capabilities such as document search, metadata lookup, document reading, knowledge search, and cited Q&A. Authentication for external MCP clients is not implemented or decided yet. The current owner API uses same-origin session cookies and CSRF; it does not currently provide general-purpose API tokens for external clients. Choose and document an MCP authentication flow before exposing the server. The server must derive owner scope from verified credentials and must never trust an owner id supplied as a tool argument.
 
 **MCP client**
 
-The client lets Sendocs connect to external MCP servers and make their approved tools available to the orchestrator. External tools are untrusted integrations: discover and validate their schemas, require explicit connection and tool approval, and execute them under the current request's limits.
+The client lets Sendocs connect to explicitly configured external MCP servers and make approved remote tools available to the orchestrator through the same execution policy. External tools are untrusted integrations: validate their advertised schemas, require explicit connection and tool approval, keep credentials server-side, and execute them under the current request's limits. No MCP client or connection-management feature exists today.
 
 MCP client support should follow the internal tool system and MCP server. It is not required for the first tool-calling milestone.
 
@@ -252,9 +270,9 @@ Keep existing data ownership:
 | File contents | Private object storage |
 | Provider and MCP credentials | Server-side configuration or dedicated secret storage |
 
-The AI service receives only the identifiers and scope needed for an operation. It must not become a second source of truth for document metadata or permissions.
+The AI service receives the trusted owner/request/document identifiers and scope from the API. During ingestion, it also receives a short-lived URL for the specific authorized file; it must never receive or persist the underlying storage key. It must not become a second source of truth for document metadata or permissions.
 
-The services continue to communicate over authenticated HTTP. Do not introduce cross-database writes or let MCP clients access either database directly.
+The services continue to communicate over authenticated HTTP. Do not introduce cross-database writes or let MCP clients access either database directly. Future tools that need Laravel-owned data or actions must go through internal API contracts rather than direct database access.
 
 ## Extending the System
 
@@ -270,7 +288,7 @@ The services continue to communicate over authenticated HTTP. Do not introduce c
 
 1. Identify the existing domain service that owns the operation.
 2. Define a stable tool name, description, and input schema.
-3. Implement a handler that delegates to that service.
+3. Implement a handler that delegates to an AI-service capability or calls a documented internal Laravel API contract.
 4. Declare required permissions and resource scope.
 5. Add tests for valid input, invalid input, denied access, missing resources, limits, and failures.
 6. Register the tool for the internal orchestrator.
@@ -300,9 +318,8 @@ Do not build a general autonomous agent, workflow engine, or marketplace as part
 
 ## Open Questions
 
-- Should the first orchestrator implementation live entirely in the existing AI service, or should any coordination remain in Laravel?
 - Which tool-call and structured-output capabilities should be required from a model provider versus handled through provider-specific adapters?
-- What authentication mechanism should MCP clients use for local development and remote deployments?
+- Which MCP authentication mechanism should external clients use, given that the current owner API is cookie-based and has no general-purpose API-token flow?
 - Which operations, if any, should eventually support writes, and what confirmation should each require?
 - When should conversation context move beyond the current per-document history model?
 
