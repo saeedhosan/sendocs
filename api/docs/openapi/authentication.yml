@@ -55,7 +55,7 @@ paths:
       operationId: logoutOwner
       summary: Sign out and invalidate the session.
       description: Deletes the session; the old cookie no longer works.
-      security: [{ sessionCookie: [] }, { csrfToken: [] }]
+      security: [{ sessionCookie: [], csrfToken: [] }]
       x-rate-limit: { limit: 120, window: 60, key: user }
       responses:
         "204":
@@ -132,7 +132,7 @@ paths:
       operationId: changePassword
       summary: Change the signed-in owner's password.
       description: Revokes other sessions. Google-only accounts are unsupported.
-      security: [{ sessionCookie: [] }, { csrfToken: [] }]
+      security: [{ sessionCookie: [], csrfToken: [] }]
       x-rate-limit: { limit: 120, window: 60, key: user }
       requestBody:
         required: true
@@ -191,7 +191,7 @@ paths:
       operationId: resendVerification
       summary: Resend the verification email.
       description: Queued for delivery.
-      security: [{ sessionCookie: [] }, { csrfToken: [] }]
+      security: [{ sessionCookie: [], csrfToken: [] }]
       x-rate-limit: { limit: 5, window: 3600, key: user }
       responses:
         "202":

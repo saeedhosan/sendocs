@@ -8,7 +8,7 @@ paths:
         Returns the hosted Checkout URL. The response grants nothing: the plan
         changes only after a verified webhook. The first checkout creates the
         Stripe customer; later ones reuse it.
-      security: [{ sessionCookie: [] }, { csrfToken: [] }]
+      security: [{ sessionCookie: [], csrfToken: [] }]
       x-rate-limit: { limit: 10, window: 60, key: user }
       requestBody:
         required: true
@@ -55,7 +55,7 @@ paths:
         Plan changes, cancellation, resuming, payment methods, and invoices are
         handled there; the changes reach Sendocs as verified webhooks. Opening
         the portal changes nothing.
-      security: [{ sessionCookie: [] }, { csrfToken: [] }]
+      security: [{ sessionCookie: [], csrfToken: [] }]
       x-rate-limit: { limit: 10, window: 60, key: user }
       responses:
         "200":

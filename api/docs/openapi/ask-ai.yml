@@ -15,7 +15,7 @@ paths:
         Retries are limited per document; over the limit, the 429 code is
         `ai_retry_limited` and its message says when to try again.
         Other owners' requests and items without a document return the same 404.
-      security: [{ sessionCookie: [] }, { csrfToken: [] }]
+      security: [{ sessionCookie: [], csrfToken: [] }]
       x-rate-limit: { limit: 120, window: 60, key: user }
       responses:
         "200":
@@ -74,7 +74,7 @@ paths:
       operationId: clearDocumentConversation
       summary: Clear the saved Ask AI conversation of one document.
       description: Permanently deletes its messages. Used questions still count toward the monthly quota.
-      security: [{ sessionCookie: [] }, { csrfToken: [] }]
+      security: [{ sessionCookie: [], csrfToken: [] }]
       x-rate-limit: { limit: 120, window: 60, key: user }
       responses:
         "204":

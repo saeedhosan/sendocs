@@ -307,9 +307,8 @@ components:
         name: { type: string, maxLength: 120 }
         email: { $ref: "#/components/schemas/Email" }
         pictureUrl:
-          type: string
+          type: [string, "null"]
           format: uri
-          nullable: true
           description: |
             Optional Google-hosted profile image URL returned only by the successful OAuth callback.
             All other session responses return null. Sendocs never persists this URL or image data.

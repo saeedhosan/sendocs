@@ -136,7 +136,7 @@ paths:
       description: Deletes the session; the old cookie no longer works.
       security:
         - sessionCookie: []
-        - csrfToken: []
+          csrfToken: []
       x-rate-limit:
         limit: 120
         window: 60
@@ -241,7 +241,7 @@ paths:
       description: Revokes other sessions. Google-only accounts are unsupported.
       security:
         - sessionCookie: []
-        - csrfToken: []
+          csrfToken: []
       x-rate-limit:
         limit: 120
         window: 60
@@ -324,7 +324,7 @@ paths:
       description: Queued for delivery.
       security:
         - sessionCookie: []
-        - csrfToken: []
+          csrfToken: []
       x-rate-limit:
         limit: 5
         window: 3600
@@ -570,7 +570,7 @@ paths:
         Other owners' requests and items without a document return the same 404.
       security:
         - sessionCookie: []
-        - csrfToken: []
+          csrfToken: []
       x-rate-limit:
         limit: 120
         window: 60
@@ -661,7 +661,7 @@ paths:
       description: Permanently deletes its messages. Used questions still count toward the monthly quota.
       security:
         - sessionCookie: []
-        - csrfToken: []
+          csrfToken: []
       x-rate-limit:
         limit: 120
         window: 60
@@ -813,7 +813,7 @@ paths:
       description: Returns the magic link once. Request quota and item limits depend on the owner's current plan.
       security:
         - sessionCookie: []
-        - csrfToken: []
+          csrfToken: []
       x-rate-limit:
         limit: 120
         window: 60
@@ -885,7 +885,7 @@ paths:
       description: Invalidates the magic link and schedules stored-file cleanup. This action is irreversible.
       security:
         - sessionCookie: []
-        - csrfToken: []
+          csrfToken: []
       x-rate-limit:
         limit: 120
         window: 60
@@ -912,7 +912,7 @@ paths:
       description: Idempotent and permanent. The owner can still view the request and files; the link cannot be restored.
       security:
         - sessionCookie: []
-        - csrfToken: []
+          csrfToken: []
       x-rate-limit:
         limit: 120
         window: 60
@@ -944,7 +944,7 @@ paths:
       description: The item returns to `waiting`, so derived progress may decrease. Foreign items and items without a file return `404`.
       security:
         - sessionCookie: []
-        - csrfToken: []
+          csrfToken: []
       x-rate-limit:
         limit: 120
         window: 60
@@ -1004,7 +1004,7 @@ paths:
       description: Requires the password and email confirmation. Account deletion is blocked until any paid subscription has ended and the account is on the Free plan. Metadata is deleted immediately; stored files are cleaned up afterwards.
       security:
         - sessionCookie: []
-        - csrfToken: []
+          csrfToken: []
       x-rate-limit:
         limit: 120
         window: 60
@@ -1087,7 +1087,7 @@ paths:
         Stripe customer; later ones reuse it.
       security:
         - sessionCookie: []
-        - csrfToken: []
+          csrfToken: []
       x-rate-limit:
         limit: 10
         window: 60
@@ -1148,7 +1148,7 @@ paths:
         the portal changes nothing.
       security:
         - sessionCookie: []
-        - csrfToken: []
+          csrfToken: []
       x-rate-limit:
         limit: 10
         window: 60
@@ -1620,9 +1620,10 @@ components:
         email:
           $ref: '#/components/schemas/Email'
         pictureUrl:
-          type: string
+          type:
+            - string
+            - 'null'
           format: uri
-          nullable: true
           description: |
             Optional Google-hosted profile image URL returned only by the successful OAuth callback.
             All other session responses return null. Sendocs never persists this URL or image data.
@@ -1788,9 +1789,10 @@ components:
           minimum: 1
           maximum: 20
         lastActivityAt:
-          type: string
+          type:
+            - string
+            - 'null'
           format: date-time
-          nullable: true
           description: Newest upload on this request, or null when nothing has been uploaded.
         expiresAt:
           type: string
@@ -1886,9 +1888,10 @@ components:
           minimum: 1
           maximum: 20
         lastActivityAt:
-          type: string
+          type:
+            - string
+            - 'null'
           format: date-time
-          nullable: true
           description: Latest upload, or null if none.
         createdAt:
           type: string
@@ -1897,9 +1900,10 @@ components:
           type: string
           format: date-time
         revokedAt:
-          type: string
+          type:
+            - string
+            - 'null'
           format: date-time
-          nullable: true
     RequestPage:
       type: object
       required:
@@ -1912,8 +1916,9 @@ components:
           items:
             $ref: '#/components/schemas/RequestSummary'
         nextCursor:
-          type: string
-          nullable: true
+          type:
+            - string
+            - 'null'
           description: Null on the last page.
     CreateRequestInput:
       type: object
@@ -1968,9 +1973,10 @@ components:
           type: string
           format: date-time
         downloadUrl:
-          type: string
+          type:
+            - string
+            - 'null'
           format: uri
-          nullable: true
           description: |
             Presigned object-storage URL, valid for five minutes and served with
             `attachment` and `nosniff`. Null when the item has no document.
@@ -2039,9 +2045,10 @@ components:
           minimum: 1
           maximum: 20
         lastActivityAt:
-          type: string
+          type:
+            - string
+            - 'null'
           format: date-time
-          nullable: true
         createdAt:
           type: string
           format: date-time
@@ -2049,9 +2056,10 @@ components:
           type: string
           format: date-time
         revokedAt:
-          type: string
+          type:
+            - string
+            - 'null'
           format: date-time
-          nullable: true
         items:
           type: array
           minItems: 1
@@ -2128,9 +2136,10 @@ components:
               type: integer
               minimum: 0
             resetsAt:
-              type: string
+              type:
+                - string
+                - 'null'
               format: date-time
-              nullable: true
               description: Null for the non-resetting Free lifetime quota.
         storage:
           type: object
@@ -2176,9 +2185,10 @@ components:
             cancelAtPeriodEnd:
               type: boolean
             currentPeriodEnd:
-              type: string
+              type:
+                - string
+                - 'null'
               format: date-time
-              nullable: true
               description: Renewal date, or the date access ends when canceling. Null on Free.
     StartCheckoutInput:
       type: object
