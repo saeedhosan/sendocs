@@ -499,7 +499,7 @@ Use **Laravel Cashier (Stripe)** for subscriptions, customers, Checkout, and web
 
 ## TD-011 - AI Service and Embedding Storage
 
-**Status:** Proposed  
+**Status:** Accepted  
 **Date:** 2026-12-20
 
 ### Context
