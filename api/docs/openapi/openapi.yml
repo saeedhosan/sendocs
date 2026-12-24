@@ -36,10 +36,16 @@ info:
     the sniffed type must agree with the file extension.
 
 servers:
-  - url: https://api-sendocs.saeedhosan.com
+  - url: https://sendocs.app
     description: Live API base URL.
   - url: http://127.0.0.1:8000
     description: Local API base URL.
+  - url: "{baseUrl}"
+    description: Custom API base URL.
+    variables:
+      baseUrl:
+        default: http://localhost:8000
+        description: Scheme and host of your API, without a trailing slash.
 
 tags:
   - name: Health Check
