@@ -375,6 +375,7 @@ test('sends only the session owners documents and ignores ids in the payload', f
         'ownerId'     => $owner->getKey(),
         'documentIds' => [$documentId],
         'question'    => 'What is the invoice total?',
+        'history'     => [],
     ]);
 });
 

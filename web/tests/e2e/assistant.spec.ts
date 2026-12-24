@@ -53,6 +53,7 @@ function sse(events: [string, unknown][]): string {
 /** An owner with one uploaded file, which is ready soon after the first question. */
 async function openRequest(page: Page, answer: [string, unknown][]) {
   let enabled = false
+  let saved: unknown[] = []
 
   await page.route(`**${storageUrl}`, (route) =>
     route.fulfill({
@@ -69,9 +70,27 @@ async function openRequest(page: Page, answer: [string, unknown][]) {
     enabled = true
     return route.fulfill({ json: { documentId: 'd1', qaStatus: 'pending' } })
   })
-  await page.route('**/api/v1/requests/r1/questions', (route) =>
-    route.fulfill({ contentType: 'text/event-stream', body: sse(answer) }),
-  )
+  await page.route('**/api/v1/requests/r1/questions', (route) => {
+    saved = [
+      {
+        id: 'm1',
+        question: route.request().postDataJSON().question,
+        answer: 'The closing balance is $4,210.55 [1].',
+        status: 'answered',
+        citations: [found[1]?.[1]],
+        createdAt: '2026-06-01T10:00:00Z',
+      },
+    ]
+    return route.fulfill({ contentType: 'text/event-stream', body: sse(answer) })
+  })
+  await page.route('**/api/v1/requests/r1/items/i1/conversation', (route) => {
+    if (route.request().method() === 'DELETE') {
+      saved = []
+      return route.fulfill({ status: 204 })
+    }
+
+    return route.fulfill({ json: { data: saved, nextCursor: null } })
+  })
 
   await page.goto('/requests/r1')
 }
@@ -119,6 +138,29 @@ test('closing the chat keeps its answer', async ({ page }) => {
   await expect(page.getByText('The closing balance is $4,210.55 [1].')).toBeVisible()
 })
 
+test('the chat is back after a reload, until it is cleared', async ({ page }) => {
+  await openRequest(page, found)
+  await ask(page, 'What is the closing balance?')
+  await expect(page.getByRole('button', { name: source })).toBeVisible()
+
+  await page.reload()
+  await page.getByRole('button', { name: 'Ask AI about Bank statement' }).click()
+  await expect(page.getByText('What is the closing balance?')).toBeVisible()
+  await expect(page.getByRole('button', { name: source })).toBeVisible()
+
+  await page.getByRole('button', { name: 'Clear chat' }).click()
+  await page
+    .getByRole('dialog', { name: 'Clear this chat?' })
+    .getByRole('button', { name: 'Clear chat' })
+    .click()
+  await expect(page.getByText(/^Ask anything about this file/)).toBeVisible()
+
+  await page.reload()
+  await page.getByRole('button', { name: 'Ask AI about Bank statement' }).click()
+  await expect(page.getByText(/^Ask anything about this file/)).toBeVisible()
+  await expect(page.getByText('What is the closing balance?')).toHaveCount(0)
+})
+
 test('a question the file does not answer shows not found', async ({ page }) => {
   await openRequest(page, [
     ['done', { found: false, citations: [], message: 'This file does not name a landlord.' }],
@@ -159,5 +201,5 @@ test('the client portal shows no trace of Ask AI', async ({ page }) => {
 
   await expect(page.getByText('All documents received')).toBeVisible()
   await expect(page.getByText(/\bAI\b/)).toHaveCount(0)
-  expect(requested.filter((path) => /\/api\/.*\/(assistant|questions)/.test(path))).toEqual([])
+  expect(requested.filter((path) => /\/api\/.*\/(assistant|questions|conversation)/.test(path))).toEqual([])
 })

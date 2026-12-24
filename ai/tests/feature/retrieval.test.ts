@@ -74,7 +74,7 @@ describe('searchChunks', () => {
     const target = scope()
     const documentId = await store(target, [0.4, 0.9, 0.5, 0.95, 0.6, 0.7, 0.8, 0.85, 0.65, 0.75])
 
-    const hits = await searchChunks(target, question, options([documentId]))
+    const hits = await searchChunks(target, [question], options([documentId]))
 
     expect(hits.map((hit) => hit.score.toFixed(2))).toEqual(['0.95', '0.90', '0.85', '0.80', '0.75', '0.70', '0.65', '0.60'])
     expect(hits[0]).toMatchObject({ documentId, page: 4, position: 4, content: 'Score 0.95' })
@@ -84,7 +84,7 @@ describe('searchChunks', () => {
     const target = scope()
     const documentId = await store(target, [0.1, 0.29, 0.3, 0.8])
 
-    const hits = await searchChunks(target, question, options([documentId]))
+    const hits = await searchChunks(target, [question], options([documentId]))
 
     expect(hits.map((hit) => hit.content)).toEqual(['Score 0.8', 'Score 0.3'])
   })
@@ -93,7 +93,7 @@ describe('searchChunks', () => {
     const target = scope()
     const documentId = await store(target, [0.05, 0.1, 0.2])
 
-    expect(await searchChunks(target, question, options([documentId]))).toEqual([])
+    expect(await searchChunks(target, [question], options([documentId]))).toEqual([])
   })
 
   it('never returns another owner’s chunks, even for the same ids', async () => {
@@ -101,14 +101,14 @@ describe('searchChunks', () => {
     const theirs = { ...scope(), requestId: mine.requestId }
     const theirDocument = await store(theirs, [0.99])
 
-    expect(await searchChunks(mine, question, options([theirDocument]))).toEqual([])
+    expect(await searchChunks(mine, [question], options([theirDocument]))).toEqual([])
   })
 
   it('never returns chunks of another request of the same owner', async () => {
     const mine = scope()
     const otherDocument = await store(scope(mine.ownerId), [0.99])
 
-    expect(await searchChunks(mine, question, options([otherDocument]))).toEqual([])
+    expect(await searchChunks(mine, [question], options([otherDocument]))).toEqual([])
   })
 
   it('reads only the documents the API listed as ready', async () => {
@@ -116,7 +116,7 @@ describe('searchChunks', () => {
     const listed = await store(target, [0.6])
     await store(target, [0.99])
 
-    const hits = await searchChunks(target, question, options([listed]))
+    const hits = await searchChunks(target, [question], options([listed]))
 
     expect(hits.map((hit) => hit.documentId)).toEqual([listed])
   })
@@ -125,11 +125,11 @@ describe('searchChunks', () => {
     const target = scope()
     const old = await store(target, [0.99], 'other/old-model')
 
-    expect(await searchChunks(target, question, options([old]))).toEqual([])
+    expect(await searchChunks(target, [question], options([old]))).toEqual([])
   })
 
   it('returns nothing for an empty document list', async () => {
-    expect(await searchChunks(scope(), question, options([]))).toEqual([])
+    expect(await searchChunks(scope(), [question], options([]))).toEqual([])
   })
 })
 
@@ -146,6 +146,27 @@ describe('retrieve', () => {
 
     expect(embedding.doEmbedCalls.flatMap((call) => call.values)).toEqual(['When is rent due?'])
     expect(hits.map((hit) => hit.content)).toEqual(['Score 0.9', 'Score 0.75'])
+  })
+
+  it('also searches a follow-up together with the questions before it', async () => {
+    const embedding = useEmbeddings()
+    const target = scope()
+    const documentIds = [await store(target, [0.9])]
+    const turn = (question: string) => ({ question, answer: 'An earlier answer.' })
+
+    await retrieve({ ...target, documentIds, question: 'And in May?', history: [turn('Old?'), turn('Rent in June?'), turn('Is it late?')] })
+
+    expect(embedding.doEmbedCalls.flatMap((call) => call.values)).toEqual(['And in May?', 'Rent in June?\nIs it late?\nAnd in May?'])
+  })
+
+  it('scores a chunk by its closest question vector', async () => {
+    const target = scope()
+    const documentId = await store(target, [0.9])
+    const unrelated = question.map((_, index) => (index === 5 ? 1 : 0))
+
+    const hits = await searchChunks(target, [unrelated, question], options([documentId]))
+
+    expect(hits[0]?.score).toBeCloseTo(0.9)
   })
 
   it('keeps weak matches when one file is searched', async () => {

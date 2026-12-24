@@ -1,10 +1,13 @@
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { SavedMessage } from '@/features/assistant/api'
 import { AskAiPanel } from '@/features/assistant/components/AskAiPanel'
 
 const fetchMock = vi.fn<typeof fetch>()
+/** Loads and clears the saved chat; every other call goes to `fetchMock`. */
+const conversationMock = vi.fn<typeof fetch>()
 let stream: ReadableStreamDefaultController<Uint8Array>
 
 const onOpenCitation = vi.fn()
@@ -61,7 +64,35 @@ async function ask(question = 'What is the total?') {
   return user
 }
 
+function saved(id: string, overrides: Partial<SavedMessage> = {}): SavedMessage {
+  return {
+    id,
+    question: `Question ${id}`,
+    answer: `Answer ${id}`,
+    status: 'answered',
+    citations: [],
+    createdAt: '2026-06-01T11:00:00Z',
+    ...overrides,
+  }
+}
+
+function savedChat(data: SavedMessage[], nextCursor: string | null = null) {
+  return new Response(JSON.stringify({ data, nextCursor }))
+}
+
+function openChat() {
+  render(
+    <MemoryRouter>
+      <Chat />
+    </MemoryRouter>,
+  )
+
+  return userEvent.setup()
+}
+
 beforeEach(() => {
+  conversationMock.mockReset()
+  conversationMock.mockImplementation(async () => savedChat([]))
   fetchMock.mockReset()
   fetchMock.mockImplementation(
     async () =>
@@ -73,7 +104,8 @@ beforeEach(() => {
         }),
       ),
   )
-  vi.stubGlobal('fetch', fetchMock)
+  vi.stubGlobal('fetch', ((url, init) =>
+    String(url).includes('/conversation') ? conversationMock(url, init) : fetchMock(url, init)) as typeof fetch)
 })
 
 afterEach(() => {
@@ -150,6 +182,9 @@ describe('Ask AI chat', () => {
     await user.click(screen.getByRole('button', { name: 'Try again' }))
     expect(fetchMock).toHaveBeenCalledTimes(2)
     expect(fetchMock.mock.calls[1]?.[1]?.body).toBe('{"question":"What is the total?","itemId":"i1"}')
+    // The new attempt takes the place of the incomplete one.
+    expect(screen.getAllByText('What is the total?')).toHaveLength(1)
+    expect(screen.queryByText('It is')).not.toBeInTheDocument()
   })
 
   it('links to billing when the question quota is used up', async () => {
@@ -183,6 +218,95 @@ describe('Ask AI chat', () => {
   })
 })
 
+describe('Saved chat', () => {
+  it('shows the earlier questions and continues from them', async () => {
+    const citation = { n: 1, itemId: 'i1', itemLabel: 'Bank statement', originalName: 'i1.pdf', page: 2 }
+    conversationMock.mockImplementation(async () =>
+      savedChat([
+        saved('a', { answer: 'It is $120 [1].', citations: [citation] }),
+        saved('b', { status: 'not_found', answer: '' }),
+        saved('c', { status: 'incomplete', answer: 'It was' }),
+      ]),
+    )
+    const user = openChat()
+
+    expect(await screen.findByText('It is $120 [1].')).toBeInTheDocument()
+    expect(conversationMock.mock.calls[0]?.[0]).toBe('/api/v1/requests/r1/items/i1/conversation')
+    expect(screen.getByRole('button', { name: /^Download \[1\]/ })).toBeInTheDocument()
+    expect(screen.getByText(/^I couldn’t find an answer/)).toBeInTheDocument()
+    expect(screen.getByText(/This answer is incomplete/)).toBeInTheDocument()
+    expect(fetchMock).not.toHaveBeenCalled()
+
+    await user.type(screen.getByLabelText('Your question'), 'And in May?{Enter}')
+    await emit('token', { text: 'New answer' })
+    expect(screen.getByText('It is $120 [1].')).toBeInTheDocument()
+    expect(screen.getByText('New answer')).toBeInTheDocument()
+  })
+
+  it('replaces a saved incomplete question when it is retried', async () => {
+    conversationMock.mockImplementation(async () =>
+      savedChat([saved('a', { status: 'incomplete', answer: 'It was' }), saved('b')]),
+    )
+    const user = openChat()
+
+    await user.click(await screen.findByRole('button', { name: 'Try again' }))
+    await emit('token', { text: 'Full answer' })
+    expect(screen.getAllByText(/^Question /).map((entry) => entry.textContent)).toEqual([
+      'Question b',
+      'Question a',
+    ])
+    expect(screen.queryByText('It was')).not.toBeInTheDocument()
+  })
+
+  it('loads older questions above the newer ones', async () => {
+    conversationMock.mockImplementation(async (url) =>
+      String(url).endsWith('?cursor=b') ? savedChat([saved('a')]) : savedChat([saved('b')], 'b'),
+    )
+    const user = openChat()
+
+    await user.click(await screen.findByRole('button', { name: 'Show earlier questions' }))
+    expect((await screen.findAllByText(/^Question /)).map((entry) => entry.textContent)).toEqual([
+      'Question a',
+      'Question b',
+    ])
+    expect(screen.queryByRole('button', { name: 'Show earlier questions' })).not.toBeInTheDocument()
+  })
+
+  it('sends nothing until the saved chat has loaded, and can retry loading it', async () => {
+    conversationMock.mockResolvedValueOnce(new Response('{}', { status: 500 }))
+    const user = openChat()
+
+    const retry = await screen.findByRole('button', { name: 'Try again' })
+    await user.type(screen.getByLabelText('Your question'), 'Total?{Enter}')
+    expect(fetchMock).not.toHaveBeenCalled()
+
+    await user.click(retry)
+    expect(await screen.findByText(/^Ask anything about this file/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Send question' })).toBeEnabled()
+  })
+
+  it('clears the chat only after confirmation, and keeps it when that fails', async () => {
+    conversationMock.mockImplementation(async () => savedChat([saved('a')]))
+    const user = openChat()
+    await user.click(await screen.findByRole('button', { name: 'Clear chat' }))
+
+    const dialog = within(await screen.findByRole('dialog', { name: 'Clear this chat?' }))
+    expect(conversationMock).toHaveBeenCalledTimes(1)
+
+    conversationMock.mockResolvedValueOnce(new Response('{}', { status: 500 }))
+    await user.click(dialog.getByRole('button', { name: 'Clear chat' }))
+    expect(await dialog.findByRole('alert')).toBeInTheDocument()
+    expect(screen.getByText('Question a')).toBeInTheDocument()
+
+    conversationMock.mockResolvedValueOnce(new Response(null, { status: 204 }))
+    await user.click(dialog.getByRole('button', { name: 'Clear chat' }))
+    expect(await screen.findByText(/^Ask anything about this file/)).toBeInTheDocument()
+    expect(screen.queryByText('Question a')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Clear chat' })).not.toBeInTheDocument()
+    expect(conversationMock.mock.calls.at(-1)?.[1]?.method).toBe('DELETE')
+  })
+})
+
 describe('Voice prompt', () => {
   class FakeRecognition {
     static current: FakeRecognition
@@ -204,26 +328,29 @@ describe('Voice prompt', () => {
     }
   }
 
-  function open() {
-    return render(
+  async function open() {
+    const view = render(
       <MemoryRouter>
         <Chat />
       </MemoryRouter>,
     )
+    await screen.findByText(/^Ask anything about this file/)
+
+    return view
   }
 
   function press(name: string) {
     fireEvent.click(screen.getByRole('button', { name }))
   }
 
-  it('is not offered where the browser cannot do it', () => {
-    open()
+  it('is not offered where the browser cannot do it', async () => {
+    await open()
     expect(screen.queryByRole('button', { name: 'Use your voice' })).not.toBeInTheDocument()
   })
 
-  it('adds spoken words to the question and sends only when asked to', () => {
+  it('adds spoken words to the question and sends only when asked to', async () => {
     vi.stubGlobal('webkitSpeechRecognition', FakeRecognition)
-    open()
+    await open()
     const input = screen.getByLabelText('Your question')
     fireEvent.change(input, { target: { value: 'Tell me' } })
     press('Use your voice')
@@ -244,9 +371,9 @@ describe('Voice prompt', () => {
     )
   })
 
-  it('ignores late words once the question is sent, edited, or closed', () => {
+  it('ignores late words once the question is sent, edited, or closed', async () => {
     vi.stubGlobal('SpeechRecognition', FakeRecognition)
-    const { unmount } = open()
+    const { unmount } = await open()
     const input = screen.getByLabelText('Your question')
     press('Use your voice')
     FakeRecognition.current.hear('the total')
@@ -268,9 +395,9 @@ describe('Voice prompt', () => {
     ['not-allowed', /^Allow the microphone/],
     ['no-speech', /^I didn’t hear anything/],
     ['network', /^Voice input isn’t working/],
-  ])('explains a %s error', (error, message) => {
+  ])('explains a %s error', async (error, message) => {
     vi.stubGlobal('SpeechRecognition', FakeRecognition)
-    open()
+    await open()
     press('Use your voice')
     act(() => {
       FakeRecognition.current.onerror?.({ error })

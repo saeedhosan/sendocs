@@ -105,6 +105,7 @@ describe('POST /v1/answer', () => {
     ['an empty question', { question: '   ' }],
     ['a question over 500 characters', { question: 'a'.repeat(501) }],
     ['a document id that is not a UUID', { documentIds: ['nope'] }],
+    ['a malformed earlier turn', { history: [{ question: 'Rent?' }] }],
     ['an unknown field', { model: 'gpt-expensive' }],
   ])('rejects %s', async (_name, overrides) => {
     const response = await ask(payload(overrides))
@@ -130,11 +131,33 @@ describe('POST /v1/answer', () => {
     ])
   })
 
-  it('answers not found without a chat call when nothing matches', async () => {
+  it('gives the chat model the earlier conversation, without streaming it back', async () => {
+    const documentId = await store(scope, 'Rent is due on the 1st of each month.')
+
+    const response = await ask(payload({ documentIds: [documentId], history: [{ question: 'How much is rent?', answer: 'It is $900 [2].' }] }))
+
+    expect(events(response.body).at(-1)).toEqual({ event: 'done', data: { found: true, citations: [1] } })
+    expect(response.body).not.toContain('$900')
+    expect(JSON.stringify(chat.doStreamCalls[0]?.prompt)).toContain('It is $900.')
+  })
+
+  it('never answers when nothing matches', async () => {
     const response = await ask(payload())
 
-    expect(events(response.body)).toEqual([{ event: 'done', data: { found: false, citations: [] } }])
+    expect(events(response.body)).toEqual([
+      { event: 'stage', data: { stage: 'thinking' } },
+      { event: 'done', data: { found: false, citations: [] } },
+    ])
     expect(chat.doStreamCalls).toHaveLength(0)
+  })
+
+  it('sends no other owner’s text when nothing matches', async () => {
+    const theirs = await store({ ownerId: randomUUID(), requestId: scope.requestId }, 'Their secret.')
+
+    await ask(payload({ documentIds: [theirs] }))
+
+    expect(chat.doGenerateCalls).toHaveLength(1)
+    expect(JSON.stringify(chat.doGenerateCalls[0]?.prompt)).not.toContain('Their secret.')
   })
 
   it('never answers from another owner’s chunks, even with their document id', async () => {
@@ -142,7 +165,10 @@ describe('POST /v1/answer', () => {
 
     const response = await ask(payload({ documentIds: [theirs] }))
 
-    expect(events(response.body)).toEqual([{ event: 'done', data: { found: false, citations: [] } }])
+    expect(events(response.body)).toEqual([
+      { event: 'stage', data: { stage: 'thinking' } },
+      { event: 'done', data: { found: false, citations: [] } },
+    ])
     expect(chat.doStreamCalls).toHaveLength(0)
   })
 

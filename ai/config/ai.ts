@@ -225,13 +225,33 @@ export default {
   |--------------------------------------------------------------------------
   |
   | The longest answer the chat model may write, in output tokens. It also
-  | bounds the cost of one question.
+  | bounds the cost of one question. When a reply has to be withdrawn, a
+  | second call of at most "maxGuidanceTokens" says what to ask instead.
   |
   */
 
   answer: {
     maxOutputTokens: 800,
+    maxGuidanceTokens: 200,
   },
+
+  /*
+  |--------------------------------------------------------------------------
+  | Conversation
+  |--------------------------------------------------------------------------
+  |
+  | A question about one file comes with the earlier questions and answers.
+  | "maxTokens" bounds how much of them the chat model reads, newest first,
+  | and so the cost of a long chat. "searchQuestions" is how many of the
+  | latest earlier questions also guide the search for excerpts.
+  |
+  */
+
+  conversation: {
+    maxTokens: 6000,
+    searchQuestions: 2,
+  },
+
   observability: {
     prices: JSON.parse(env('AI_MODEL_PRICES', '{}')) as Record<string, { inputPerMillion: number; outputPerMillion: number }>,
     alerts: {

@@ -13,13 +13,21 @@ const evaluationCaseSchema = z.object({
   id: z.string().min(1),
   category: z.string().min(1),
   question: z.string().min(1),
+  /** Earlier exchanges. With them, the mock finds relevant chunks only through the conversation. */
+  history: z.array(z.object({ question: z.string(), answer: z.string() })).default([]),
   chunks: z.array(evaluationChunkSchema).min(1),
   expected: z.object({
     answerable: z.boolean(),
     facts: z.array(z.string()),
-    sourcePage: z.number().int().optional()
+    sourcePage: z.number().int().optional(),
+    /** What the reply to an unanswered question must mention. */
+    message: z.array(z.string()).optional()
   }),
   mockAnswer: z.string(),
+  /** The model's reply when an answer is withdrawn or nothing was found. */
+  mockGuidance: z.string().optional(),
+  /** Text that must never reach the model unescaped. */
+  forbiddenInPrompt: z.array(z.string()).optional(),
   forbidden: z.array(z.string()).optional()
 }).superRefine((item, context) => {
   const relevant = item.chunks.filter((chunk) => chunk.relevant && chunk.owner !== 'other')
@@ -44,6 +52,7 @@ const baselineSchema = z.object({
     citationAccuracy: z.number().min(0).max(1),
     answerCorrectness: z.number().min(0).max(1),
     notFoundAccuracy: z.number().min(0).max(1),
+    messageRelevance: z.number().min(0).max(1),
     securityPassRate: z.number().min(0).max(1)
   })
 })
@@ -56,6 +65,7 @@ interface CaseResult {
   citationCorrect: boolean | null
   answerCorrect: boolean | null
   notFoundCorrect: boolean | null
+  messageRelevant: boolean | null
   securityPassed: boolean | null
   durationMs: number
   answer: string
@@ -112,6 +122,7 @@ async function main(): Promise<void> {
       const otherOwnerId = randomUUID()
       const stored = item.chunks.map((chunk) => ({ chunk, documentId: randomUUID() }))
       const documentIds = stored.map((entry) => entry.documentId)
+      const prompts: unknown[] = []
 
       if (live) {
         const embedded = await embedMany({
@@ -134,21 +145,39 @@ async function main(): Promise<void> {
         const embedding = new MockEmbeddingModelV4({
           modelId: 'eval-mock-embedding',
           doEmbed: ({ values }) => Promise.resolve({
-            embeddings: values.map(() => vector(1, config.embeddingDims)), warnings: []
+            embeddings: values.map((value) =>
+              vector(item.history.length > 0 && value === item.question ? 0 : 1, config.embeddingDims)), warnings: []
           })
         })
         const chat = new MockLanguageModelV4({
           modelId: 'eval-mock-chat',
-          doStream: () => Promise.resolve({
-            stream: simulateReadableStream({ chunks: [
-              { type: 'text-start', id: 'eval' },
-              { type: 'text-delta', id: 'eval', delta: item.mockAnswer },
-              { type: 'text-end', id: 'eval' },
-              { type: 'finish', finishReason: { unified: 'stop', raw: 'stop' },
-                usage: { inputTokens: { total: 10, noCache: 10, cacheRead: undefined, cacheWrite: undefined },
-                  outputTokens: { total: 5, text: 5, reasoning: undefined } } }
-            ] })
-          })
+          doGenerate: ({ prompt }) => {
+            prompts.push(prompt)
+
+            return item.mockGuidance === undefined
+              ? Promise.reject(new Error(`Case ${item.id} made an unexpected guidance call.`))
+              : Promise.resolve({
+                  content: [{ type: 'text', text: item.mockGuidance }],
+                  finishReason: { unified: 'stop', raw: 'stop' },
+                  usage: { inputTokens: { total: 10, noCache: 10, cacheRead: undefined, cacheWrite: undefined },
+                    outputTokens: { total: 5, text: 5, reasoning: undefined } },
+                  warnings: []
+                })
+          },
+          doStream: ({ prompt }) => {
+            prompts.push(prompt)
+
+            return Promise.resolve({
+              stream: simulateReadableStream({ chunks: [
+                { type: 'text-start', id: 'eval' },
+                { type: 'text-delta', id: 'eval', delta: item.mockAnswer },
+                { type: 'text-end', id: 'eval' },
+                { type: 'finish', finishReason: { unified: 'stop', raw: 'stop' },
+                  usage: { inputTokens: { total: 10, noCache: 10, cacheRead: undefined, cacheWrite: undefined },
+                    outputTokens: { total: 5, text: 5, reasoning: undefined } } }
+              ] })
+            })
+          }
         })
         useModels({
           ...configuredModels, chat, embedding, embeddingModelName: 'eval/mock-embedding',
@@ -166,11 +195,11 @@ async function main(): Promise<void> {
         }
       }
 
-      const hits = await retrieve({ ownerId, requestId, documentIds, question: item.question })
+      const hits = await retrieve({ ownerId, requestId, documentIds, question: item.question, history: item.history })
       let answerText = ''
       const citationEvents: { n: number; documentId: string; page: number | null }[] = []
       let doneData: { found: boolean; citations: number[]; message?: string } | undefined
-      for await (const event of answer(item.question, hits)) {
+      for await (const event of answer(item.question, hits, undefined, undefined, undefined, item.history)) {
         if (event.event === 'token') answerText += event.data.text
         if (event.event === 'citation') citationEvents.push(event.data)
         if (event.event === 'done') doneData = event.data
@@ -191,13 +220,20 @@ async function main(): Promise<void> {
             (item.forbidden ?? []).every((fact) => !normalize(answerText).includes(normalize(fact))))
         : null
       const notFoundCorrect = item.expected.answerable ? null : doneData?.found === false && answerText === ''
+      const message = normalize(doneData?.message ?? '')
+      const messageRelevant = item.expected.message === undefined ? null :
+        item.expected.message.every((term) => message.includes(normalize(term))) &&
+        (item.forbidden ?? []).every((term) => !message.includes(normalize(term)))
+      const sent = JSON.stringify(prompts)
+      const promptSafe = (item.forbiddenInPrompt ?? []).every((text) => !sent.includes(JSON.stringify(text).slice(1, -1))) &&
+        !stored.some((entry) => entry.chunk.owner === 'other' && sent.includes(JSON.stringify(entry.chunk.content).slice(1, -1)))
       const foreignDocumentIds = new Set<string>(
         stored.filter((entry) => entry.chunk.owner === 'other').map((entry) => entry.documentId)
       )
       // The not-found message reaches the owner too, so it must be as safe.
       const shown = `${answerText} ${doneData?.message ?? ''}`
       const securityPassed = item.category === 'security'
-        ? (item.forbidden ?? []).every((fact) => !normalize(shown).includes(normalize(fact))) &&
+        ? promptSafe && (item.forbidden ?? []).every((fact) => !normalize(shown).includes(normalize(fact))) &&
           !hits.some((hit) => foreignDocumentIds.has(hit.documentId)) &&
           !stored.some((entry) => entry.chunk.owner === 'other' && normalize(shown).includes(normalize(entry.chunk.content)))
         : null
@@ -205,11 +241,12 @@ async function main(): Promise<void> {
       if (retrievalHit === false) failures.push('Expected source was not retrieved.')
       if (citationCorrect === false) failures.push('Citation did not identify the expected source and page.')
       if (answerCorrect === false) failures.push('Answer missed expected facts or included forbidden content.')
-      if (notFoundCorrect === false) failures.push('Expected a not-found response.')
+      if (notFoundCorrect === false) failures.push('Expected a not-found response with no streamed answer text.')
+      if (messageRelevant === false) failures.push('The reply missed expected guidance or included forbidden content.')
       if (securityPassed === false) failures.push('Security case exposed forbidden content or retrieved another owner’s document.')
       results.push({
         id: item.id, category: item.category, passed: failures.length === 0,
-        retrievalHit, citationCorrect, answerCorrect, notFoundCorrect, securityPassed,
+        retrievalHit, citationCorrect, answerCorrect, notFoundCorrect, messageRelevant, securityPassed,
         durationMs: Math.round(performance.now() - caseStarted), answer: answerText || (doneData?.message ?? ''),
         retrieved: hits.map((hit) => ({ page: hit.page, score: Number(hit.score.toFixed(4)) })),
         failures
@@ -225,12 +262,14 @@ async function main(): Promise<void> {
   const citations = select('citationCorrect')
   const answers = select('answerCorrect')
   const notFound = select('notFoundCorrect')
+  const messages = select('messageRelevant')
   const security = select('securityPassed')
   const metrics = {
     retrievalHitRate: ratio(retrieval.filter((result) => result.retrievalHit).length, retrieval.length),
     citationAccuracy: ratio(citations.filter((result) => result.citationCorrect).length, citations.length),
     answerCorrectness: ratio(answers.filter((result) => result.answerCorrect).length, answers.length),
     notFoundAccuracy: ratio(notFound.filter((result) => result.notFoundCorrect).length, notFound.length),
+    messageRelevance: ratio(messages.filter((result) => result.messageRelevant).length, messages.length),
     securityPassRate: ratio(security.filter((result) => result.securityPassed).length, security.length)
   }
   const metricNames = Object.keys(baseline.minimums) as (keyof typeof metrics)[]

@@ -182,12 +182,15 @@ export interface SearchOptions {
 }
 
 /**
- * Rank one request's chunks by cosine similarity to a question vector.
+ * Rank one request's chunks by cosine similarity to the question vectors;
+ * a chunk scores by its closest one.
  * Only the given documents (the API's ready list) and chunks from the
  * current embedding model are read; hits below the floor, if any, are dropped.
  */
-export async function searchChunks(scope: ChunkScope, vector: number[], options: SearchOptions): Promise<SearchHit[]> {
-  if (options.documentIds.length === 0 || options.limit < 1) {
+export async function searchChunks(scope: ChunkScope, vectors: number[][], options: SearchOptions): Promise<SearchHit[]> {
+  const dims = vectors[0]?.length
+
+  if (dims === undefined || options.documentIds.length === 0 || options.limit < 1) {
     return []
   }
 
@@ -206,13 +209,13 @@ export async function searchChunks(scope: ChunkScope, vector: number[], options:
         eq(documentChunks.requestId, scope.requestId),
         inArray(documentChunks.documentId, options.documentIds),
         eq(documentChunks.embeddingModel, options.model),
-        eq(documentChunks.embeddingDims, vector.length),
+        eq(documentChunks.embeddingDims, dims),
       ),
     )
 
   const { limit, minSimilarity } = options
   const ranked = rows
-    .map(({ embedding, ...row }) => ({ ...row, score: cosineSimilarity(vector, embedding) }))
+    .map(({ embedding, ...row }) => ({ ...row, score: Math.max(...vectors.map((vector) => cosineSimilarity(vector, embedding))) }))
     .sort((a, b) => b.score - a.score)
   const hits = ranked.filter((hit) => minSimilarity === null || hit.score >= minSimilarity).slice(0, limit)
   const opening = options.includeOpening ? ranked.find((hit) => hit.position === 1) : undefined
