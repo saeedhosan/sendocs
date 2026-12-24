@@ -1,0 +1,146 @@
+openapi: 3.1.0
+
+info:
+  title: API documentation
+  version: "1.0.0"
+  summary: Owner session and client magic-link APIs.
+  description: |
+    Owner routes use a session cookie and require `X-CSRF-Token` for state changes.
+    Portal routes use the magic link in the path and set no cookie.
+
+    Errors use `{ "error": { "code": "...", "message": "...", "details": {} } }`.
+    `details` appears only for validation errors.
+
+    ## Limits
+
+    These limits define the API contract.
+
+    | Limit | Value |
+    | --- | --- |
+    | Free request creations | 5 lifetime |
+    | Pro request creations | 25 per billing period |
+    | Max request creations | 100 per billing period |
+    | Free total storage | 250 MB |
+    | Pro total storage | 10 GB |
+    | Max total storage | 50 GB |
+    | Items per request | 1 to 20 maximum; plan limit applies |
+    | Request title | 200 characters |
+    | Item label | 200 characters |
+    | File size | 50 MB absolute maximum; plan limit applies |
+    | Accepted types | PDF, JPEG, PNG, DOCX, XLSX, CSV, TXT |
+    | Page size | `limit` defaults to 20, capped at 100 |
+    | Magic-link expiry | 14 days default, 90 days maximum |
+    | Password length | 8 to 200 characters |
+
+    A type is decided by sniffing the content, never by the `Content-Type` header, and
+    the sniffed type must agree with the file extension.
+
+servers:
+  - url: https://api-sendocs.saeedhosan.com
+    description: Live API base URL.
+  - url: http://127.0.0.1:8000
+    description: Local API base URL.
+
+tags:
+  - name: Health Check
+    description: Check that the application is serving traffic.
+  - name: Authentication
+    description: Register, sign in, sign out, recover a password, and verify an email address.
+  - name: Authorization
+    description: Resolve the current session and the CSRF token that authorizes owner requests.
+  - name: Client Portal
+    description: Open a magic link and upload files without an account.
+  - name: Ask AI Chat
+    description: Enable Ask AI on a document, ask questions, and manage the saved conversation.
+  - name: Requests
+    description: Create, list, view, revoke, and delete requests and their documents.
+  - name: Account
+    description: Update or delete the owner's account and read plan usage.
+  - name: Billing
+    description: Start checkout, open the Stripe Customer Portal, and receive Stripe webhooks.
+  - name: Contact
+    description: Send a message from the public contact form.
+
+paths:
+  /health:
+    $ref: "./health.yml#/paths/~1health"
+
+  /api/v1/auth/register:
+    $ref: "./authentication.yml#/paths/~1api~1v1~1auth~1register"
+  /api/v1/auth/login:
+    $ref: "./authentication.yml#/paths/~1api~1v1~1auth~1login"
+  /api/v1/auth/logout:
+    $ref: "./authentication.yml#/paths/~1api~1v1~1auth~1logout"
+  /api/v1/auth/password/forgot:
+    $ref: "./authentication.yml#/paths/~1api~1v1~1auth~1password~1forgot"
+  /api/v1/auth/password/reset:
+    $ref: "./authentication.yml#/paths/~1api~1v1~1auth~1password~1reset"
+  /api/v1/auth/password/change:
+    $ref: "./authentication.yml#/paths/~1api~1v1~1auth~1password~1change"
+  /api/v1/auth/email/verify:
+    $ref: "./authentication.yml#/paths/~1api~1v1~1auth~1email~1verify"
+  /api/v1/auth/email/resend:
+    $ref: "./authentication.yml#/paths/~1api~1v1~1auth~1email~1resend"
+  /api/v1/auth/oauth/google:
+    $ref: "./authentication.yml#/paths/~1api~1v1~1auth~1oauth~1google"
+  /api/v1/auth/oauth/google/callback:
+    $ref: "./authentication.yml#/paths/~1api~1v1~1auth~1oauth~1google~1callback"
+
+  /api/v1/auth/session:
+    $ref: "./authorization.yml#/paths/~1api~1v1~1auth~1session"
+
+  /api/v1/portal/{token}:
+    $ref: "./portal.yml#/paths/~1api~1v1~1portal~1{token}"
+  /api/v1/portal/{token}/items/{itemId}/file:
+    $ref: "./portal.yml#/paths/~1api~1v1~1portal~1{token}~1items~1{itemId}~1file"
+
+  /api/v1/requests/{requestId}/items/{itemId}/assistant:
+    $ref: "./ask-ai.yml#/paths/~1api~1v1~1requests~1{requestId}~1items~1{itemId}~1assistant"
+  /api/v1/requests/{requestId}/items/{itemId}/conversation:
+    $ref: "./ask-ai.yml#/paths/~1api~1v1~1requests~1{requestId}~1items~1{itemId}~1conversation"
+  /api/v1/requests/{requestId}/questions:
+    $ref: "./ask-ai.yml#/paths/~1api~1v1~1requests~1{requestId}~1questions"
+
+  /api/v1/requests:
+    $ref: "./requests.yml#/paths/~1api~1v1~1requests"
+  /api/v1/requests/{requestId}:
+    $ref: "./requests.yml#/paths/~1api~1v1~1requests~1{requestId}"
+  /api/v1/requests/{requestId}/revoke:
+    $ref: "./requests.yml#/paths/~1api~1v1~1requests~1{requestId}~1revoke"
+  /api/v1/requests/{requestId}/items/{itemId}/document:
+    $ref: "./requests.yml#/paths/~1api~1v1~1requests~1{requestId}~1items~1{itemId}~1document"
+
+  /api/v1/account:
+    $ref: "./account.yml#/paths/~1api~1v1~1account"
+  /api/v1/auth/account:
+    $ref: "./account.yml#/paths/~1api~1v1~1auth~1account"
+  /api/v1/account/usage:
+    $ref: "./account.yml#/paths/~1api~1v1~1account~1usage"
+
+  /api/v1/billing/checkout:
+    $ref: "./billing.yml#/paths/~1api~1v1~1billing~1checkout"
+  /api/v1/billing/portal:
+    $ref: "./billing.yml#/paths/~1api~1v1~1billing~1portal"
+  /api/v1/billing/webhooks/stripe:
+    $ref: "./billing.yml#/paths/~1api~1v1~1billing~1webhooks~1stripe"
+
+  /api/v1/contact:
+    $ref: "./contact.yml#/paths/~1api~1v1~1contact"
+
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: sendocs_session
+      description: |
+        An opaque session cookie. `HttpOnly`, `Secure` in production, `SameSite=Lax`,
+        `Path=/`, with an absolute seven-day expiry. Only its hash is stored, so a
+        database leak yields no usable cookie.
+    csrfToken:
+      type: apiKey
+      in: header
+      name: X-CSRF-Token
+      description: |
+        A token derived from the session id, required on every state-changing owner
+        request. Never readable from a cookie.

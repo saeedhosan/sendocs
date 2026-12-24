@@ -6,7 +6,7 @@ import type { CreateRequestInput } from './types'
 export const ITEM_LIMIT = 5
 
 /*
- * Mirrors api/docs/openapi.yaml: title 1..200, 1..plan-limit items, each label
+ * Mirrors api/docs/openapi/requests.yml: title 1..200, 1..plan-limit items, each label
  * 1..200. The item count and label rules are also enforced by the API, so the
  * client only shortens the feedback loop.
  */

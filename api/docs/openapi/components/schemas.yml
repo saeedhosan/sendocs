@@ -1,0 +1,100 @@
+Error:
+  type: object
+  required: [error]
+  properties:
+    error:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          description: Stable machine-readable code.
+        message:
+          type: string
+          description: Human-readable message.
+        details:
+          type: object
+          additionalProperties: true
+          description: Field errors, present only for validation failures.
+
+ValidationError:
+  allOf:
+    - $ref: "#/Error"
+    - type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [details]
+          properties:
+            details: { type: object, additionalProperties: true }
+
+Email:
+  type: string
+  format: email
+  maxLength: 254
+  description: Trimmed and lowercased.
+
+User:
+  type: object
+  required: [id, name, email, pictureUrl]
+  properties:
+    id: { type: string, format: uuid }
+    name: { type: string, maxLength: 120 }
+    email: { $ref: "#/Email" }
+    pictureUrl:
+      type: [string, "null"]
+      format: uri
+      description: |
+        Optional Google-hosted profile image URL returned only by the successful OAuth callback.
+        All other session responses return null. Sendocs never persists this URL or image data.
+    emailVerifiedAt:
+      type: string
+      format: date-time
+      description: Null until verified; verification is not required to use the product.
+
+SessionPayload:
+  type: object
+  required: [user, csrfToken, expiresAt]
+  properties:
+    user: { $ref: "#/User" }
+    csrfToken:
+      type: string
+      description: |
+        Send as `X-CSRF-Token` on every state-changing request. Held in memory by
+        the client and never stored.
+    expiresAt:
+      type: string
+      format: date-time
+      description: Absolute expiry, seven days out. There is no sliding renewal.
+
+ProgressStatus:
+  type: string
+  enum: [waiting, complete]
+  description: |
+    `complete` when every item has a document, otherwise `waiting`. Derived on read
+    and never stored, so it cannot disagree with the files.
+
+ItemState:
+  type: string
+  enum: [waiting, uploaded]
+  description: "'uploaded' means exactly one thing: the item has a document."
+
+QaStatus: { type: string, enum: [pending, processing, ready, failed, unsupported, stale] }
+
+ItemCount: { type: integer, minimum: 1, maximum: 20 }
+
+UploadedCount: { type: integer, minimum: 0, maximum: 20 }
+
+ItemPosition: { type: integer, minimum: 1, maximum: 20 }
+
+UploadedFile:
+  type: object
+  required: [originalName, sizeBytes, uploadedAt]
+  properties:
+    originalName:
+      type: string
+      maxLength: 255
+      description: Display only; never used in paths or storage keys.
+    sizeBytes: { type: integer, minimum: 1 }
+    uploadedAt: { type: string, format: date-time }

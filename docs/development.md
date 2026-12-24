@@ -55,7 +55,8 @@ sendocs/
 │   └── package.json
 ├── mobile/           Mobile client, when scheduled
 ├── desktop/          Desktop client, when scheduled
-├── docs/             Design documents (OpenAPI contract is in api/docs/)
+├── docs/             Design documents (OpenAPI contract is in api/docs/openapi/)
+├── scripts/          Helper scripts: migrations, bucket setup
 ├── compose.yaml      Service composition for every environment
 └── .env.example      Documented environment variables
 ```
@@ -170,6 +171,14 @@ Individual steps:
 | Web     | `bun run test:lint`      | TypeScript and ESLint       |
 | Web     | `bun run test:unit`      | Vitest                      |
 | Web     | `bun run test:e2e`       | Playwright                  |
+
+## API contract
+
+Edit the source in `api/docs/openapi/` (one file per area, shared components in `components/`). `/docs` and GitHub Pages load these files directly. Lint them with:
+
+```bash
+docker run --rm -v "$PWD/api/docs/openapi:/spec" redocly/cli:2.99.0 lint openapi.yml
+```
 
 ## Running Without Docker
 

@@ -261,7 +261,7 @@ Every Other Session Revoked
 
 > Every write above can also return 403 csrf_failed on a stale or missing
 > X-CSRF-Token, so that code is listed once in the error table below rather than repeated
-> per endpoint. openapi.yaml publishes it on each operation.
+> per endpoint. The OpenAPI spec publishes it on each operation.
 
 ### Client Portal
 
@@ -789,7 +789,7 @@ Only the guard boundary is noted here; the endpoint itself is defined in secure-
   their own account at all. That is a worse dead end than a dead link: an owner who
   signed up with Google cannot ask for their data to go away.
 - Implemented as: `400 password_not_supported`, matching the same account on change
-  and reset, and published in openapi.yaml for this operation.
+  and reset, and published in the OpenAPI spec for this operation.
 - Open: is that acceptable, or should deletion for a Google-only owner require only
   the address confirmation, with the session itself as proof of identity?
 - Option: allow it when the session was issued by an identity provider, and keep

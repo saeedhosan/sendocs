@@ -1,7 +1,7 @@
 /*
  * Client-side pre-checks for the portal uploader.
  *
- * These mirror `api/docs/openapi.yaml` (the owner's plan file-size cap, the
+ * These mirror `api/docs/openapi/portal.yml` (the owner's plan file-size cap, the
  * accepted types) so a
  * doomed transfer never touches the network. The server still sniffs the real
  * content type; this check is a courtesy, never the authority.

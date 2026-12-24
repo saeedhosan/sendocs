@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { emailSchema } from '@/features/auth/schemas'
 
-/* Mirrors POST /api/v1/contact in api/docs/openapi.yaml. */
+/* Mirrors POST /api/v1/contact in api/docs/openapi/contact.yml. */
 
 export const CONTACT_TOPICS = [
   { value: 'support', label: 'Support' },

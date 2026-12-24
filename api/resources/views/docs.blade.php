@@ -13,7 +13,7 @@
 
     <script>
         Scalar.createApiReference('#app', {
-            url: 'docs/openapi.yaml',
+            url: 'docs/openapi/openapi.yml',
 
             theme: 'none',
             layout: 'modern',

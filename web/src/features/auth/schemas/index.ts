@@ -6,7 +6,7 @@ import { z } from 'zod'
  * still maps back onto these same field names.
  *
  * Password length is 6 to 200 characters with no composition rules, matching
- * api/docs/openapi.yaml and the ui/auth references.
+ * api/docs/openapi/authentication.yml and the ui/auth references.
  */
 
 export const emailSchema = z

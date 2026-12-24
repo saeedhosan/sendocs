@@ -1,0 +1,17 @@
+paths:
+  /api/v1/auth/session:
+    get:
+      tags: [Authorization]
+      operationId: resolveSession
+      summary: Get the current user, CSRF token, and expiry.
+      description: Returns `401` when the session is invalid.
+      security: [{ sessionCookie: [] }]
+      x-rate-limit: { limit: 120, window: 60, key: user }
+      responses:
+        "200":
+          description: The caller and a freshly derived CSRF token.
+          content:
+            application/json:
+              schema: { $ref: "./components/schemas.yml#/SessionPayload" }
+        "401": { $ref: "./components/responses.yml#/Unauthorized" }
+        "429": { $ref: "./components/responses.yml#/RateLimited" }
