@@ -10,6 +10,7 @@ use App\Models\Document;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Facades\DB;
 
 /**
  * The saved Ask AI conversation of one document. It belongs to the document,
@@ -99,16 +100,30 @@ final class ConversationService
             ->all();
     }
 
-    /** Save a question before the AI is called, so a failed or interrupted one is kept as incomplete. */
+    /**
+     * Save a question before the AI is called, so a failed or interrupted one
+     * is kept as incomplete. Asking it again replaces its incomplete attempts.
+     */
     public function start(string $documentId, string $question): AssistantMessage
     {
-        return AssistantMessage::query()->create([
-            'document_id' => $documentId,
-            'question'    => $question,
-            'answer'      => '',
-            'citations'   => [],
-            'status'      => 'incomplete',
-            'created_at'  => now(),
-        ]);
+        return DB::transaction(function () use ($documentId, $question): AssistantMessage {
+            // The text is encrypted, so it can only be compared here.
+            $attempts = AssistantMessage::query()
+                ->where('document_id', $documentId)
+                ->where('status', 'incomplete')
+                ->get()
+                ->filter(static fn (AssistantMessage $message): bool => $message->question === $question);
+
+            AssistantMessage::query()->whereKey($attempts->modelKeys())->delete();
+
+            return AssistantMessage::query()->create([
+                'document_id' => $documentId,
+                'question'    => $question,
+                'answer'      => '',
+                'citations'   => [],
+                'status'      => 'incomplete',
+                'created_at'  => now(),
+            ]);
+        });
     }
 }

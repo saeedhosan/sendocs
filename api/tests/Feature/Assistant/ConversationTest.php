@@ -192,6 +192,25 @@ test('keeps the question as incomplete when the AI service fails before streamin
     'not a stream' => [fn (): Closure => fn () => Http::response('{}')],
 ]);
 
+test('replaces only the incomplete attempts of a question that is asked again', function (): void {
+    saveMessage($this->item, 'What is the total?', 'answered', 'It was $100.');
+    saveMessage($this->item, 'What is the total?', 'incomplete', 'It is');
+    saveMessage($this->item, 'Who signed it?', 'incomplete', '');
+    $other = conversationItem($this->owner);
+    saveMessage($other, 'What is the total?', 'incomplete', '');
+
+    fakeAnswer([['done', ['found' => false, 'citations' => [], 'message' => 'No total here.']]]);
+    askInConversation($this->owner, $this->item, 'What is the total?');
+
+    $messages = asConversationOwner($this->owner, 'GET', conversationUrl($this->item))->assertOk()->json('data');
+
+    expect(array_map(static fn (array $message): array => [$message['question'], $message['answer']], $messages))->toBe([
+        ['What is the total?', 'It was $100.'],
+        ['Who signed it?', ''],
+        ['What is the total?', 'No total here.'],
+    ])->and(AssistantMessage::query()->where('document_id', $other->document()->firstOrFail()->getKey())->count())->toBe(1);
+});
+
 test('sends the completed exchanges about this file as context, oldest first', function (): void {
     fakeAnswer([['done', ['found' => false, 'citations' => []]]]);
     saveMessage($this->item, 'First?', answer: 'One [1].');

@@ -182,6 +182,9 @@ describe('Ask AI chat', () => {
     await user.click(screen.getByRole('button', { name: 'Try again' }))
     expect(fetchMock).toHaveBeenCalledTimes(2)
     expect(fetchMock.mock.calls[1]?.[1]?.body).toBe('{"question":"What is the total?","itemId":"i1"}')
+    // The new attempt takes the place of the incomplete one.
+    expect(screen.getAllByText('What is the total?')).toHaveLength(1)
+    expect(screen.queryByText('It is')).not.toBeInTheDocument()
   })
 
   it('links to billing when the question quota is used up', async () => {
@@ -238,6 +241,21 @@ describe('Saved chat', () => {
     await emit('token', { text: 'New answer' })
     expect(screen.getByText('It is $120 [1].')).toBeInTheDocument()
     expect(screen.getByText('New answer')).toBeInTheDocument()
+  })
+
+  it('replaces a saved incomplete question when it is retried', async () => {
+    conversationMock.mockImplementation(async () =>
+      savedChat([saved('a', { status: 'incomplete', answer: 'It was' }), saved('b')]),
+    )
+    const user = openChat()
+
+    await user.click(await screen.findByRole('button', { name: 'Try again' }))
+    await emit('token', { text: 'Full answer' })
+    expect(screen.getAllByText(/^Question /).map((entry) => entry.textContent)).toEqual([
+      'Question b',
+      'Question a',
+    ])
+    expect(screen.queryByText('It was')).not.toBeInTheDocument()
   })
 
   it('loads older questions above the newer ones', async () => {

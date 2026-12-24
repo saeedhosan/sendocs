@@ -189,7 +189,12 @@ export function useConversation(
       }
 
       setExchanges((all) => [
-        ...all,
+        // Like the API, a question asked again replaces its unanswered attempts.
+        ...all.filter(
+          (entry) =>
+            entry.question !== question ||
+            (entry.status !== 'incomplete' && entry.status !== 'failed'),
+        ),
         {
           id,
           question,
