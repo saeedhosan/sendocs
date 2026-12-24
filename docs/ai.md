@@ -29,10 +29,10 @@ docs/decisions.md (TD-011)
 The current implementation is [Ask AI](ask-ai.md):
 
 - Owners ask questions about documents explicitly enabled for AI.
-- The Laravel API authenticates the owner, checks document access and readiness, and enforces quotas and rate limits.
-- The browser calls Laravel; Laravel calls the internal TypeScript AI service over authenticated HTTP.
+- The Backend API authenticates the owner, checks document access and readiness, and enforces quotas and rate limits.
+- The browser calls Backend; Backend calls the internal TypeScript AI service over authenticated HTTP.
 - The AI service ingests documents, creates embeddings, retrieves relevant chunks, and streams cited answers.
-- Laravel owns conversations, ingestion state, question counts, and the deletion outbox. The AI service owns chunks, embeddings, deletion records, and AI usage events.
+- Backend owns conversations, ingestion state, question counts, and the deletion outbox. The AI service owns chunks, embeddings, deletion records, and AI usage events.
 
 The current implementation does not include a general tool registry, multi-step tool execution, or MCP support.
 
@@ -40,7 +40,7 @@ The current implementation does not include a general tool registry, multi-step 
 
 **Responsibilities**
 
-- **Laravel API** - authentication, authorization, document metadata, business rules, quotas, and application data.
+- **Backend API** - authentication, authorization, document metadata, business rules, quotas, and application data.
 - **AI service** - ingestion, embeddings, retrieval, model calls, and AI usage data.
 - **AI orchestrator (planned)** - coordinates model calls, retrieval, and approved tool execution.
 - **MCP server/client (planned)** - expose Sendocs tools to external clients and connect to approved external tools.
@@ -52,7 +52,7 @@ The services communicate only through authenticated HTTP contracts. Neither serv
 This is a logical design. The orchestrator and tool system extend the existing AI service; they do not require another service.
 
 ```text
-Owner -> Sendocs Application -> Laravel API
+Owner -> Sendocs Application -> Backend API
                                   |
                          authenticated HTTP
                                   |
@@ -68,7 +68,7 @@ Owner -> Sendocs Application -> Laravel API
                           +--------+--------+
                           |                 |
                           v                 v
-                    AI capabilities   Laravel internal API
+                    AI capabilities   Backend internal API
                                       (when required)
 
 
@@ -76,11 +76,11 @@ External MCP Client <-> MCP Server -> Tool Registry
                                   (inbound)
 ```
 
-Tools that need Laravel-owned data or behavior must call an explicitly defined internal API contract. AI-service code must not access the Laravel database, call PHP classes, or duplicate Laravel business rules. Add internal contracts only when a concrete capability requires them.
+Tools that need Backend-owned data or behavior must call an explicitly defined internal API contract. AI-service code must not access the Backend database, call PHP classes, or duplicate Backend business rules. Add internal contracts only when a concrete capability requires them.
 
 ### Orchestration and Tools
 
-The orchestrator receives a validated request and trusted context from Laravel, builds permitted conversation context, and coordinates retrieval or registered tools. It validates tool inputs, applies execution limits, and returns grounded results.
+The orchestrator receives a validated request and trusted context from Backend, builds permitted conversation context, and coordinates retrieval or registered tools. It validates tool inputs, applies execution limits, and returns grounded results.
 
 A tool has a stable name, input schema, handler, permission requirements, resource scope, and bounded result. Initial read-only candidates include document search, metadata lookup, document reading, knowledge search, summarization, and comparison. These are planned capabilities, not existing public endpoints.
 
@@ -88,7 +88,7 @@ The model may propose a tool call but cannot grant permission. The service that 
 
 ### Knowledge and Models
 
-RAG supplies evidence; it does not make authorization decisions. Laravel currently limits retrieval to ready documents in the selected request. The AI service filters chunks by owner, request, and document identifiers supplied by the API.
+RAG supplies evidence; it does not make authorization decisions. Backend currently limits retrieval to ready documents in the selected request. The AI service filters chunks by owner, request, and document identifiers supplied by the API.
 
 Embeddings are stored as PostgreSQL `REAL[]` and ranked by cosine similarity in the AI service, as recorded in [TD-011](decisions.md#td-011---ai-service-and-embedding-storage). This is not pgvector.
 
@@ -107,12 +107,12 @@ MCP is not implemented. External-client authentication remains an open decision:
 
 | Data | Owner |
 | --- | --- |
-| Users, sessions, requests, documents, and file metadata | Laravel database |
-| Conversations, ingestion state, and deletion outbox | Laravel database |
+| Users, sessions, requests, documents, and file metadata | Backend database |
+| Conversations, ingestion state, and deletion outbox | Backend database |
 | Chunks, embeddings, deletions, and AI usage | AI database |
 | File contents | Private object storage |
 
-The AI service receives trusted resource scope from Laravel and short-lived file URLs for authorized ingestion. It must not store underlying storage keys or become a source of truth for document access.
+The AI service receives trusted resource scope from Backend and short-lived file URLs for authorized ingestion. It must not store underlying storage keys or become a source of truth for document access.
 
 Treat model output, document content, and external tool results as untrusted. Validate inputs, derive scope from authenticated context, authorize each resource in its owning service, apply least privilege and execution limits, and fail closed when access cannot be verified. Start with read-only tools. Require explicit permission and confirmation before any future consequential write action. Never log secrets or signed URLs.
 
