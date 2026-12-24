@@ -82,9 +82,32 @@ Tools that need Backend-owned data or behavior must call an explicitly defined i
 
 The orchestrator receives a validated request and trusted context from Backend, builds permitted conversation context, and coordinates retrieval or registered tools. It validates tool inputs, applies execution limits, and returns grounded results.
 
-A tool has a stable name, input schema, handler, permission requirements, resource scope, and bounded result. Initial read-only candidates include document search, metadata lookup, document reading, knowledge search, summarization, and comparison. These are planned capabilities, not existing public endpoints.
+A tool has a stable name, input schema, handler, permission requirements, resource scope, and bounded result. Native tools are registered capabilities executed by the AI service through explicit service contracts. They are not direct database access or unrestricted API proxies.
 
-The model may propose a tool call but cannot grant permission. The service that owns a resource must authorize access before the operation runs.
+**Native Tool Set (planned)**
+
+| Group | Tool | Operation |
+| --- | --- | --- |
+| Documents | `documents.list` | List the owner's documents with bounded pagination and supported filters. |
+| Documents | `documents.get` | Read one document by ID, including metadata and available content. |
+| Documents | `documents.create` | Create a document using supported document content. |
+| Documents | `documents.update` | Update supported document fields or content. |
+| Documents | `documents.delete` | Delete an owned document through the Backend deletion lifecycle. |
+| Account | `account.get_profile` | Read the authenticated owner's profile. |
+| Account | `account.get_details` | Read the owner's account details and status. |
+| Account | `account.get_billing` | Read the owner's billing and subscription information. |
+| Account | `account.get_usage` | Read the owner's usage, limits, and consumption. |
+| Account | `account.list_invoices` | List the owner's available invoices. |
+| System | `system.get_about` | Read Sendocs product information. |
+| System | `system.get_contact` | Read Sendocs support and contact information. |
+| System | `system.submit_feedback` | Submit feedback on behalf of the authenticated owner. |
+| System | `system.create_issue` | Submit a support issue or bug report. |
+
+Document tools provide full CRUD operations. Account tools are read-only. System information tools are read-only; feedback and issue submission are controlled write operations. This inventory defines planned native capabilities, not existing public endpoints.
+
+Document listing must use bounded pagination and supported filters. Document reads must return bounded content; metadata-only responses should be the default where appropriate, with content requested explicitly. Document creation and updates must use supported Backend document contracts and existing ingestion behavior. Deletion must use the existing Backend deletion lifecycle and require explicit user confirmation. Feedback and issue submissions must validate their inputs and follow the applicable confirmation policy.
+
+The model may propose a tool call but cannot grant permission. The executor validates its schema and limits, derives owner and resource scope from trusted authenticated context, and delegates authorization and business rules to the service that owns the resource. Never trust user IDs or ownership supplied as model arguments.
 
 ### Knowledge and Models
 
@@ -114,7 +137,7 @@ MCP is not implemented. External-client authentication remains an open decision:
 
 The AI service receives trusted resource scope from Backend and short-lived file URLs for authorized ingestion. It must not store underlying storage keys or become a source of truth for document access.
 
-Treat model output, document content, and external tool results as untrusted. Validate inputs, derive scope from authenticated context, authorize each resource in its owning service, apply least privilege and execution limits, and fail closed when access cannot be verified. Start with read-only tools. Require explicit permission and confirmation before any future consequential write action. Never log secrets or signed URLs.
+Treat model output, document content, and external tool results as untrusted. Validate inputs, derive scope from authenticated context, authorize each resource in its owning service, apply least privilege and execution limits, and fail closed when access cannot be verified. Account access is read-only. Document CRUD and feedback or issue submission are limited to their defined contracts; require explicit user confirmation for document deletion and any other consequential write action. Never log secrets or signed URLs.
 
 ## Development
 
@@ -123,8 +146,8 @@ Implement incrementally:
 1. Maintain the current Ask AI and retrieval foundation.
 2. Introduce an orchestrator around the existing answer flow.
 3. Add a shared tool contract, registry, and bounded executor.
-4. Add read-only document and knowledge tools.
-5. Expose approved tools through an MCP server.
+4. Add the native document CRUD tools and read-only account tools, followed by Sendocs information and controlled feedback or issue submission tools.
+5. Expose only approved native tools through an MCP server.
 6. Consider an MCP client after the internal tool system is established.
 
 Do not introduce additional services or a general agent framework without a demonstrated need.
