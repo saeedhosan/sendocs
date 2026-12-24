@@ -1,0 +1,274 @@
+paths:
+  /api/v1/requests:
+    get:
+      tags: [Requests]
+      operationId: listRequests
+      summary: List the owner's requests and progress.
+      description: Cursor-paginated by creation time, newest first. Other owners' requests are never exposed.
+      security: [{ sessionCookie: [] }]
+      x-rate-limit: { limit: 120, window: 60, key: user }
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: One page of requests.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RequestPage" }
+        "401": { $ref: "./components/responses.yml#/Unauthorized" }
+        "422": { $ref: "./components/responses.yml#/ValidationFailed" }
+        "429": { $ref: "./components/responses.yml#/RateLimited" }
+
+    post:
+      tags: [Requests]
+      operationId: createRequest
+      summary: Create a request and its items.
+      description: Returns the magic link once. Request quota and item limits depend on the owner's current plan.
+      security: [{ sessionCookie: [], csrfToken: [] }]
+      x-rate-limit: { limit: 120, window: 60, key: user }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateRequestInput" }
+      responses:
+        "201":
+          description: Created, with items in the submitted order and the one-time link.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CreatedRequest" }
+        "401": { $ref: "./components/responses.yml#/Unauthorized" }
+        "403": { $ref: "./components/responses.yml#/CsrfFailed" }
+        "409":
+          description: The request quota for the current plan is exhausted.
+          content:
+            application/json:
+              schema: { $ref: "./components/schemas.yml#/Error" }
+              example:
+                error:
+                  code: request_creation_quota_exhausted
+                  message: You have used all request creations available on your current plan.
+        "422": { $ref: "./components/responses.yml#/ValidationFailed" }
+        "429": { $ref: "./components/responses.yml#/RateLimited" }
+
+  /api/v1/requests/{requestId}:
+    parameters:
+      - $ref: "./components/parameters.yml#/RequestId"
+    get:
+      tags: [Requests]
+      operationId: showRequest
+      summary: Get a request, its items, and download URLs.
+      description: Other owners' requests return the same `404` as missing IDs. Download URLs expire after five minutes and are not cached.
+      security: [{ sessionCookie: [] }]
+      x-rate-limit: { limit: 120, window: 60, key: user }
+      responses:
+        "200":
+          description: The request, its items, and a signed URL per uploaded document.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RequestDetail" }
+        "401": { $ref: "./components/responses.yml#/Unauthorized" }
+        "404": { $ref: "./components/responses.yml#/NotFound" }
+        "429": { $ref: "./components/responses.yml#/RateLimited" }
+
+    delete:
+      tags: [Requests]
+      operationId: deleteRequest
+      summary: Delete a request and its files.
+      description: Invalidates the magic link and schedules stored-file cleanup. This action is irreversible.
+      security: [{ sessionCookie: [], csrfToken: [] }]
+      x-rate-limit: { limit: 120, window: 60, key: user }
+      responses:
+        "204":
+          description: Request, items, documents, and the link are gone.
+        "401": { $ref: "./components/responses.yml#/Unauthorized" }
+        "403": { $ref: "./components/responses.yml#/CsrfFailed" }
+        "404": { $ref: "./components/responses.yml#/NotFound" }
+        "429": { $ref: "./components/responses.yml#/RateLimited" }
+
+  /api/v1/requests/{requestId}/revoke:
+    parameters:
+      - $ref: "./components/parameters.yml#/RequestId"
+    post:
+      tags: [Requests]
+      operationId: revokeMagicLink
+      summary: Revoke a request's magic link.
+      description: Idempotent and permanent. The owner can still view the request and files; the link cannot be restored.
+      security: [{ sessionCookie: [], csrfToken: [] }]
+      x-rate-limit: { limit: 120, window: 60, key: user }
+      responses:
+        "200":
+          description: The request with `revokedAt` set.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RequestDetail" }
+        "401": { $ref: "./components/responses.yml#/Unauthorized" }
+        "403": { $ref: "./components/responses.yml#/CsrfFailed" }
+        "404": { $ref: "./components/responses.yml#/NotFound" }
+        "429": { $ref: "./components/responses.yml#/RateLimited" }
+
+  /api/v1/requests/{requestId}/items/{itemId}/document:
+    parameters:
+      - $ref: "./components/parameters.yml#/RequestId"
+      - $ref: "./components/parameters.yml#/ItemId"
+    delete:
+      tags: [Requests]
+      operationId: deleteDocument
+      summary: Delete an uploaded document.
+      description: The item returns to `waiting`, so derived progress may decrease. Foreign items and items without a file return `404`.
+      security: [{ sessionCookie: [], csrfToken: [] }]
+      x-rate-limit: { limit: 120, window: 60, key: user }
+      responses:
+        "204":
+          description: Document removed, and the item is waiting again.
+        "401": { $ref: "./components/responses.yml#/Unauthorized" }
+        "403": { $ref: "./components/responses.yml#/CsrfFailed" }
+        "404": { $ref: "./components/responses.yml#/NotFound" }
+        "429": { $ref: "./components/responses.yml#/RateLimited" }
+
+components:
+  parameters:
+    Limit:
+      name: limit
+      in: query
+      required: false
+      schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+    Cursor:
+      name: cursor
+      in: query
+      required: false
+      description: Opaque cursor for the last seen `created_at` and `id`; tampering returns `422`.
+      schema: { type: string }
+
+  schemas:
+    CreateRequestInput:
+      type: object
+      required: [title, items]
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: Trimmed and whitespace-collapsed; blank titles return `422`.
+        items:
+          type: array
+          minItems: 1
+          maxItems: 20
+          description: Labels in display order; duplicates are allowed.
+          items:
+            type: object
+            required: [label]
+            properties:
+              label:
+                type: string
+                minLength: 1
+                maxLength: 200
+                description: Trimmed; blank labels return `422`.
+
+    MagicLink:
+      type: object
+      required: [url, expiresAt]
+      properties:
+        url:
+          type: string
+          format: uri
+          description: |
+            The full link, returned exactly once. Never returned by any other endpoint,
+            and never persist it client-side.
+        expiresAt:
+          type: string
+          format: date-time
+          description: 14 days after creation, clamped to a 90-day maximum.
+
+    RequestSummary:
+      type: object
+      required: [id, title, status, uploaded, total, createdAt, expiresAt]
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string, maxLength: 200 }
+        status: { $ref: "./components/schemas.yml#/ProgressStatus" }
+        uploaded: { $ref: "./components/schemas.yml#/UploadedCount" }
+        total: { $ref: "./components/schemas.yml#/ItemCount" }
+        lastActivityAt:
+          type: [string, "null"]
+          format: date-time
+          description: Latest upload, or null if none.
+        createdAt: { type: string, format: date-time }
+        expiresAt: { type: string, format: date-time }
+        revokedAt: { type: [string, "null"], format: date-time }
+
+    Document:
+      allOf:
+        - $ref: "./components/schemas.yml#/UploadedFile"
+        - type: object
+          required: [id, mimeType, qaStatus]
+          properties:
+            id: { type: string, format: uuid }
+            mimeType:
+              type: string
+              description: Detected from file content, not the request header.
+            downloadUrl:
+              type: [string, "null"]
+              format: uri
+              description: |
+                Presigned object-storage URL, valid for five minutes and served with
+                `attachment` and `nosniff`. Null when the item has no document.
+
+                Owner surface only, so this field never appears in `PortalView`: the portal
+                has its own item schema that carries no URL, key, or `mimeType`.
+            qaStatus:
+              description: |
+                Ask AI ingestion status, or null when the owner has not enabled Ask AI for
+                this document. Owner surface only; it never appears in `PortalView`.
+              oneOf:
+                - $ref: "./components/schemas.yml#/QaStatus"
+                - type: "null"
+
+    RequestItem:
+      type: object
+      description: Owner surface only. Carries the full document, including its download URL.
+      required: [id, label, position, state]
+      properties:
+        id: { type: string, format: uuid }
+        label:
+          type: string
+          maxLength: 200
+          description: Owner-written text. Treat as untrusted input.
+        position: { $ref: "./components/schemas.yml#/ItemPosition" }
+        state: { $ref: "./components/schemas.yml#/ItemState" }
+        document:
+          oneOf:
+            - $ref: "#/components/schemas/Document"
+            - type: "null"
+
+    RequestDetail:
+      allOf:
+        - $ref: "#/components/schemas/RequestSummary"
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              minItems: 1
+              maxItems: 20
+              items: { $ref: "#/components/schemas/RequestItem" }
+
+    CreatedRequest:
+      type: object
+      required: [request, link]
+      properties:
+        request: { $ref: "#/components/schemas/RequestDetail" }
+        link: { $ref: "#/components/schemas/MagicLink" }
+
+    RequestPage:
+      type: object
+      required: [data, nextCursor]
+      properties:
+        data:
+          type: array
+          maxItems: 100
+          items: { $ref: "#/components/schemas/RequestSummary" }
+        nextCursor:
+          type: [string, "null"]
+          description: Null on the last page.

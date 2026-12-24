@@ -15,6 +15,7 @@ Feature-specific implementation details belong in their respective feature docum
 - [TD-007 - Cookie-baed API access](#td-007---cookie-based-api-access)
 - [TD-010 - Stripe Billing Integration](#td-010---stripe-billing-integration)
 - [TD-011 - AI Service and Embedding Storage](#td-011---ai-service-and-embedding-storage)
+- [TD-012 - Split OpenAPI Source](#td-012---split-openapi-source)
 
 ## TD-001 - Database
 
@@ -550,3 +551,32 @@ Add a separate **Node.js + TypeScript service (Fastify)** in `ai/`, with **its o
 - Cross-request search or very large requests would need `pgvector` or an index later.
 - Deletes cross the boundary through an outbox instead of foreign-key cascades.
 - One more database to create, migrate, and back up.
+
+## TD-012 - Split OpenAPI Source
+
+**Status:** Accepted  
+**Date:** 2026-12-24
+
+### Context
+
+The OpenAPI contract was one file of about 2,000 lines, which made edits and reviews slow. The `/docs` route and GitHub Pages both render it with Scalar.
+
+### Decision
+
+Keep the source in `api/docs/openapi/`, with one `.yml` file per area. Scalar loads `openapi.yml` and resolves the other files in the browser, so there is no bundle or build step.
+
+- Each area file holds its own `paths` and the `components` only it uses.
+- `components/` holds the components shared by several areas, one file per kind.
+- `openapi.yml` holds the path index and security schemes.
+- Linting is manual, with the Redocly command in [development.md](development.md#api-contract); CI does not check the spec.
+
+### Alternatives Considered
+
+- **Single file:** No build step, but harder to navigate and review.
+- **Committed bundle:** One file for every tool, but a rebuild and a second diff on each change.
+
+### Consequences
+
+- The spec URL changes from `openapi.yaml` to `openapi/openapi.yml` on the API, and to `openapi.yml` on GitHub Pages.
+- A tool that cannot follow file references needs a bundle made first.
+- A new path is added in its area file and in the `openapi.yml` index.

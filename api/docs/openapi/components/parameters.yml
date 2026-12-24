@@ -1,0 +1,11 @@
+RequestId:
+  name: requestId
+  in: path
+  required: true
+  schema: { type: string, format: uuid }
+ItemId:
+  name: itemId
+  in: path
+  required: true
+  description: Scoped to the request identified by the same token.
+  schema: { type: string, format: uuid }
