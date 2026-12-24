@@ -59,19 +59,21 @@ final readonly class QuestionService
             );
         }
 
-        $conversationId = $itemId === null ? null : (string) $documents->keys()->first();
+        $conversationId = $itemId         === null ? null : (string) $documents->keys()->first();
+        $history        = $conversationId === null ? [] : $this->conversations->history($conversationId);
+
+        // Saved before the call, so a question the AI service cannot take is kept as incomplete.
+        $transcript = new AnswerTranscript(
+            $conversationId === null ? null : $this->conversations->start($conversationId, $question),
+        );
 
         $upstream = $this->client->answer([
             'requestId'   => (string) $request->getKey(),
             'ownerId'     => (string) $owner->getKey(),
             'documentIds' => $documents->keys()->map(static fn (int|string $id): string => (string) $id)->values()->all(),
             'question'    => $question,
-            'history'     => $conversationId === null ? [] : $this->conversations->history($conversationId),
+            'history'     => $history,
         ]);
-
-        $transcript = new AnswerTranscript(
-            $conversationId === null ? null : $this->conversations->start($conversationId, $question),
-        );
 
         return response()->stream(function () use ($upstream, $documents, $transcript, $owner, $request): void {
             $body      = $upstream->toPsrResponse()->getBody();

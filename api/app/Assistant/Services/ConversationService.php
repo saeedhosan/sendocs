@@ -99,7 +99,7 @@ final class ConversationService
             ->all();
     }
 
-    /** Save a question before its answer streams, so an interrupted one is kept as incomplete. */
+    /** Save a question before the AI is called, so a failed or interrupted one is kept as incomplete. */
     public function start(string $documentId, string $question): AssistantMessage
     {
         return AssistantMessage::query()->create([

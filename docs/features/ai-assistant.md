@@ -418,9 +418,9 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 **Conversation**
 
 - A question with an `itemId` belongs to that document's conversation; one without is not saved.
-- It is saved as `incomplete` when the stream opens, then updated when the answer ends.
-- So a closed page or a provider failure keeps the question and any partial text.
-- A question the AI service refuses before streaming is not saved.
+- It is saved as `incomplete` before the AI service is called, then updated when the answer ends.
+- So an outage, a provider failure, or a closed page keeps the question and any partial text.
+- A question stopped by a guard, such as the quota or rate limit, is not saved.
 - The API sends the latest 30 completed exchanges as `history`; browser input is never used.
 - The AI service keeps the newest that fit 6,000 tokens, which bounds the cost of a long chat.
 - It is kept as long as its document; a file uploaded again is a new document and starts empty.

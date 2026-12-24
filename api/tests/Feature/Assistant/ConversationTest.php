@@ -7,6 +7,7 @@ use App\Models\Document;
 use App\Models\DocumentRequest;
 use App\Models\RequestItem;
 use App\Models\User;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request as ClientRequest;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -169,16 +170,27 @@ test('keeps an interrupted question with its partial answer', function (array $e
     'before any text' => [[['stage', ['stage' => 'thinking']]], ''],
 ]);
 
-test('saves nothing when the AI service refuses the question', function (): void {
-    Http::fake(['*' => Http::response(status: 503)]);
+test('keeps the question as incomplete when the AI service fails before streaming', function (Closure $failure): void {
+    Http::fake($failure);
 
     asConversationOwner($this->owner, 'POST', "/api/v1/requests/{$this->item->request_id}/questions", [
         'question' => 'What is the total?',
         'itemId'   => $this->item->getKey(),
     ])->assertServiceUnavailable();
 
-    expect(AssistantMessage::query()->count())->toBe(0);
-});
+    asConversationOwner($this->owner, 'GET', conversationUrl($this->item))
+        ->assertOk()
+        ->assertJsonCount(1, 'data')
+        ->assertJsonPath('data.0.question', 'What is the total?')
+        ->assertJsonPath('data.0.answer', '')
+        ->assertJsonPath('data.0.status', 'incomplete');
+
+    expect(DB::table('assistant_questions')->count())->toBe(0);
+})->with([
+    'refused'      => [fn (): Closure => fn () => Http::response(status: 503)],
+    'unreachable'  => [fn (): Closure => fn (): never => throw new ConnectionException('Connection refused')],
+    'not a stream' => [fn (): Closure => fn () => Http::response('{}')],
+]);
 
 test('sends the completed exchanges about this file as context, oldest first', function (): void {
     fakeAnswer([['done', ['found' => false, 'citations' => []]]]);
