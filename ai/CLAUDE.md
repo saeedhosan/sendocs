@@ -1,6 +1,6 @@
 # AI Service
 
-Internal service for the AI assistant (Ask AI). Fastify 5, strict TypeScript 6. Package manager: Bun (`bun.lock`). Docker runs it on Bun; the code must run on any JavaScript runtime (Node.js, Bun, Deno). Design: `docs/features/ai-assistant.md`.
+Internal service for the AI assistant (Ask AI). Fastify 5, strict TypeScript 6. Package manager: Bun (`bun.lock`). Docker runs it on Bun; the code must run on any JavaScript runtime (Node.js, Bun, Deno). Design: `docs/ask-ai.md`.
 
 ## Layout
 

@@ -10,11 +10,12 @@ This system does one job, one request, one link, one place for the files, with e
 
 - **Auth and Access:** authentication and access control for owner accounts.
 - **Owner Dashboard:** list requests, view progress, revoke links, download files.
-- **Document Requests:** Free users get 5 lifetime request creations; Pro and Max receive monthly request quotas.
+- **Document Requests:** Pro and Max receive monthly request quotas; Free available.
 - **Secure Magic Link:** secure, expiring, revocable client access.
 - **Progress Tracking:** derived from uploaded documents, never stored.
 - **Client Portal:** clients view required items and upload files without an account.
 - **Private Files:** validated uploads stored under random private keys.
+- **Ask AI:** owners chat with an uploaded file and get streamed answers.
 
 ## How it works
 
@@ -71,6 +72,7 @@ Worst result across 4 workloads / 7 routes (landing, login, client portal, owner
 ## Documentation Guide
 
 - [Design](docs/design.md) - system scope, data, architecture, deployment.
+- [Ask AI](docs/ask-ai.md) - document questions, cited answers, ingestion, and the AI service.
 - [Decisions](docs/decisions.md) - architectural choices and their reasoning.
 - [Performance](docs/performance.md) - recorded benchmark measurements.
 - [Subscription](docs/subscription.md) - plans, quotas, billing, and subscription lifecycle.
