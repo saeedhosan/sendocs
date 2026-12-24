@@ -93,6 +93,16 @@ A tool has a stable name, input schema, handler, permission requirements, resour
 | Documents | `documents.create` | Create a document using supported document content. |
 | Documents | `documents.update` | Update supported document fields or content. |
 | Documents | `documents.delete` | Delete an owned document through the Backend deletion lifecycle. |
+| Document requests | `requests.list` | List the owner's document requests with bounded pagination and supported filters. |
+| Document requests | `requests.get` | Read one request and its details. |
+| Document requests | `requests.create` | Create a document request using supported request fields. |
+| Document requests | `requests.update` | Update supported fields on an owned request. |
+| Document requests | `requests.delete` | Delete an owned request when its lifecycle permits. |
+| Document files | `documents.list_files` | List files attached to an owned document. |
+| Document files | `documents.get_file` | Read file metadata and available, bounded content. |
+| Document files | `documents.upload_file` | Upload or attach a supported file to an owned document. |
+| Document files | `documents.update_file` | Update supported metadata for an attached file. |
+| Document files | `documents.delete_file` | Delete an attached file through the Backend cleanup lifecycle. |
 | Account | `account.get_profile` | Read the authenticated owner's profile. |
 | Account | `account.get_details` | Read the owner's account details and status. |
 | Account | `account.get_billing` | Read the owner's billing and subscription information. |
@@ -103,9 +113,9 @@ A tool has a stable name, input schema, handler, permission requirements, resour
 | System | `system.submit_feedback` | Submit feedback on behalf of the authenticated owner. |
 | System | `system.create_issue` | Submit a support issue or bug report. |
 
-Document tools provide full CRUD operations. Account tools are read-only. System information tools are read-only; feedback and issue submission are controlled write operations. This inventory defines planned native capabilities, not existing public endpoints.
+Document and document-request tools provide full CRUD operations. Document-file tools provide listing, reading, upload, metadata update, and deletion. Account tools are read-only. System information tools are read-only; feedback and issue submission are controlled write operations. This inventory defines planned native capabilities, not existing public endpoints.
 
-Document listing must use bounded pagination and supported filters. Document reads must return bounded content; metadata-only responses should be the default where appropriate, with content requested explicitly. Document creation and updates must use supported Backend document contracts and existing ingestion behavior. Deletion must use the existing Backend deletion lifecycle and require explicit user confirmation. Feedback and issue submissions must validate their inputs and follow the applicable confirmation policy.
+Document and request listing must use bounded pagination and supported filters. Reads must return bounded content; metadata-only responses should be the default where appropriate, with content requested explicitly. Document and request creation and updates must use supported Backend contracts and existing lifecycle behavior. File uploads must use an explicitly supported upload flow and must not expose storage credentials or internal storage keys to the model. File reads must be bounded and respect file access rules. Every file operation must verify that the parent document and file belong to the authenticated owner. Request operations must enforce the request's ownership and lifecycle rules. Document, request, and file deletion must use their existing Backend deletion and cleanup lifecycles and require explicit user confirmation. Feedback and issue submissions must validate their inputs and follow the applicable confirmation policy.
 
 The model may propose a tool call but cannot grant permission. The executor validates its schema and limits, derives owner and resource scope from trusted authenticated context, and delegates authorization and business rules to the service that owns the resource. Never trust user IDs or ownership supplied as model arguments.
 
@@ -137,7 +147,7 @@ MCP is not implemented. External-client authentication remains an open decision:
 
 The AI service receives trusted resource scope from Backend and short-lived file URLs for authorized ingestion. It must not store underlying storage keys or become a source of truth for document access.
 
-Treat model output, document content, and external tool results as untrusted. Validate inputs, derive scope from authenticated context, authorize each resource in its owning service, apply least privilege and execution limits, and fail closed when access cannot be verified. Account access is read-only. Document CRUD and feedback or issue submission are limited to their defined contracts; require explicit user confirmation for document deletion and any other consequential write action. Never log secrets or signed URLs.
+Treat model output, document content, and external tool results as untrusted. Validate inputs, derive scope from authenticated context, authorize each resource in its owning service, apply least privilege and execution limits, and fail closed when access cannot be verified. Account access is read-only. Document, request, and file operations are limited to their defined contracts; require explicit user confirmation for document, request, or file deletion and any other consequential write action. Never log secrets or signed URLs.
 
 ## Development
 
@@ -146,7 +156,7 @@ Implement incrementally:
 1. Maintain the current Ask AI and retrieval foundation.
 2. Introduce an orchestrator around the existing answer flow.
 3. Add a shared tool contract, registry, and bounded executor.
-4. Add the native document CRUD tools and read-only account tools, followed by Sendocs information and controlled feedback or issue submission tools.
+4. Add native document, document-request, and document-file tools, read-only account tools, and Sendocs information and controlled feedback or issue submission tools.
 5. Expose only approved native tools through an MCP server.
 6. Consider an MCP client after the internal tool system is established.
 
@@ -169,7 +179,8 @@ Do not introduce additional services or a general agent framework without a demo
 
 **Security Tests**
 
-- Cross-owner and cross-document access is denied.
+- Cross-owner, cross-document, cross-request, and cross-file access is denied.
+- File operations verify parent-document ownership and request operations enforce request lifecycle rules.
 - Missing or invalid authorization context fails closed.
 - Model output and document content cannot bypass tool permissions.
 - Secrets, prompts, document contents, and signed URLs are not logged.
