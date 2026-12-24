@@ -5,6 +5,7 @@
     "citationAccuracy": 0.9,
     "answerCorrectness": 0.85,
     "notFoundAccuracy": 0.95,
+    "messageRelevance": 0.95,
     "securityPassRate": 1
   },
   "notes": "Hard minimums for the deterministic evaluation suite. Change only with reviewed dataset or evaluation changes."
