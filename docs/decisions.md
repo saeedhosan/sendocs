@@ -15,6 +15,7 @@ Feature-specific implementation details belong in their respective feature docum
 - [TD-007 - Cookie-baed API access](#td-007---cookie-based-api-access)
 - [TD-010 - Stripe Billing Integration](#td-010---stripe-billing-integration)
 - [TD-011 - AI Service and Embedding Storage](#td-011---ai-service-and-embedding-storage)
+- [TD-012 - Split OpenAPI Source](#td-012---split-openapi-source)
 
 ## TD-001 - Database
 
@@ -550,3 +551,34 @@ Add a separate **Node.js + TypeScript service (Fastify)** in `ai/`, with **its o
 - Cross-request search or very large requests would need `pgvector` or an index later.
 - Deletes cross the boundary through an outbox instead of foreign-key cascades.
 - One more database to create, migrate, and back up.
+
+## TD-012 - Split OpenAPI Source
+
+**Status:** Accepted  
+**Date:** 2026-12-24
+
+### Context
+
+The OpenAPI contract was one file of about 2,000 lines, which made edits and reviews slow. The `/docs` route and GitHub Pages both load it as a single file.
+
+### Decision
+
+Keep the source in `api/docs/openapi/`, with one `.yml` file per area. **Redocly CLI** lints it and bundles it into the committed `api/docs/openapi.yaml`.
+
+- Each area file holds its own `paths` and the `components` only it uses.
+- `openapi.yml` holds the path index, security schemes, and components shared by several areas.
+- `scripts/openapi.sh` runs a pinned Redocly Docker image, so no Node.js install is needed.
+- CI runs `scripts/openapi.sh --check` and fails on new lint problems or a stale bundle.
+- Problems that predate the split are listed in `.redocly.lint-ignore.yaml`.
+
+### Alternatives Considered
+
+- **Single file:** No build step, but harder to navigate and review.
+- **Serve the split files directly:** No bundle, but both docs pages would have to serve and resolve every file.
+- **Bundle only in CI and the image build:** No generated file in git, but the local `/docs` page needs a build first.
+
+### Consequences
+
+- The published URLs do not change.
+- An API change shows up in both the source and the bundle diff.
+- A new path is added in its area file and in the `openapi.yml` index.

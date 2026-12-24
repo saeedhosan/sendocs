@@ -1,0 +1,329 @@
+paths:
+  /api/v1/auth/register:
+    post:
+      tags: [Authentication]
+      operationId: registerOwner
+      summary: Register and sign in an owner.
+      description: Sets a session cookie and returns a CSRF token. Verification email is queued after commit.
+      security: []
+      x-rate-limit: { limit: 10, window: 60, key: ip }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RegisterRequest" }
+      responses:
+        "201":
+          description: Account created, session cookie set.
+          headers:
+            Set-Cookie: { $ref: "#/components/headers/SessionCookie" }
+          content:
+            application/json:
+              schema: { $ref: "./openapi.yml#/components/schemas/SessionPayload" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "./openapi.yml#/components/responses/ValidationFailed" }
+        "429": { $ref: "./openapi.yml#/components/responses/RateLimited" }
+
+  /api/v1/auth/login:
+    post:
+      tags: [Authentication]
+      operationId: loginOwner
+      summary: Sign in with email and password.
+      description: Unknown emails and wrong passwords return identical responses; failed attempts also verify a dummy password.
+      security: []
+      x-rate-limit: { limit: 10, window: 60, key: ip }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LoginRequest" }
+      responses:
+        "200":
+          description: Signed in, session cookie set.
+          headers:
+            Set-Cookie: { $ref: "#/components/headers/SessionCookie" }
+          content:
+            application/json:
+              schema: { $ref: "./openapi.yml#/components/schemas/SessionPayload" }
+        "401": { $ref: "./openapi.yml#/components/responses/InvalidCredentials" }
+        "422": { $ref: "./openapi.yml#/components/responses/ValidationFailed" }
+        "429": { $ref: "./openapi.yml#/components/responses/RateLimited" }
+
+  /api/v1/auth/logout:
+    post:
+      tags: [Authentication]
+      operationId: logoutOwner
+      summary: Sign out and invalidate the session.
+      description: Deletes the session; the old cookie no longer works.
+      security: [{ sessionCookie: [] }, { csrfToken: [] }]
+      x-rate-limit: { limit: 120, window: 60, key: user }
+      responses:
+        "204":
+          description: Signed out.
+          headers:
+            Set-Cookie:
+              description: |
+                The session cookie, expired. The row is already deleted, so this only
+                stops the browser from presenting a dead cookie on later requests.
+              schema: { type: string }
+        "401": { $ref: "./openapi.yml#/components/responses/Unauthorized" }
+        "403": { $ref: "./openapi.yml#/components/responses/CsrfFailed" }
+        "429": { $ref: "./openapi.yml#/components/responses/RateLimited" }
+
+  /api/v1/auth/password/forgot:
+    post:
+      tags: [Authentication]
+      operationId: requestPasswordReset
+      summary: Request a password reset.
+      description: Returns the same `202` for known and unknown emails; unknown addresses receive no email.
+      security: []
+      x-rate-limit: { limit: 5, window: 3600, key: ip }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email: { $ref: "./openapi.yml#/components/schemas/Email" }
+      responses:
+        "202":
+          description: Accepted, whether or not the address is on file.
+        "422": { $ref: "./openapi.yml#/components/responses/ValidationFailed" }
+        "429": { $ref: "./openapi.yml#/components/responses/RateLimited" }
+
+  /api/v1/auth/password/reset:
+    post:
+      tags: [Authentication]
+      operationId: resetPassword
+      summary: Reset a password with a token.
+      description: The token expires after 60 minutes and is single-use. Success revokes other sessions. Google-only accounts are unsupported.
+      security: []
+      x-rate-limit: { limit: 5, window: 3600, key: ip }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token, password]
+              properties:
+                token:
+                  type: string
+                  description: Single-use token from the email link. Never log it.
+                password: { $ref: "#/components/schemas/Password" }
+      responses:
+        "200":
+          description: Password changed and the owner is signed in.
+          headers:
+            Set-Cookie: { $ref: "#/components/headers/SessionCookie" }
+          content:
+            application/json:
+              schema: { $ref: "./openapi.yml#/components/schemas/SessionPayload" }
+        "400": { $ref: "./openapi.yml#/components/responses/PasswordNotSupported" }
+        "410": { $ref: "#/components/responses/InvalidToken" }
+        "422": { $ref: "./openapi.yml#/components/responses/ValidationFailed" }
+        "429": { $ref: "./openapi.yml#/components/responses/RateLimited" }
+
+  /api/v1/auth/password/change:
+    post:
+      tags: [Authentication]
+      operationId: changePassword
+      summary: Change the signed-in owner's password.
+      description: Revokes other sessions. Google-only accounts are unsupported.
+      security: [{ sessionCookie: [] }, { csrfToken: [] }]
+      x-rate-limit: { limit: 120, window: 60, key: user }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [currentPassword, password]
+              properties:
+                currentPassword: { type: string, format: password }
+                password: { $ref: "#/components/schemas/Password" }
+      responses:
+        "204":
+          description: Password changed.
+        "400": { $ref: "./openapi.yml#/components/responses/PasswordNotSupported" }
+        "401": { $ref: "./openapi.yml#/components/responses/InvalidCredentials" }
+        "403": { $ref: "./openapi.yml#/components/responses/CsrfFailed" }
+        "422": { $ref: "./openapi.yml#/components/responses/ValidationFailed" }
+        "429": { $ref: "./openapi.yml#/components/responses/RateLimited" }
+
+  /api/v1/auth/email/verify:
+    get:
+      tags: [Authentication]
+      operationId: verifyEmail
+      summary: Verify an email address.
+      description: Email verification is not required to use the product.
+      security: []
+      x-rate-limit: { limit: 5, window: 3600, key: ip }
+      parameters:
+        - name: token
+          in: query
+          required: true
+          schema: { type: string }
+          description: |
+            The raw token from the link. Never logged.
+
+            A query parameter is accepted here because this token is single-use and
+            expires in an hour, unlike the long-lived magic link, which must live in the
+            path so it can be redacted from logs and referrers.
+      responses:
+        "200":
+          description: Address verified.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [emailVerifiedAt]
+                properties:
+                  emailVerifiedAt: { type: string, format: date-time }
+        "410": { $ref: "#/components/responses/InvalidToken" }
+        "422": { $ref: "./openapi.yml#/components/responses/ValidationFailed" }
+
+  /api/v1/auth/email/resend:
+    post:
+      tags: [Authentication]
+      operationId: resendVerification
+      summary: Resend the verification email.
+      description: Queued for delivery.
+      security: [{ sessionCookie: [] }, { csrfToken: [] }]
+      x-rate-limit: { limit: 5, window: 3600, key: user }
+      responses:
+        "202":
+          description: Accepted.
+        "401": { $ref: "./openapi.yml#/components/responses/Unauthorized" }
+        "403": { $ref: "./openapi.yml#/components/responses/CsrfFailed" }
+        "429": { $ref: "./openapi.yml#/components/responses/RateLimited" }
+
+  /api/v1/auth/oauth/google:
+    get:
+      tags: [Authentication]
+      operationId: oauthGoogleStart
+      summary: Start Google sign-in.
+      description: Starts OAuth with PKCE and state; returns the Google authorization URL and sets a short-lived HttpOnly browser-binding cookie.
+      security: []
+      x-rate-limit: { limit: 10, window: 60, key: ip }
+      responses:
+        "200":
+          description: Authorization URL; short-lived browser-binding cookie set.
+          headers:
+            Set-Cookie:
+              description: HttpOnly, SameSite=Lax browser-binding cookie, Secure in production, scoped to the Google OAuth API path.
+              schema: { type: string }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [authUrl]
+                properties:
+                  authUrl: { type: string, format: uri }
+        "429": { $ref: "./openapi.yml#/components/responses/RateLimited" }
+
+  /api/v1/auth/oauth/google/callback:
+    get:
+      tags: [Authentication]
+      operationId: oauthGoogleCallback
+      summary: Complete Google sign-in.
+      description: Validates OAuth state, the initiating browser's binding cookie, and the Google ID token, then creates or links the account and sets a session cookie. The response may include a verified HTTPS Google-hosted picture URL; it is returned only by this callback and is never persisted. Provider conflicts return `409`; invalid state, browser binding, or tokens return `400`.
+      security: []
+      x-rate-limit: { limit: 10, window: 60, key: ip }
+      parameters:
+        - name: code
+          in: query
+          required: true
+          schema: { type: string }
+        - name: state
+          in: query
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Signed in, session cookie set.
+          headers:
+            Set-Cookie: { $ref: "#/components/headers/SessionCookie" }
+          content:
+            application/json:
+              schema: { $ref: "./openapi.yml#/components/schemas/SessionPayload" }
+        "400": { $ref: "#/components/responses/OAuthFailed" }
+        "409": { $ref: "#/components/responses/OAuthProviderConflict" }
+        "422": { $ref: "./openapi.yml#/components/responses/ValidationFailed" }
+        "429": { $ref: "./openapi.yml#/components/responses/RateLimited" }
+
+components:
+  headers:
+    SessionCookie:
+      description: Opaque session cookie set on registration, login, and password reset.
+      schema: { type: string }
+
+  responses:
+    InvalidToken:
+      description: Reset or verification token unknown, expired, or already used.
+      content:
+        application/json:
+          schema: { $ref: "./openapi.yml#/components/schemas/Error" }
+          example:
+            error:
+              code: invalid_token
+              message: This link has expired or has already been used.
+    Conflict:
+      description: The email address is already registered.
+      content:
+        application/json:
+          schema: { $ref: "./openapi.yml#/components/schemas/Error" }
+          example:
+            error:
+              code: email_taken
+              message: That email address is already registered.
+    OAuthFailed:
+      description: The Google OAuth flow could not be completed.
+      content:
+        application/json:
+          schema: { $ref: "./openapi.yml#/components/schemas/Error" }
+          example:
+            error:
+              code: oauth_failed
+              message: Google sign-in failed. Try again.
+    OAuthProviderConflict:
+      description: Email exists under a different provider.
+      content:
+        application/json:
+          schema: { $ref: "./openapi.yml#/components/schemas/Error" }
+          example:
+            error:
+              code: oauth_provider_conflict
+              message: That email is already registered with a different sign-in method.
+
+  schemas:
+    Password:
+      type: string
+      format: password
+      minLength: 8
+      maxLength: 200
+      description: Length only; no character-composition rules.
+
+    RegisterRequest:
+      type: object
+      required: [name, email, password]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 120 }
+        email: { $ref: "./openapi.yml#/components/schemas/Email" }
+        password: { $ref: "#/components/schemas/Password" }
+
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email: { $ref: "./openapi.yml#/components/schemas/Email" }
+        password: { type: string, format: password }
+        remember:
+          type: boolean
+          default: false
+          description: >-
+            Remember this device. True issues a persistent long-lived session cookie;
+            false or omitted issues a short-lived browser-session cookie. Lifetimes
+            are owned by docs/features/auth-and-access.md.

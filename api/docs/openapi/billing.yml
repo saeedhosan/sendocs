@@ -1,0 +1,166 @@
+paths:
+  /api/v1/billing/checkout:
+    post:
+      tags: [Billing]
+      operationId: startCheckout
+      summary: Start Stripe-hosted Checkout for a paid plan.
+      description: |
+        Returns the hosted Checkout URL. The response grants nothing: the plan
+        changes only after a verified webhook. The first checkout creates the
+        Stripe customer; later ones reuse it.
+      security: [{ sessionCookie: [] }, { csrfToken: [] }]
+      x-rate-limit: { limit: 10, window: 60, key: user }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/StartCheckoutInput" }
+      responses:
+        "200":
+          description: The hosted Checkout page to redirect to.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CheckoutRedirect" }
+        "401": { $ref: "./openapi.yml#/components/responses/Unauthorized" }
+        "403": { $ref: "./openapi.yml#/components/responses/CsrfFailed" }
+        "409":
+          description: The owner already has a subscription that has not ended, here or at Stripe (`subscription_exists`), or another billing change is running (`billing_in_progress`).
+          content:
+            application/json:
+              schema: { $ref: "./openapi.yml#/components/schemas/Error" }
+              example:
+                error:
+                  code: subscription_exists
+                  message: You already have a paid subscription. Manage it from Billing & usage.
+        "422": { $ref: "./openapi.yml#/components/responses/ValidationFailed" }
+        "429": { $ref: "./openapi.yml#/components/responses/RateLimited" }
+        "502": { $ref: "#/components/responses/BillingProviderError" }
+        "503":
+          description: Stripe credentials or the plan's price are not configured.
+          content:
+            application/json:
+              schema: { $ref: "./openapi.yml#/components/schemas/Error" }
+              example:
+                error:
+                  code: billing_unavailable
+                  message: Paid plans are not available right now. Try again later.
+
+  /api/v1/billing/portal:
+    post:
+      tags: [Billing]
+      operationId: openCustomerPortal
+      summary: Open Stripe's Customer Portal.
+      description: |
+        Returns a Stripe Customer Portal URL for the owner's Stripe customer.
+        Plan changes, cancellation, resuming, payment methods, and invoices are
+        handled there; the changes reach Sendocs as verified webhooks. Opening
+        the portal changes nothing.
+      security: [{ sessionCookie: [] }, { csrfToken: [] }]
+      x-rate-limit: { limit: 10, window: 60, key: user }
+      responses:
+        "200":
+          description: The Stripe-hosted portal page (`https://billing.stripe.com/...`) to redirect to.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CheckoutRedirect" }
+        "401": { $ref: "./openapi.yml#/components/responses/Unauthorized" }
+        "403": { $ref: "./openapi.yml#/components/responses/CsrfFailed" }
+        "409":
+          description: The owner has never had a Stripe customer (`no_subscription`), or another billing change is running (`billing_in_progress`).
+          content:
+            application/json:
+              schema: { $ref: "./openapi.yml#/components/schemas/Error" }
+              example:
+                error:
+                  code: no_subscription
+                  message: You do not have a paid subscription.
+        "429": { $ref: "./openapi.yml#/components/responses/RateLimited" }
+        "502": { $ref: "#/components/responses/BillingProviderError" }
+        "503": { $ref: "#/components/responses/BillingUnavailable" }
+
+  /api/v1/billing/webhooks/stripe:
+    post:
+      tags: [Billing]
+      operationId: receiveStripeWebhook
+      summary: Receive a Stripe webhook event.
+      description: |
+        Called by Stripe, not the browser. The `Stripe-Signature` header is
+        verified before the payload is trusted. For subscription events the
+        subscription is read back from Stripe, so a late or out-of-order event
+        cannot reactivate a cancelled plan. The event is handled in the
+        request by Laravel Cashier and Sendocs's additions; event types with no
+        handler are acknowledged with no change. Repeating an event leaves the
+        same state. Any other failure answers 5xx and Stripe retries.
+      security: []
+      x-rate-limit: { limit: 600, window: 60, key: ip }
+      parameters:
+        - name: Stripe-Signature
+          in: header
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: A Stripe event object.
+      responses:
+        "200":
+          description: The event was verified and handled. The body is not part of the contract.
+        "400":
+          description: The signature is missing, forged, or outside the tolerance.
+          content:
+            application/json:
+              schema: { $ref: "./openapi.yml#/components/schemas/Error" }
+              example:
+                error:
+                  code: invalid_signature
+                  message: The webhook signature is not valid.
+        "429": { $ref: "./openapi.yml#/components/responses/RateLimited" }
+        "503":
+          description: The webhook secret is not configured.
+          content:
+            application/json:
+              schema: { $ref: "./openapi.yml#/components/schemas/Error" }
+              example:
+                error:
+                  code: billing_unavailable
+                  message: Billing webhooks are not configured.
+
+components:
+  responses:
+    BillingProviderError:
+      description: Stripe returned an error or could not be reached. Details are logged, never returned.
+      content:
+        application/json:
+          schema: { $ref: "./openapi.yml#/components/schemas/Error" }
+          example:
+            error:
+              code: billing_provider_error
+              message: We could not reach our payment provider. Nothing has changed; try again in a moment.
+    BillingUnavailable:
+      description: Stripe is not configured.
+      content:
+        application/json:
+          schema: { $ref: "./openapi.yml#/components/schemas/Error" }
+          example:
+            error:
+              code: billing_unavailable
+              message: Billing is not available right now. Try again later.
+
+  schemas:
+    StartCheckoutInput:
+      type: object
+      required: [plan]
+      properties:
+        plan: { type: string, enum: [pro, max] }
+
+    CheckoutRedirect:
+      type: object
+      required: [url]
+      properties:
+        url:
+          type: string
+          format: uri
+          description: Stripe-hosted Checkout or Customer Portal page.

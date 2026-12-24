@@ -79,7 +79,7 @@ Worst result across 4 workloads / 7 routes (landing, login, client portal, owner
 - [Subscription](docs/subscription.md) - plans, quotas, billing, and subscription lifecycle.
 - [Feature specs](docs/features/) - auth, account, document requests, magic links, dashboards, etc.
 - [API reference](https://saeedhosan.github.io/sendocs/) - browse endpoints, schemas, and responses.
-- [OpenAPI contract](api/docs/openapi.yaml) - the source specification used to generate the reference.
+- [OpenAPI contract](api/docs/openapi.yaml) - the bundled specification behind the reference; its source is in [`api/docs/openapi/`](api/docs/openapi/).
 
 ## Tech Stack
 

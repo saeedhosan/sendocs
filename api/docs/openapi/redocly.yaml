@@ -1,0 +1,3 @@
+# Known problems are listed in .redocly.lint-ignore.yaml; new ones fail.
+extends:
+  - recommended

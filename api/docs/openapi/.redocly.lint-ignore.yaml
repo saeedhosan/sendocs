@@ -1,0 +1,32 @@
+# This file instructs Redocly's linter to ignore the rules contained for specific parts of your API.
+# See https://redocly.com/docs/cli/ for more information.
+openapi.yml:
+  info-license:
+    - '#/info'
+  struct:
+    - '#/components/schemas/User/properties/pictureUrl/nullable'
+  no-invalid-media-type-examples:
+    - '#/components/responses/ValidationFailed/content/application~1json/example/error/code'
+    - '#/components/responses/ValidationFailed/content/application~1json/example/error/message'
+  no-unused-components:
+    - '#/components/responses/DuplicateUpload'
+    - '#/components/responses/StorageLimitExceeded'
+    - '#/components/responses/InternalError'
+health.yml:
+  operation-4xx-response:
+    - '#/paths/~1health/get/responses'
+portal.yml:
+  struct:
+    - '#/components/schemas/PortalView/properties/lastActivityAt/nullable'
+requests.yml:
+  struct:
+    - '#/components/schemas/RequestSummary/properties/lastActivityAt/nullable'
+    - '#/components/schemas/RequestSummary/properties/revokedAt/nullable'
+    - '#/components/schemas/RequestPage/properties/nextCursor/nullable'
+    - '#/components/schemas/RequestDetail/properties/lastActivityAt/nullable'
+    - '#/components/schemas/RequestDetail/properties/revokedAt/nullable'
+    - '#/components/schemas/Document/properties/downloadUrl/nullable'
+account.yml:
+  struct:
+    - '#/components/schemas/AccountUsage/properties/requests/properties/resetsAt/nullable'
+    - '#/components/schemas/AccountUsage/properties/subscription/properties/currentPeriodEnd/nullable'

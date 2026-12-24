@@ -17,8 +17,8 @@ An owner creates a document request; the API returns a magic link once; the clie
   - AI assistant, Ask AI on a request's documents (RAG) -> `docs/ask-ai.md`
   - plans, quotas, Stripe -> `docs/subscription.md`
   - React-wide rules -> `docs/frontend.md`
-  - why a stack choice was made -> `docs/decisions.md` (TD-001 to TD-011)
-  - HTTP contract -> `api/docs/openapi.yaml`
+  - why a stack choice was made -> `docs/decisions.md` (TD-001 to TD-012)
+  - HTTP contract -> `api/docs/openapi/` (one `.yml` per area; shared components in `openapi.yml`); `api/docs/openapi.yaml` is the generated bundle
 - Skip unless asked: `docs/screenshots/`, `docs/diagram/`, `docs/plans/`, `docs/performance.md`, `tests/load/` (k6), `bun.lock`, `composer.lock`.
 
 ## Run and test
@@ -40,9 +40,9 @@ Run the narrowest check for what you changed (single test file or filter) before
 ## Cross-cutting rules
 
 - API errors always use the envelope `{ "error": { "code", "message", "details?" } }`, thrown as `App\Exceptions\ApiException`; the web client maps it to `ApiError`.
-- An API change updates its owning feature doc and `api/docs/openapi.yaml` in the same change.
+- An API change updates its owning feature doc and the OpenAPI source in `api/docs/openapi/` in the same change; then run `scripts/openapi.sh` to rebuild `api/docs/openapi.yaml`. Never edit that bundle by hand.
 - New stack choices are recorded in `docs/decisions.md`.
 - Shared numbers (limits, quotas, expiry) live in one owning doc; do not repeat them elsewhere.
 - Security invariants: only the SHA-256 hash of a magic link is stored; files are private under random keys; no public file paths; nothing secret reaches the web bundle.
 - One origin: Vite (dev) and nginx (prod) proxy `/api` and `/health` to the API, so sessions and CSRF stay same-origin. No CORS.
-- CI: `.github/workflows/ci.yml` runs the api, ai, and web suites; production ships on a version tag.
+- CI: `.github/workflows/ci.yml` runs the api, ai, and web suites and checks the OpenAPI bundle; production ships on a version tag.

@@ -1,0 +1,22 @@
+paths:
+  /health:
+    get:
+      tags: [Health Checks]
+      operationId: health
+      summary: Check application health.
+      description: Used after deployment.
+      security: []
+      responses:
+        "200":
+          description: The application is serving traffic.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Health" }
+
+components:
+  schemas:
+    Health:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string, const: ok }

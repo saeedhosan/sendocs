@@ -1,0 +1,134 @@
+paths:
+  /api/v1/account:
+    patch:
+      tags: [Account]
+      operationId: updateOwnerAccount
+      summary: Update the signed-in owner's display name.
+      description: Updates only the application-owned display name. Provider identity data and profile pictures are not modified or stored.
+      security: [{ sessionCookie: [], csrfToken: [] }]
+      x-rate-limit: { limit: 30, window: 60, key: user }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateAccountRequest" }
+      responses:
+        "200":
+          description: Updated account and current session payload.
+          content:
+            application/json:
+              schema: { $ref: "./openapi.yml#/components/schemas/SessionPayload" }
+        "401": { $ref: "./openapi.yml#/components/responses/Unauthorized" }
+        "403": { $ref: "./openapi.yml#/components/responses/CsrfFailed" }
+        "422": { $ref: "./openapi.yml#/components/responses/ValidationFailed" }
+        "429": { $ref: "./openapi.yml#/components/responses/RateLimited" }
+
+  /api/v1/auth/account:
+    delete:
+      tags: [Account]
+      operationId: deleteAccount
+      summary: Delete the owner account and its data.
+      description: Requires the password and email confirmation. Account deletion is blocked until any paid subscription has ended and the account is on the Free plan. Metadata is deleted immediately; stored files are cleaned up afterwards.
+      security: [{ sessionCookie: [] }, { csrfToken: [] }]
+      x-rate-limit: { limit: 120, window: 60, key: user }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [password, confirm]
+              properties:
+                password: { type: string, format: password }
+                confirm: { $ref: "./openapi.yml#/components/schemas/Email" }
+      responses:
+        "204":
+          description: Account deleted.
+          headers:
+            Set-Cookie:
+              description: Expires the now-dead session cookie.
+              schema: { type: string }
+        "400": { $ref: "./openapi.yml#/components/responses/PasswordNotSupported" }
+        "401": { $ref: "./openapi.yml#/components/responses/InvalidCredentials" }
+        "403": { $ref: "./openapi.yml#/components/responses/CsrfFailed" }
+        "409":
+          description: Account deletion is blocked while a paid subscription has not ended.
+          content:
+            application/json:
+              schema: { $ref: "./openapi.yml#/components/schemas/Error" }
+              example:
+                error:
+                  code: paid_subscription_active
+                  message: Cancel your paid subscription and wait for it to end before deleting your account.
+        "422": { $ref: "./openapi.yml#/components/responses/ValidationFailed" }
+        "429": { $ref: "./openapi.yml#/components/responses/RateLimited" }
+
+  /api/v1/account/usage:
+    get:
+      tags: [Account]
+      operationId: getAccountUsage
+      summary: Get the authenticated owner's plan usage and limits.
+      security: [{ sessionCookie: [] }]
+      x-rate-limit: { limit: 120, window: 60, key: user }
+      responses:
+        "200":
+          description: Current plan, request quota, storage usage, and plan limits.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AccountUsage" }
+        "401": { $ref: "./openapi.yml#/components/responses/Unauthorized" }
+        "429": { $ref: "./openapi.yml#/components/responses/RateLimited" }
+
+components:
+  schemas:
+    UpdateAccountRequest:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+          description: Trimmed display name.
+
+    AccountUsage:
+      type: object
+      required: [plan, requests, storage, itemsPerRequestLimit, maxFileSizeBytes, subscription]
+      properties:
+        plan: { type: string, enum: [free, pro, max] }
+        requests:
+          type: object
+          required: [used, limit, remaining, resetsAt]
+          properties:
+            used: { type: integer, minimum: 0 }
+            limit: { type: integer, minimum: 1 }
+            remaining: { type: integer, minimum: 0 }
+            resetsAt:
+              type: string
+              format: date-time
+              nullable: true
+              description: Null for the non-resetting Free lifetime quota.
+        storage:
+          type: object
+          required: [usedBytes, limitBytes]
+          properties:
+            usedBytes: { type: integer, minimum: 0 }
+            limitBytes: { type: integer, minimum: 1 }
+        itemsPerRequestLimit: { type: integer, minimum: 1, maximum: 20 }
+        maxFileSizeBytes: { type: integer, minimum: 1 }
+
+        subscription:
+          type: object
+          required: [plan, status, cancelAtPeriodEnd, currentPeriodEnd]
+          properties:
+            plan:
+              type: string
+              enum: [free, pro, max]
+              description: The plan that applies now, the same as the top-level `plan`.
+            status: { type: string, enum: [free, active, past_due, canceling] }
+            cancelAtPeriodEnd: { type: boolean }
+            currentPeriodEnd:
+              type: string
+              format: date-time
+              nullable: true
+              description: Renewal date, or the date access ends when canceling. Null on Free.

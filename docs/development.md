@@ -56,7 +56,7 @@ sendocs/
 ├── mobile/           Mobile client, when scheduled
 ├── desktop/          Desktop client, when scheduled
 ├── docs/             Design documents (OpenAPI contract is in api/docs/)
-├── scripts/          Compose helper scripts: migrations, bucket setup
+├── scripts/          Helper scripts: migrations, bucket setup, OpenAPI bundle
 ├── compose.yaml      Service composition for every environment
 └── .env.example      Documented environment variables
 ```
@@ -171,6 +171,15 @@ Individual steps:
 | Web     | `bun run test:lint`      | TypeScript and ESLint       |
 | Web     | `bun run test:unit`      | Vitest                      |
 | Web     | `bun run test:e2e`       | Playwright                  |
+
+## API contract
+
+Edit the source in `api/docs/openapi/` (one file per area, shared components in `openapi.yml`), then rebuild the bundle that `/docs` and GitHub Pages serve:
+
+```bash
+scripts/openapi.sh          # lint, then rebuild api/docs/openapi.yaml
+scripts/openapi.sh --check  # lint, then fail if the bundle is stale (CI)
+```
 
 ## Running Without Docker
 

@@ -1,0 +1,194 @@
+paths:
+  /api/v1/requests/{requestId}/items/{itemId}/assistant:
+    parameters:
+      - $ref: "./openapi.yml#/components/parameters/RequestId"
+      - $ref: "./openapi.yml#/components/parameters/ItemId"
+    post:
+      tags: [Ask AI Chat]
+      operationId: enableDocumentAssistant
+      summary: Enable Ask AI for one uploaded document.
+      description: |
+        Explicitly opts in only the document attached to this request item. Documents
+        without an ingestion record, including future uploads, are never sent to the AI
+        service. Repeated calls are idempotent while ingestion is pending, processing,
+        or ready. Calling again on a failed or unsupported document retries it.
+        Retries are limited per document; over the limit, the 429 code is
+        `ai_retry_limited` and its message says when to try again.
+        Other owners' requests and items without a document return the same 404.
+      security: [{ sessionCookie: [] }, { csrfToken: [] }]
+      x-rate-limit: { limit: 120, window: 60, key: user }
+      responses:
+        "200":
+          description: The selected document is enabled; ingestion is pending or already has a status.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [documentId, qaStatus]
+                properties:
+                  documentId: { type: string, format: uuid }
+                  qaStatus: { $ref: "./openapi.yml#/components/schemas/QaStatus" }
+        "401": { $ref: "./openapi.yml#/components/responses/Unauthorized" }
+        "403": { $ref: "./openapi.yml#/components/responses/CsrfFailed" }
+        "404": { $ref: "./openapi.yml#/components/responses/NotFound" }
+        "429": { $ref: "./openapi.yml#/components/responses/RateLimited" }
+
+  /api/v1/requests/{requestId}/items/{itemId}/conversation:
+    parameters:
+      - $ref: "./openapi.yml#/components/parameters/RequestId"
+      - $ref: "./openapi.yml#/components/parameters/ItemId"
+    get:
+      tags: [Ask AI Chat]
+      operationId: getDocumentConversation
+      summary: Load the saved Ask AI conversation of one document.
+      description: |
+        Returns up to 30 of the newest messages, oldest first. Pass `nextCursor` as `cursor`
+        for the ones before. It never calls the AI and uses no quota. Other owners'
+        requests and items without a document return the same 404.
+      security: [{ sessionCookie: [] }]
+      x-rate-limit: { limit: 120, window: 60, key: user }
+      parameters:
+        - name: cursor
+          in: query
+          required: false
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: One page of the conversation, empty when nothing was asked.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, nextCursor]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/AssistantMessage" }
+                  nextCursor: { type: [string, "null"], format: uuid }
+        "401": { $ref: "./openapi.yml#/components/responses/Unauthorized" }
+        "404": { $ref: "./openapi.yml#/components/responses/NotFound" }
+        "422": { $ref: "./openapi.yml#/components/responses/ValidationFailed" }
+        "429": { $ref: "./openapi.yml#/components/responses/RateLimited" }
+    delete:
+      tags: [Ask AI Chat]
+      operationId: clearDocumentConversation
+      summary: Clear the saved Ask AI conversation of one document.
+      description: Permanently deletes its messages. Used questions still count toward the monthly quota.
+      security: [{ sessionCookie: [] }, { csrfToken: [] }]
+      x-rate-limit: { limit: 120, window: 60, key: user }
+      responses:
+        "204":
+          description: The conversation is empty.
+        "401": { $ref: "./openapi.yml#/components/responses/Unauthorized" }
+        "403": { $ref: "./openapi.yml#/components/responses/CsrfFailed" }
+        "404": { $ref: "./openapi.yml#/components/responses/NotFound" }
+        "429": { $ref: "./openapi.yml#/components/responses/RateLimited" }
+
+  /api/v1/requests/{requestId}/questions:
+    parameters:
+      - $ref: "./openapi.yml#/components/parameters/RequestId"
+    post:
+      tags: [Ask AI Chat]
+      operationId: askRequestQuestion
+      summary: Ask a question about explicitly enabled documents.
+      description: |
+        Streams an answer from the request's explicitly enabled, ready documents only.
+        A completed answer, including a not-found answer, consumes one monthly question; a
+        stream that ends with an error does not.
+        With an `itemId`, the question and answer are saved, encrypted, in that document's
+        conversation, and its earlier exchanges give the AI context. Without one, nothing
+        is saved.
+        Citations are mapped to request item labels and file names by the API. No storage
+        keys, signed URLs, chunk ids, or owner ids are included.
+      security:
+        - sessionCookie: []
+          csrfToken: []
+      x-rate-limit: { limit: 10, window: 60, key: user }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [question]
+              properties:
+                question: { type: string, minLength: 1, maxLength: 500 }
+                itemId:
+                  type: string
+                  format: uuid
+                  description: |
+                    Answer from only this item's document. Omit to use every ready
+                    document. An item without a ready document returns `qa_not_ready`.
+      responses:
+        "200":
+          description: Server-Sent Events. An optional stage marks that excerpts were found and the model is working. Citations precede tokens; done is sent once after completion. When found is false, done may carry a message, the AI's plain-text explanation of up to 400 characters.
+          content:
+            text/event-stream:
+              schema: { type: string }
+              example: |
+                event: stage
+                data: {"stage":"thinking"}
+
+                event: citation
+                data: {"n":1,"itemId":"00000000-0000-4000-8000-000000000001","itemLabel":"Invoice","originalName":"invoice.pdf","page":2}
+
+                event: token
+                data: {"text":"The invoice total is $120."}
+
+                event: done
+                data: {"found":true,"citations":[1]}
+        "401": { $ref: "./openapi.yml#/components/responses/Unauthorized" }
+        "403": { $ref: "./openapi.yml#/components/responses/CsrfFailed" }
+        "404": { $ref: "./openapi.yml#/components/responses/NotFound" }
+        "409":
+          description: No ready document exists, or the monthly question quota is exhausted.
+          content:
+            application/json:
+              schema: { $ref: "./openapi.yml#/components/schemas/Error" }
+              examples:
+                qaNotReady:
+                  value:
+                    error:
+                      code: qa_not_ready
+                      message: No uploaded files are ready for questions yet.
+                quotaExhausted:
+                  value:
+                    error:
+                      code: question_quota_exhausted
+                      message: You have used all AI questions available on your current plan.
+        "422": { $ref: "./openapi.yml#/components/responses/ValidationFailed" }
+        "429": { $ref: "./openapi.yml#/components/responses/RateLimited" }
+        "503":
+          description: The AI service is unavailable before streaming starts.
+          content:
+            application/json:
+              schema: { $ref: "./openapi.yml#/components/schemas/Error" }
+              example:
+                error:
+                  code: ai_unavailable
+                  message: The AI service is temporarily unavailable. Try again in a moment.
+
+components:
+  schemas:
+    AssistantMessage:
+      type: object
+      required: [id, question, answer, status, citations, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        question: { type: string }
+        answer:
+          type: string
+          description: The answer, the not-found explanation, or partial text; empty when there is none.
+        status: { type: string, enum: [answered, not_found, incomplete] }
+        citations:
+          type: array
+          items:
+            type: object
+            required: [n, itemId, itemLabel, originalName, page]
+            properties:
+              n: { type: integer }
+              itemId: { type: string, format: uuid }
+              itemLabel: { type: string }
+              originalName: { type: string }
+              page: { type: [integer, "null"] }
+        createdAt: { type: string, format: date-time }

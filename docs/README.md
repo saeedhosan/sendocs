@@ -38,5 +38,5 @@ Design docs live in `docs/`. Each feature has one doc and one owner, so rules ar
 - Shared numbers have one owner.
 - Undecided items stay in Open Questions.
 - Stack choices go in `docs/decisions.md`.
-- API changes update the owning doc and `openapi.yaml`.
+- API changes update the owning doc and `api/docs/openapi/`, then rebuild `openapi.yaml` with `scripts/openapi.sh`.
 - Decisions link to feature docs and do not duplicate their rules.
