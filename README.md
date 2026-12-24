@@ -15,6 +15,7 @@ This system does one job, one request, one link, one place for the files, with e
 - **Progress Tracking:** derived from uploaded documents, never stored.
 - **Client Portal:** clients view required items and upload files without an account.
 - **Private Files:** validated uploads stored under random private keys.
+- **Ask AI:** owners chat with an uploaded file and get streamed answers citing the source page.
 
 ## How it works
 
