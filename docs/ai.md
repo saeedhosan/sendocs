@@ -2,7 +2,7 @@
 
 Sendocs is evolving its document assistant into an AI-native document experience. The goal is to let an owner understand and work with documents through AI, while keeping the existing application and domain services as the source of truth.
 
-The AI architecture is built around one **AI Orchestrator**. It coordinates model calls, knowledge retrieval, and tool execution. RAG, native tools, and MCP are capabilities the orchestrator can use; they are not separate sources of business logic.
+The target AI architecture is built around one **AI Orchestrator**. It coordinates model calls, knowledge retrieval, and tool execution. RAG supplies document knowledge, while a shared tool system provides native and approved external actions. MCP adapters expose approved tools to external clients and import approved remote tools; they reuse the tool system rather than duplicate business logic.
 
 This document describes the current foundation and the intended direction. Planned capabilities are not claims about what the application already implements.
 
