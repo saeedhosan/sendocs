@@ -17,6 +17,27 @@ export type Citation = {
   page: number | null
 }
 
+/** One saved question about a file. */
+export type SavedMessage = {
+  id: string
+  question: string
+  /** Empty when nothing was answered or explained. */
+  answer: string
+  status: 'answered' | 'not_found' | 'incomplete'
+  citations: Citation[]
+  createdAt: string
+}
+
+/** The newest saved messages, oldest first; `nextCursor` loads the ones before. */
+export type ConversationPage = {
+  data: SavedMessage[]
+  nextCursor: string | null
+}
+
+function conversationPath(requestId: string, itemId: string): string {
+  return `/requests/${encodeURIComponent(requestId)}/items/${encodeURIComponent(itemId)}/conversation`
+}
+
 export type AnswerEvent =
   | { event: 'stage'; data: { stage: 'thinking' } }
   | { event: 'citation'; data: Citation }
@@ -32,6 +53,23 @@ export const assistantApi = {
         `/requests/${encodeURIComponent(requestId)}/items/${encodeURIComponent(itemId)}/assistant`,
         { method: 'POST' },
       ),
+    )
+  },
+
+  /** Load the saved chat about one file. It uses no AI and no quota. */
+  conversation(
+    requestId: string,
+    itemId: string,
+    { cursor, signal }: { cursor?: string; signal?: AbortSignal } = {},
+  ): Promise<ConversationPage> {
+    const query = cursor === undefined ? '' : `?cursor=${encodeURIComponent(cursor)}`
+
+    return apiRequest<ConversationPage>(`${conversationPath(requestId, itemId)}${query}`, { signal })
+  },
+
+  clearConversation(requestId: string, itemId: string): Promise<void> {
+    return withCsrfRetry(() =>
+      apiRequest<void>(conversationPath(requestId, itemId), { method: 'DELETE' }),
     )
   },
 

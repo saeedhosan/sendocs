@@ -52,6 +52,8 @@ test('delivers each deletion to its matching AI endpoint and removes successful 
 });
 
 test('keeps failed deletions and retries them after one minute', function (): void {
+    $this->freezeTime();
+
     $targetId = '00000000-0000-4000-8000-000000000001';
 
     $this->outbox->enqueue('document', $targetId);

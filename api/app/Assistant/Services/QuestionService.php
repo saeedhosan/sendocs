@@ -27,9 +27,14 @@ final readonly class QuestionService
     public function __construct(
         private AiServiceClient $client,
         private CitationMapper $citations,
+        private ConversationService $conversations,
     ) {}
 
-    /** Answer from every ready document of the request, or only the one on `$itemId`. */
+    /**
+     * Answer from every ready document of the request, or only the one on
+     * `$itemId`. Only the latter has a conversation: it is saved, and its
+     * earlier exchanges are sent along as context.
+     */
     public function stream(User $owner, DocumentRequest $request, string $question, ?string $itemId = null): StreamedResponse
     {
         $documents = DB::table('documents')
@@ -54,19 +59,29 @@ final readonly class QuestionService
             );
         }
 
+        $conversationId = $itemId         === null ? null : (string) $documents->keys()->first();
+        $history        = $conversationId === null ? [] : $this->conversations->history($conversationId);
+
+        // Saved before the call, so a question the AI service cannot take is kept as incomplete.
+        $transcript = new AnswerTranscript(
+            $conversationId === null ? null : $this->conversations->start($conversationId, $question),
+        );
+
         $upstream = $this->client->answer([
             'requestId'   => (string) $request->getKey(),
             'ownerId'     => (string) $owner->getKey(),
             'documentIds' => $documents->keys()->map(static fn (int|string $id): string => (string) $id)->values()->all(),
             'question'    => $question,
+            'history'     => $history,
         ]);
 
-        return response()->stream(function () use ($upstream, $documents, $owner, $request): void {
-            $body          = $upstream->toPsrResponse()->getBody();
-            $buffer        = '';
-            $seenCitations = [];
-            $terminal      = false;
-            $timeLimit     = (int) ini_get('max_execution_time');
+        return response()->stream(function () use ($upstream, $documents, $transcript, $owner, $request): void {
+            $body      = $upstream->toPsrResponse()->getBody();
+            $buffer    = '';
+            $terminal  = false;
+            $timeLimit = (int) ini_get('max_execution_time');
+            // Closing the page must not end PHP before the partial answer is saved.
+            $ignoreAbort = ignore_user_abort(true);
 
             try {
                 while ($body->eof() === false) {
@@ -84,7 +99,7 @@ final readonly class QuestionService
                         $frame  = substr($buffer, 0, $boundary);
                         $buffer = substr($buffer, $boundary + 2);
 
-                        if ($this->relayFrame($frame, $documents, $seenCitations, $owner, $request)) {
+                        if ($this->relayFrame($frame, $documents, $transcript, $owner, $request)) {
                             $terminal = true;
                             break 2;
                         }
@@ -92,7 +107,7 @@ final readonly class QuestionService
                 }
 
                 if ($terminal === false && $buffer !== '' && connection_aborted() === 0) {
-                    $terminal = $this->relayFrame($buffer, $documents, $seenCitations, $owner, $request);
+                    $terminal = $this->relayFrame($buffer, $documents, $transcript, $owner, $request);
                 }
 
                 if (! $terminal && connection_aborted() === 0) {
@@ -106,6 +121,8 @@ final readonly class QuestionService
                 }
             } finally {
                 $body->close();
+                rescue($transcript->interrupt(...));
+                ignore_user_abort((bool) $ignoreAbort);
                 set_time_limit($timeLimit);
             }
         }, 200, [
@@ -120,12 +137,11 @@ final readonly class QuestionService
      * Process one complete upstream SSE frame. Returns true after a terminal event.
      *
      * @param  Collection<array-key, object>  $documents
-     * @param  array<int, true>  $seenCitations
      */
     private function relayFrame(
         string $frame,
         Collection $documents,
-        array &$seenCitations,
+        AnswerTranscript $transcript,
         User $owner,
         DocumentRequest $request,
     ): bool {
@@ -141,7 +157,7 @@ final readonly class QuestionService
             $citation = $this->citations->map($data, $documents);
 
             if ($citation !== null) {
-                $seenCitations[$citation['n']] = true;
+                $transcript->addCitation($citation['n'], $citation['page']);
                 $this->emit('citation', $citation);
             }
 
@@ -158,6 +174,7 @@ final readonly class QuestionService
 
         if ($name === 'token') {
             if (is_string($data['text'] ?? null)) {
+                $transcript->addText($data['text']);
                 $this->emit('token', ['text' => $data['text']]);
             }
 
@@ -178,20 +195,29 @@ final readonly class QuestionService
         $validNumbers = [];
 
         foreach ($numbers as $number) {
-            if (is_int($number) && isset($seenCitations[$number])) {
+            if (is_int($number) && $transcript->hasCitation($number)) {
                 $validNumbers[] = $number;
             }
         }
 
-        $found = $data['found'] && $validNumbers !== [];
+        $found        = $data['found'] && $validNumbers !== [];
+        $validNumbers = $found ? array_values(array_unique($validNumbers)) : [];
+        // The AI's own words on why nothing was found.
+        $explanation = $data['found'] === false && is_string($data['message'] ?? null)
+            ? Str::limit(trim($data['message']), self::MESSAGE_LIMIT, '')
+            : '';
 
         try {
-            DB::table('assistant_questions')->insert([
-                'id'         => (string) Str::uuid(),
-                'owner_id'   => $owner->getKey(),
-                'request_id' => $request->getKey(),
-                'created_at' => now(),
-            ]);
+            DB::transaction(function () use ($owner, $request, $transcript, $found, $validNumbers, $explanation): void {
+                DB::table('assistant_questions')->insert([
+                    'id'         => (string) Str::uuid(),
+                    'owner_id'   => $owner->getKey(),
+                    'request_id' => $request->getKey(),
+                    'created_at' => now(),
+                ]);
+
+                $transcript->complete($found, $validNumbers, $explanation);
+            });
         } catch (Throwable $throwable) {
             report($throwable);
             $this->emitUnavailable();
@@ -201,12 +227,11 @@ final readonly class QuestionService
 
         $result = [
             'found'     => $found,
-            'citations' => $found ? array_values(array_unique($validNumbers)) : [],
+            'citations' => $validNumbers,
         ];
 
-        // The AI's own words on why nothing was found.
-        if ($data['found'] === false && is_string($data['message'] ?? null) && trim($data['message']) !== '') {
-            $result['message'] = Str::limit(trim($data['message']), self::MESSAGE_LIMIT, '');
+        if ($explanation !== '') {
+            $result['message'] = $explanation;
         }
 
         $this->emit('done', $result);

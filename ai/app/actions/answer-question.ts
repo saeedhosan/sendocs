@@ -2,6 +2,7 @@ import type { FastifyBaseLogger } from 'fastify'
 
 import type { AnswerRequest } from '../http/validators/answer.js'
 import { type AnswerEvent, answer } from '../services/answerer.js'
+import { recentTurns } from '../services/conversation.js'
 import { retrieve } from '../services/retriever.js'
 
 /**
@@ -12,5 +13,5 @@ import { retrieve } from '../services/retriever.js'
 export async function answerQuestion(input: AnswerRequest, signal?: AbortSignal, logger?: FastifyBaseLogger, correlationId = input.requestId): Promise<AsyncGenerator<AnswerEvent>> {
   const hits = await retrieve(input, logger)
 
-  return answer(input.question, hits, signal, { ownerId: input.ownerId, requestId: input.requestId, correlationId }, logger)
+  return answer(input.question, hits, signal, { ownerId: input.ownerId, requestId: input.requestId, correlationId }, logger, recentTurns(input.history))
 }
