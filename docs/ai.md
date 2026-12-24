@@ -145,7 +145,7 @@ The knowledge capability is responsible for:
 - Applying retrieval limits and context budgets.
 - Reporting when no sufficiently relevant evidence is available.
 
-The current implementation is document-scoped. Broader search across requests or other resource groups must be added deliberately, with matching API authorization and retrieval filters.
+The current retrieval scope is one request: Laravel resolves the ready document ids for that request and the AI service filters chunks by owner, request, and those document ids. It does not search across requests or an arbitrary owner-wide library. Broader scopes must be added deliberately, with matching API authorization and retrieval filters. The AI database stores embeddings as PostgreSQL `REAL[]` values and ranks matching chunks by cosine similarity in the AI service, as recorded in [TD-011](decisions.md#td-011---ai-service-and-embedding-storage); this is not pgvector or database-native vector indexing.
 
 Answers about document contents must be grounded in retrieved evidence. Citations must refer to sources actually returned by retrieval; the model must not invent document ids, page numbers, or citation references. When evidence is insufficient, the assistant should say so rather than guess.
 
