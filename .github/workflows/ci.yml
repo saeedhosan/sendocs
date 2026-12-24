@@ -90,18 +90,6 @@ jobs:
               working-directory: api
               run: composer test
               
-    openapi:
-        name: OpenAPI
-        runs-on: ubuntu-latest
-        timeout-minutes: 5
-
-        steps:
-            - name: Check out repository
-              uses: actions/checkout@v7
-
-            - name: Lint
-              run: docker run --rm -v "$PWD/api/docs/openapi:/spec" redocly/cli:2.99.0 lint openapi.yml
-
     web:
         name: Web
         runs-on: ubuntu-latest

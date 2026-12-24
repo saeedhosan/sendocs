@@ -568,7 +568,7 @@ Keep the source in `api/docs/openapi/`, with one `.yml` file per area. Scalar lo
 - Each area file holds its own `paths` and the `components` only it uses.
 - `components/` holds the components shared by several areas, one file per kind.
 - `openapi.yml` holds the path index and security schemes.
-- CI lints the files with a pinned **Redocly CLI** Docker image and fails on errors, such as a broken reference.
+- Linting is manual, with the Redocly command in [development.md](development.md#api-contract); CI does not check the spec.
 
 ### Alternatives Considered
 

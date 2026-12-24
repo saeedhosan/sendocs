@@ -45,4 +45,4 @@ Run the narrowest check for what you changed (single test file or filter) before
 - Shared numbers (limits, quotas, expiry) live in one owning doc; do not repeat them elsewhere.
 - Security invariants: only the SHA-256 hash of a magic link is stored; files are private under random keys; no public file paths; nothing secret reaches the web bundle.
 - One origin: Vite (dev) and nginx (prod) proxy `/api` and `/health` to the API, so sessions and CSRF stay same-origin. No CORS.
-- CI: `.github/workflows/ci.yml` runs the api, ai, and web suites and lints the OpenAPI spec; production ships on a version tag.
+- CI: `.github/workflows/ci.yml` runs the api, ai, and web suites; production ships on a version tag.
