@@ -1,7 +1,7 @@
 paths:
   /api/v1/requests:
     get:
-      tags: [Document Requests]
+      tags: [Requests]
       operationId: listRequests
       summary: List the owner's requests and progress.
       description: Cursor-paginated by creation time, newest first. Other owners' requests are never exposed.
@@ -21,7 +21,7 @@ paths:
         "429": { $ref: "./components/responses.yml#/RateLimited" }
 
     post:
-      tags: [Document Requests]
+      tags: [Requests]
       operationId: createRequest
       summary: Create a request and its items.
       description: Returns the magic link once. Request quota and item limits depend on the owner's current plan.
@@ -56,7 +56,7 @@ paths:
     parameters:
       - $ref: "./components/parameters.yml#/RequestId"
     get:
-      tags: [Document Requests]
+      tags: [Requests]
       operationId: showRequest
       summary: Get a request, its items, and download URLs.
       description: Other owners' requests return the same `404` as missing IDs. Download URLs expire after five minutes and are not cached.
@@ -73,7 +73,7 @@ paths:
         "429": { $ref: "./components/responses.yml#/RateLimited" }
 
     delete:
-      tags: [Document Requests]
+      tags: [Requests]
       operationId: deleteRequest
       summary: Delete a request and its files.
       description: Invalidates the magic link and schedules stored-file cleanup. This action is irreversible.
@@ -91,7 +91,7 @@ paths:
     parameters:
       - $ref: "./components/parameters.yml#/RequestId"
     post:
-      tags: [Document Requests]
+      tags: [Requests]
       operationId: revokeMagicLink
       summary: Revoke a request's magic link.
       description: Idempotent and permanent. The owner can still view the request and files; the link cannot be restored.
@@ -113,7 +113,7 @@ paths:
       - $ref: "./components/parameters.yml#/RequestId"
       - $ref: "./components/parameters.yml#/ItemId"
     delete:
-      tags: [Document Requests]
+      tags: [Requests]
       operationId: deleteDocument
       summary: Delete an uploaded document.
       description: The item returns to `waiting`, so derived progress may decrease. Foreign items and items without a file return `404`.

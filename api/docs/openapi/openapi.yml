@@ -52,7 +52,7 @@ tags:
     description: Open a magic link and upload files without an account.
   - name: Ask AI Chat
     description: Enable Ask AI on a document, ask questions, and manage the saved conversation.
-  - name: Document Requests
+  - name: Requests
     description: Create, list, view, revoke, and delete requests and their documents.
   - name: Account
     description: Update or delete the owner's account and read plan usage.
