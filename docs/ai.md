@@ -129,6 +129,34 @@ Implement incrementally:
 
 Do not introduce additional services or a general agent framework without a demonstrated need.
 
+## Testing
+
+**Unit Tests**
+
+- Chunking, embedding dimensions, and retrieval ranking.
+- Owner, request, and document scope filtering.
+- Citation mapping and insufficient-evidence handling.
+- AI usage recording and error handling.
+
+**Integration Tests**
+
+- Authenticated Backend-to-AI service requests and trusted context.
+- Ingestion, retrieval, and deletion across both service boundaries.
+- Database constraints and failure recovery.
+
+**Security Tests**
+
+- Cross-owner and cross-document access is denied.
+- Missing or invalid authorization context fails closed.
+- Model output and document content cannot bypass tool permissions.
+- Secrets, prompts, document contents, and signed URLs are not logged.
+
+**Planned Tool and MCP Tests**
+
+- Validate tool schemas, permissions, resource scope, and execution limits.
+- Verify MCP clients cannot access unapproved tools or resources.
+- Test explicit approval for any future write-capable operation.
+
 ## Open Questions
 
 - Which model capabilities should be required versus handled by provider adapters?
