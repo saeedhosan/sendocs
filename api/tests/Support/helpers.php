@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Auth\Notifications\VerifyEmailNotification;
+use App\Auth\Notifications\WelcomeNotification;
 use App\Auth\Services\CsrfTokenService;
 use App\Auth\Services\SecureToken;
 use App\Auth\Services\SessionService;
@@ -137,33 +138,40 @@ function issueSessionFor(User $user): Session
 }
 
 /**
- * The verification notification that was queued, for a test to read the raw
- * token back out of the link.
+ * The notification of one class that was queued on demand, for a test to read
+ * the raw token back out of its link.
+ *
+ * @template T of WelcomeNotification|VerifyEmailNotification
+ *
+ * @param  class-string<T>  $class
+ * @return T
  */
-function catchVerificationNotification(): VerifyEmailNotification
+function catchNotification(string $class = WelcomeNotification::class): WelcomeNotification|VerifyEmailNotification
 {
     $notification = null;
 
     Notification::assertSentOnDemand(
-        VerifyEmailNotification::class,
-        function (VerifyEmailNotification $sent) use (&$notification): bool {
+        $class,
+        function (WelcomeNotification|VerifyEmailNotification $sent) use (&$notification): bool {
             $notification = $sent;
 
             return true;
         },
     );
 
-    return $notification ?? throw new LogicException('Verification notification was not captured.');
+    return $notification ?? throw new LogicException('The notification was not captured.');
 }
 
 /**
- * The raw token from the verification link that was queued last.
+ * The raw token from the verification link in a sign-up or resend email.
+ *
+ * @param  class-string<WelcomeNotification|VerifyEmailNotification>  $class
  */
-function rawVerificationToken(): string
+function rawVerificationToken(string $class = WelcomeNotification::class): string
 {
     // The body does not depend on the recipient, so the mail message is built
     // without a database lookup.
-    $mail = catchVerificationNotification()->toMail(new User);
+    $mail = catchNotification($class)->toMail(new User);
 
     preg_match('/token=([A-Za-z0-9_-]+)$/', $mail->actionUrl, $matches);
 

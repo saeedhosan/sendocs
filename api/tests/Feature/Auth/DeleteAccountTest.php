@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Auth\Notifications\AccountDeletedNotification;
 use App\Billing\Plan;
 use App\Models\AccountToken;
 use App\Models\AuthIdentity;
@@ -13,6 +14,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
 
 beforeEach(function (): void {
@@ -66,6 +68,22 @@ it('deletes the account and everything hanging off it', function (): void {
         ->and(AuthIdentity::query()->count())->toBe(0);
 
     $this->assertDatabaseHas('ai_deletion_outbox', ['scope' => 'owner', 'target_id' => $this->owner->getKey()]);
+});
+
+it('confirms the deletion to the address the account had', function (): void {
+    Notification::fake();
+    [$session] = signInAndKeepToken();
+
+    deleteAccount('not-the-password', 'ada@example.com', csrfFor($session))->assertStatus(401);
+    Notification::assertNothingSent();
+
+    deleteAccount('analytical-engine', 'ada@example.com', csrfFor($session))->assertNoContent();
+
+    Notification::assertCount(1);
+    Notification::assertSentOnDemand(
+        AccountDeletedNotification::class,
+        fn (AccountDeletedNotification $sent, array $channels, object $to): bool => $to->routes['mail'] === 'ada@example.com',
+    );
 });
 
 it('queues owned file cleanup when deleting an account', function (): void {

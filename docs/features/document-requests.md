@@ -30,7 +30,7 @@ This document defines how document requests work for owners. It covers creating 
 - Client own upload; the owner does this from the dashboard.
 - Editing a request after creation, including labels and expiry.
 - Email delivery of the magic link; the owner shares it.
-- Progress notifications, reminders, and expiry warnings.
+- Reminders and expiry warnings, and per-upload emails. The one progress email is covered by progress-tracking.md.
 - Retention policies and scheduled deletion.
 
 ## UX and UI
@@ -102,6 +102,7 @@ Owner Reads, Downloads, Revokes, or Deletes
 | `token_hash` | `CHAR 64`     | `UNIQUE NOT NULL` | the magic link has.         |
 | `expires_at` | `TIMESTAMPTZ` | `NOT NULL`        | The max time.               |
 | `revoked_at` | `TIMESTAMPTZ` | nullable          | Set when the owner revokes. |
+| `completion_notified_at` | `TIMESTAMPTZ` | nullable | Set when the owner is emailed that every item has a file; see progress-tracking.md. |
 | `created_at` | `TIMESTAMPTZ` | `NOT NULL`        | Creation time.              |
 
 **request_items**

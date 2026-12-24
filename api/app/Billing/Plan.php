@@ -79,6 +79,32 @@ enum Plan: string
     }
 
     /**
+     * The plan's limits as short sentences for an email.
+     *
+     * @return list<string>
+     */
+    public function limitSummary(): array
+    {
+        $requests = $this->isPaid()
+            ? $this->requestQuota().' new requests per billing period'
+            : $this->requestQuota().' requests in total';
+
+        $questions = $this->assistantQuestionQuota().' Ask AI questions per '.($this->isPaid() ? 'billing period' : 'month');
+
+        $storage = $this->storageLimitBytes() >= self::GIGABYTE
+            ? intdiv($this->storageLimitBytes(), self::GIGABYTE).' GB'
+            : intdiv($this->storageLimitBytes(), self::MEGABYTE).' MB';
+
+        return [
+            '- '.$requests,
+            '- Up to '.$this->itemsPerRequestLimit().' files per request',
+            '- Files up to '.intdiv($this->maxFileSizeBytes(), self::MEGABYTE).' MB each',
+            '- '.$storage.' of storage',
+            '- '.$questions,
+        ];
+    }
+
+    /**
      * The configured Stripe price for a paid plan, or null when unset.
      */
     public function stripePrice(): ?string

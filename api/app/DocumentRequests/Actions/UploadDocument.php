@@ -6,6 +6,7 @@ namespace App\DocumentRequests\Actions;
 
 use App\Billing\Plan;
 use App\Billing\Services\StorageUsage;
+use App\DocumentRequests\Notifications\RequestCompletedNotification;
 use App\DocumentRequests\Services\DocumentTypeDetector;
 use App\Exceptions\ApiException;
 use App\Models\Document;
@@ -13,9 +14,11 @@ use App\Models\DocumentRequest;
 use App\Models\RequestItem;
 use App\Models\User;
 use App\Storage\StorageDeletionOutbox;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use RuntimeException;
@@ -33,10 +36,11 @@ final readonly class UploadDocument
     {
         $storageKey = $portalRequest->getKey().'/'.Str::random(64);
         $stored     = null;
+        $notify     = null;
         $size       = 0;
 
         try {
-            DB::transaction(function () use ($portalRequest, $itemId, $file, $storageKey, &$stored, &$size): void {
+            DB::transaction(function () use ($portalRequest, $itemId, $file, $storageKey, &$stored, &$size, &$notify): void {
                 // Lock the owner before reading request items or validating the
                 // upload. Account deletion takes the same lock, so a link that
                 // was resolved just before deletion either completes first or
@@ -157,6 +161,11 @@ final readonly class UploadDocument
                 }
 
                 $stored = $storedKey;
+
+                // The owner lock serializes uploads, so only one can be last.
+                if ($this->claimCompletion($portalRequest)) {
+                    $notify = $owner->email;
+                }
             });
         } catch (ApiException $exception) {
             $this->deleteStoredFile($stored, (string) $portalRequest->owner_id, $size);
@@ -181,6 +190,28 @@ final readonly class UploadDocument
                 previous: $exception,
             );
         }
+
+        // Sent outside the block above: a queue failure must not reach the
+        // cleanup there, which would delete a file that is already committed.
+        if ($notify !== null) {
+            rescue(fn () => Notification::route('mail', $notify)->notify(
+                new RequestCompletedNotification((string) $portalRequest->getKey(), $portalRequest->title),
+            ));
+        }
+    }
+
+    /**
+     * Mark the request as announced when this upload filled its last item.
+     *
+     * The mark is never cleared, so replacing a file later sends nothing.
+     */
+    private function claimCompletion(DocumentRequest $portalRequest): bool
+    {
+        return DocumentRequest::query()
+            ->whereKey($portalRequest->getKey())
+            ->whereNull('completion_notified_at')
+            ->whereDoesntHave('items', static fn (Builder $items): Builder => $items->whereDoesntHave('document'))
+            ->update(['completion_notified_at' => now()]) === 1;
     }
 
     private function fileTooLarge(Plan $plan): ApiException

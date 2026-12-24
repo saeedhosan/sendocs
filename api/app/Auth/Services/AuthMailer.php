@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace App\Auth\Services;
 
+use App\Auth\Notifications\AccountDeletedNotification;
+use App\Auth\Notifications\PasswordChangedNotification;
 use App\Auth\Notifications\ResetPasswordNotification;
 use App\Auth\Notifications\VerifyEmailNotification;
+use App\Auth\Notifications\WelcomeNotification;
 use App\Models\User;
 use Illuminate\Support\Facades\Notification;
 
@@ -19,7 +22,19 @@ use Illuminate\Support\Facades\Notification;
 final class AuthMailer
 {
     /**
-     * Send the verification link for a registration.
+     * Send the welcome email for a new account.
+     *
+     * The raw verification token is passed for an address that still has to be
+     * verified, so the owner gets one email instead of two.
+     */
+    public function sendWelcome(User $user, ?string $verificationToken = null): void
+    {
+        Notification::route('mail', $user->email)
+            ->notify(new WelcomeNotification($verificationToken));
+    }
+
+    /**
+     * Send a new verification link to an owner who asked for one.
      *
      * The raw token comes from the caller because only its hash is stored, so
      * this is the one chance to put it in an email.
@@ -40,5 +55,25 @@ final class AuthMailer
     {
         Notification::route('mail', $user->email)
             ->notify(new ResetPasswordNotification($token));
+    }
+
+    /**
+     * Tell an owner that their password was changed or reset.
+     */
+    public function sendPasswordChanged(User $user): void
+    {
+        Notification::route('mail', $user->email)
+            ->notify(new PasswordChangedNotification);
+    }
+
+    /**
+     * Confirm an account deletion.
+     *
+     * The address is passed on its own because the user row is already gone.
+     */
+    public function sendAccountDeleted(string $email): void
+    {
+        Notification::route('mail', $email)
+            ->notify(new AccountDeletedNotification);
     }
 }

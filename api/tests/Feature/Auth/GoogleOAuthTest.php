@@ -11,6 +11,7 @@ use Illuminate\Http\Client\Request as ClientRequest;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Testing\TestResponse;
 use Tests\Support\GoogleToken;
 
@@ -140,6 +141,21 @@ it('signs a new owner in on the first google sign-in', function (): void {
         ->and(Session::query()->sole()->user_id)->toBe($user->getKey());
 
     expect($response->headers->getCookies())->not->toBeEmpty();
+});
+
+it('welcomes a new google owner once, without a verification link', function (): void {
+    Notification::fake();
+    fakeGoogle();
+
+    googleCallback(['state' => googleStart()['state']])->assertOk();
+    googleCallback(['state' => googleStart()['state']])->assertOk();
+
+    Notification::assertCount(1);
+
+    $mail = catchNotification()->toMail(new User);
+
+    expect($mail->actionUrl)->toEndWith('/requests/new')
+        ->and($mail->render()->toHtml())->not->toContain('verify-email');
 });
 
 it('persists the verified Google picture URL and returns it after session restoration', function (): void {
