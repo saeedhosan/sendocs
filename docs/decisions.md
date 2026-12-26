@@ -550,8 +550,3 @@ Add a separate **Node.js + TypeScript service (Fastify)** in `ai/`, with **its o
 - Cross-request search or very large requests would need `pgvector` or an index later.
 - Deletes cross the boundary through an outbox instead of foreign-key cascades.
 - One more database to create, migrate, and back up.
-
-## TD-012 - Split OpenAPI Source
-
-**Status:** Accepted  
-**Date:**
