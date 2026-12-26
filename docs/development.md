@@ -2,7 +2,7 @@
 
 How Sendocs is structured and run locally. For production, see [production.md](production.md).
 
-Sendocs uses a monorepo containing the API, web UI, and future mobile and desktop clients. Each deployable surface lives in its own top-level directory with independent dependencies and build configuration.
+Sendocs uses a monorepo containing the Laravel API, React web UI, and internal TypeScript AI service. Each deployable surface lives in its own top-level directory with independent dependencies and build configuration. Mobile and desktop clients are future surfaces.
 
 ## Table of Contents
 
@@ -44,7 +44,7 @@ sendocs/
 │   ├── Dockerfile    Development and production images
 │   ├── package.json
 │   └── bun.lock
-├── ai/               Planned: AI assistant service (Node.js, internal only); not in the repo yet, see ask-ai.md
+├── ai/               Internal AI service (Fastify + TypeScript); see ask-ai.md and ai.md
 │   ├── app/
 │   ├── bootstrap/
 │   ├── config/
@@ -68,7 +68,7 @@ sendocs/
 | `.github/` | Continuous integration, delivery               |
 | `api/`     | REST API, business rules, and backend services |
 | `web/`     | Owner dashboard and client portal UI           |
-| `ai/`      | Planned: AI assistant (ingestion, answers)     |
+| `ai/`      | Internal AI service: ingestion, retrieval, and streamed answers |
 | `mobile/`  | Future mobile client                           |
 | `desktop/` | Future desktop client                          |
 | `docs/`    | Product, technical, documentation              |
@@ -82,16 +82,16 @@ sendocs/
 | :-------- | :-------------- | :-------------- | :------------------ | :------ |
 | `api/`    | `composer.json` | `composer.lock` | `api/vendor/`       | PHP 8.4 + FrankenPHP / Octane |
 | `web/`    | `package.json`  | `bun.lock`      | `web/node_modules/` | Bun     |
-| `ai/` (planned) | `package.json` | lockfile chosen in Project Setup | `ai/node_modules/` | Node.js |
+| `ai/`      | `package.json` | `bun.lock` | `ai/node_modules/` | Bun (Node.js-compatible runtime) |
 
 ## Containers
 
 | Service     | Purpose                                                        |
 | :---------- | :------------------------------------------------------------- |
 | `api`       | Laravel HTTP API served by Octane on FrankenPHP in development and production |
-| `worker`    | Separate Laravel queue worker for account email (planned: also the `ai` queue) |
+| `worker`    | Separate Laravel queue worker for account email and AI ingestion (`default,ai`) |
 | `scheduler` | Separate Laravel scheduler; retries durable object cleanup every minute |
-| `ai` (planned) | Internal AI assistant service (Node.js); no published port; own `sendocs_ai` database in `pgsql`. See ask-ai.md |
+| `ai`        | Internal Fastify AI service; no published port; own `sendocs_ai` database in `pgsql`. See ask-ai.md and ai.md |
 | `web`       | Vite development server, or the built assets behind nginx |
 | `pgsql`     | PostgreSQL database |
 
@@ -155,9 +155,10 @@ docker compose up -d api    # api + database + object storage
 ## Tests and quality
 
 ```bash
-docker compose run --rm test              # Both suites
+docker compose run --rm test              # API, web, and AI suites
 docker compose run --rm api composer test # API tests
 docker compose run --rm web bun run test  # Web tests
+docker compose run --rm ai bun run test   # AI tests
 ```
 
 Individual steps:
@@ -171,6 +172,9 @@ Individual steps:
 | Web     | `bun run test:lint`      | TypeScript and ESLint       |
 | Web     | `bun run test:unit`      | Vitest                      |
 | Web     | `bun run test:e2e`       | Playwright                  |
+| AI      | `bun run test:types`     | TypeScript                  |
+| AI      | `bun run test:lint`      | ESLint                      |
+| AI      | `bun run test:unit`      | Vitest                      |
 
 ## API contract
 
@@ -182,7 +186,7 @@ docker run --rm -v "$PWD/api/docs/openapi:/spec" redocly/cli:2.99.0 lint openapi
 
 ## Running Without Docker
 
-Requires a local FrankenPHP binary and PostgreSQL. Run the API, AI service, and web in separate shells.
+Requires a local FrankenPHP binary and PostgreSQL. Run the API, AI service, and web in separate shells. The AI service is internal to the Compose network in Docker; when run directly, its local development server listens on port 3001.
 
 ```bash
 cd api
@@ -215,6 +219,7 @@ The Vite dev server proxies `/api` and `/health` to `http://127.0.0.1:8000`, so 
 | :--------- | :--------- |
 | Web        | 3000       |
 | API        | 8000       |
+| AI (local development only) | 3001       |
 | PostgreSQL | 5432       |
 | RustFS     | 9000, 9001 |
 
