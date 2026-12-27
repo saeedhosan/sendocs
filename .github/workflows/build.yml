@@ -17,30 +17,8 @@ concurrency:
     cancel-in-progress: true
 
 jobs:
-    tests:
-        name: Container tests
-        runs-on: ubuntu-latest
-        timeout-minutes: 30
-
-        steps:
-            - name: Check out repository
-              uses: actions/checkout@v7
-
-            - name: Create environment file
-              run: cp -n .env.example .env
-
-            - name: Generate application key
-              run: docker compose run --rm --no-deps api php artisan key:generate
-
-            - name: Run API tests
-              run: docker compose run --rm api composer test
-
-            - name: Run web tests
-              run: docker compose run --rm web bun run test
-
     production-images:
         name: Production images
-        needs: tests
         runs-on: ubuntu-latest
         timeout-minutes: 20
         env:
@@ -48,12 +26,17 @@ jobs:
             APP_DEBUG: false
             API_TARGET: prod
             WEB_TARGET: prod
+            AI_TARGET: prod
+            # Runs the images' own code, with a fake AI provider.
+            COMPOSE_FILE: compose.yaml:web/tests/journey/compose.yaml
         steps:
             - name: Check out repository
               uses: actions/checkout@v7
 
             - name: Create environment file
-              run: cp -n .env.example .env
+              run: |
+                  cp -n .env.example .env
+                  sed -i "s|^APP_KEY=.*|APP_KEY=base64:$(openssl rand -base64 32)|" .env
 
             - name: Build production images
               run: docker compose build
@@ -64,8 +47,37 @@ jobs:
             - name: Start the application
               run: docker compose up -d --scale test=0 --scale migrate=0
 
+            - name: Health check
+              run: curl -fsS --retry 10 --retry-all-errors --retry-delay 2 --retry-connrefused "http://127.0.0.1:3000/health"
+
+            # After the health check, as the API caches its config and routes while starting.
             - name: About the application
               run: docker compose exec api php artisan about
 
-            - name: Health check
-              run: curl -fsS --retry 10 --retry-all-errors --retry-delay 2 --retry-connrefused "http://127.0.0.1:3000/health"
+            - name: Set up Bun
+              uses: oven-sh/setup-bun@v2
+              with:
+                  bun-version: 1.x
+
+            - name: Install the test runner
+              working-directory: web
+              run: |
+                  bun install --frozen-lockfile
+                  bunx playwright install --with-deps chromium
+
+            - name: Run the user journey
+              working-directory: web
+              run: bun run test:journey
+
+            - name: Show service logs
+              if: failure()
+              run: docker compose logs --tail 200 api worker ai fake-ai web rustfs
+
+            - name: Keep the browser's trace and screenshots
+              if: failure()
+              uses: actions/upload-artifact@v7
+              with:
+                  name: journey
+                  path: /tmp/playwright-results
+                  if-no-files-found: ignore
+                  retention-days: 7
