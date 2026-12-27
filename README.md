@@ -6,7 +6,7 @@ Collecting documents over email means repeated chasing, unlabeled attachments, a
 
 This system does one job, one request, one link, one place for the files, with expiry, revocation, private storage, and validation handled correctly.
 
-## What It Does
+## Core features
 
 - **Auth and Access:** authentication and access control for owner accounts.
 - **Owner Dashboard:** list requests, view progress, revoke links, download files.
@@ -70,10 +70,10 @@ Worst result across 4 workloads / 7 routes (landing, login, client portal, owner
 
 **Before and after:** 500 users caused 30% failed logins; after the fixes, 3,000 users run with 0% failures.
 
-## Documentation Guide
+## Documentation
 
+- [AI](docs/ai.md) - RAG, MCP, tool calling and the AI service.
 - [Design](docs/design.md) - system scope, data, architecture, deployment.
-- [Ask AI](docs/ask-ai.md) - document questions, cited answers, ingestion, and the AI service.
 - [Decisions](docs/decisions.md) - architectural choices and their reasoning.
 - [Performance](docs/performance.md) - recorded benchmark measurements.
 - [Subscription](docs/subscription.md) - plans, quotas, billing, and subscription lifecycle.
