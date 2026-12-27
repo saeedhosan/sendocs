@@ -74,6 +74,8 @@ export type RequestOptions = {
   method?: HttpMethod
   body?: unknown
   signal?: AbortSignal
+  /** Lets the API refuse a second copy of the same request. */
+  idempotencyKey?: string
 }
 
 function isSafeMethod(method: HttpMethod): boolean {
@@ -111,13 +113,17 @@ async function parseError(response: Response): Promise<ApiError> {
 
 async function send(
   path: string,
-  { method = 'GET', body, signal }: RequestOptions,
+  { method = 'GET', body, signal, idempotencyKey }: RequestOptions,
   accept: string,
 ): Promise<Response> {
   const headers = new Headers({ Accept: accept })
 
   if (body !== undefined) {
     headers.set('Content-Type', 'application/json')
+  }
+
+  if (idempotencyKey !== undefined) {
+    headers.set('Idempotency-Key', idempotencyKey)
   }
 
   if (!isSafeMethod(method)) {

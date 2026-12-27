@@ -4,19 +4,19 @@ declare(strict_types=1);
 
 namespace App\Assistant\Services;
 
-use App\Billing\Plan;
 use App\Exceptions\ApiException;
 use App\Models\DocumentRequest;
 use App\Models\User;
-use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Enforces the owner, readiness, and completed-question quota rules before
+ * Enforces the owner, readiness, and question quota rules before
  * the gateway is allowed to contact the AI service.
  */
-final class QuestionGuard
+final readonly class QuestionGuard
 {
+    public function __construct(private QuestionQuota $quota) {}
+
     /**
      * Authorize one question and return its owner-scoped request.
      *
@@ -50,34 +50,9 @@ final class QuestionGuard
             );
         }
 
-        $plan = $owner->effectivePlan();
-
-        if (! $this->sandbox() && $this->completedQuestions($owner, $plan) >= $plan->assistantQuestionQuota()) {
-            throw new ApiException(
-                'question_quota_exhausted',
-                'You have used all AI questions available on your current plan.',
-                409,
-            );
-        }
+        // Fails early; `QuestionQuota::reserve` makes the binding check.
+        $this->quota->ensureAvailable($owner);
 
         return $documentRequest;
-    }
-
-    /** Both must hold, so a copied setting never lifts quotas on a real server. */
-    private function sandbox(): bool
-    {
-        return app()->environment('local') && config('services.ai.sandbox') === true;
-    }
-
-    private function completedQuestions(User $owner, Plan $plan): int
-    {
-        $periodStart = $plan->isPaid()
-            ? ($owner->planSubscription()->current_period_start ?? Carbon::now('UTC')->startOfMonth())
-            : Carbon::now('UTC')->startOfMonth();
-
-        return DB::table('assistant_questions')
-            ->where('owner_id', $owner->getKey())
-            ->where('created_at', '>=', $periodStart)
-            ->count();
     }
 }

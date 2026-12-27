@@ -93,8 +93,10 @@ paths:
       summary: Ask a question about explicitly enabled documents.
       description: |
         Streams an answer from the request's explicitly enabled, ready documents only.
-        A completed answer, including a not-found answer, consumes one monthly question; a
-        stream that ends with an error does not.
+        A question is reserved from the monthly quota before the AI is called. A completed
+        answer, including a not-found answer, consumes it; a failed or interrupted one gives
+        it back. Questions in progress count toward the quota, so simultaneous ones cannot
+        exceed it.
         With an `itemId`, the question and answer are saved, encrypted, in that document's
         conversation, and its earlier exchanges give the AI context. Without one, nothing
         is saved.
@@ -104,6 +106,15 @@ paths:
         - sessionCookie: []
           csrfToken: []
       x-rate-limit: { limit: 10, window: 60, key: user }
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: false
+          schema: { type: string, format: uuid }
+          description: |
+            Identifies one sending of a question. While that question is in progress or once
+            it is answered, the same key returns `question_already_sent`. After a failure the
+            key can be used again.
       requestBody:
         required: true
         content:
@@ -141,7 +152,7 @@ paths:
         "403": { $ref: "./components/responses.yml#/CsrfFailed" }
         "404": { $ref: "./components/responses.yml#/NotFound" }
         "409":
-          description: No ready document exists, or the monthly question quota is exhausted.
+          description: No ready document exists, the monthly question quota is exhausted, or the question was already sent.
           content:
             application/json:
               schema: { $ref: "./components/schemas.yml#/Error" }
@@ -156,6 +167,11 @@ paths:
                     error:
                       code: question_quota_exhausted
                       message: You have used all AI questions available on your current plan.
+                alreadySent:
+                  value:
+                    error:
+                      code: question_already_sent
+                      message: This question was already sent. Reload the page to see its answer.
         "422": { $ref: "./components/responses.yml#/ValidationFailed" }
         "429": { $ref: "./components/responses.yml#/RateLimited" }
         "503":

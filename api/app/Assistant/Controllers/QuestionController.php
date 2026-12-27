@@ -9,6 +9,8 @@ use App\Exceptions\ApiException;
 use App\Models\DocumentRequest;
 use App\Models\User;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 final class QuestionController
@@ -19,6 +21,13 @@ final class QuestionController
             'question' => ['required', 'string', 'max:500'],
             'itemId'   => ['sometimes', 'uuid'],
         ]);
+
+        $idempotencyKey = $request->header('Idempotency-Key');
+
+        Validator::make(
+            ['idempotencyKey' => $idempotencyKey],
+            ['idempotencyKey' => ['nullable', 'uuid']],
+        )->validate();
 
         $owner           = $request->user();
         $documentRequest = $request->attributes->get('assistant_request');
@@ -36,6 +45,7 @@ final class QuestionController
             $documentRequest,
             (string) $validated['question'],
             isset($validated['itemId']) ? (string) $validated['itemId'] : null,
+            $idempotencyKey === null ? null : Str::lower($idempotencyKey),
         );
     }
 }
