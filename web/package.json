@@ -10,7 +10,7 @@
     "test:lint": "tsc -b && eslint .",
     "test:unit": "vitest run",
     "test:e2e": "playwright test",
-    "test:journey": "playwright test --config playwright.journey.config.ts",
+    "test:journey": "JOURNEY=true playwright test",
     "test": "bun run test:lint && bun run test:unit && bun run test:e2e",
     "preview": "vite preview"
   },
