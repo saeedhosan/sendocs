@@ -3,22 +3,20 @@ import path from 'node:path'
 import { expect, test } from '@playwright/test'
 
 /*
- * One owner and one client use the real app from sign-up to a revoked link.
+ * Each step crosses services that the API and web suites replace or mock, so it
+ * can break in production while they pass. Keep everything else in those suites.
  * Only the AI provider is fake: see fake-ai.mjs.
  */
 
 const lease = path.join(import.meta.dirname, '../../../ai/tests/fixtures/sample.pdf')
 
 test('an owner collects a file from a client and asks AI about it', async ({ page, browser }) => {
-  const email = `journey-${Date.now()}@example.com`
-  const password = 'Journey-Passw0rd!'
-
   await test.step('the owner signs up', async () => {
     await page.goto('/register')
     await page.getByLabel('Full name').fill('Journey Owner')
-    await page.getByLabel('Work email address').fill(email)
-    await page.getByLabel('Password', { exact: true }).fill(password)
-    await page.getByLabel('Confirm password', { exact: true }).fill(password)
+    await page.getByLabel('Work email address').fill(`journey-${Date.now()}@example.com`)
+    await page.getByLabel('Password', { exact: true }).fill('Journey-Passw0rd!')
+    await page.getByLabel('Confirm password', { exact: true }).fill('Journey-Passw0rd!')
     await page.getByRole('button', { name: 'Create account' }).click()
     await expect(page.getByRole('heading', { name: 'Document Requests' })).toBeVisible()
   })
@@ -61,36 +59,12 @@ test('an owner collects a file from a client and asks AI about it', async ({ pag
     expect(await readFile(await (await download).path())).toEqual(await readFile(lease))
   })
 
-  const answer = page.getByText('The rent is 1200 USD per month [1].')
-
   await test.step('the owner asks AI about the file', async () => {
     await page.getByRole('button', { name: 'Ask AI about Signed lease' }).click()
     await page.getByLabel('Your question').fill('How much is the rent?')
     await page.getByRole('button', { name: 'Send question' }).click()
     // The first question waits for the worker to prepare the file.
-    await expect(answer).toBeVisible({ timeout: 45_000 })
-  })
-
-  await test.step('the answer is still there after signing in again', async () => {
-    await page.context().clearCookies()
-    await page.goto('/login')
-    await page.getByLabel('Email address').fill(email)
-    await page.getByLabel('Password', { exact: true }).fill(password)
-    await page.getByRole('button', { name: 'Sign in', exact: true }).click()
-    await page.getByRole('link', { name: 'Office lease' }).click()
-    await page.getByRole('button', { name: 'Ask AI about Signed lease' }).click()
-    await expect(answer).toBeVisible()
-    await page.getByRole('button', { name: 'Close Ask AI' }).click()
-  })
-
-  await test.step('a revoked link stops working for the client', async () => {
-    await page.getByRole('button', { name: 'Revoke link' }).click()
-    await page.getByRole('dialog').getByRole('button', { name: 'Revoke' }).click()
-    await expect(page.getByRole('button', { name: 'Revoke link' })).toBeDisabled()
-
-    await client.goto(link)
-    await client.reload()
-    await expect(client.getByRole('heading', { name: 'This link is no longer active' })).toBeVisible()
+    await expect(page.getByText('The rent is 1200 USD per month [1].')).toBeVisible({ timeout: 45_000 })
   })
 
   await clientContext.close()
