@@ -47,11 +47,12 @@ jobs:
             - name: Start the application
               run: docker compose up -d --scale test=0 --scale migrate=0
 
-            - name: About the application
-              run: docker compose exec api php artisan about
-
             - name: Health check
               run: curl -fsS --retry 10 --retry-all-errors --retry-delay 2 --retry-connrefused "http://127.0.0.1:3000/health"
+
+            # After the health check, as the API caches its config and routes while starting.
+            - name: About the application
+              run: docker compose exec api php artisan about
 
             - name: Set up Bun
               uses: oven-sh/setup-bun@v2
