@@ -67,7 +67,12 @@ jobs:
 
             - name: Run the user journey
               working-directory: web
-              run: bun run test:journey --timeout=40000
+              run: |
+                  for i in 1 2 3 4 5 6 7 8; do
+                      echo "ROUND $i"
+                      bun run test:journey --timeout=30000
+                      (cd .. && docker compose down -v -t 1 && docker compose run --rm migrate && docker compose up -d --scale test=0 --scale migrate=0 && curl -fsS -o /dev/null --retry 10 --retry-all-errors --retry-delay 2 http://127.0.0.1:3000/health) > /tmp/round.log 2>&1
+                  done
 
             - name: Show service logs
               if: failure()
