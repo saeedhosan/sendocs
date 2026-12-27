@@ -3,21 +3,29 @@
 #   COMPOSE_FILE=compose.yaml:web/tests/journey/compose.yaml
 # Paths are relative to the repository root.
 
-x-api: &api
-    # The images' own code, not the source mounted for development.
-    volumes: !reset []
-    environment: &token
-        AI_SERVICE_TOKEN: ${AI_SERVICE_TOKEN:-journey-service-token}
-
 services:
     # It runs Compose itself, so it needs the same files.
     migrate:
         environment:
             COMPOSE_FILE: ${COMPOSE_FILE}
 
-    api: *api
-    worker: *api
-    scheduler: *api
+    # No source mounts, so each container runs its image's own code. With the
+    # mount, the API and worker would also overwrite each other's config cache.
+    # Not a YAML anchor: Compose 2 ignores `!reset` inside one.
+    api:
+        volumes: !reset []
+        environment:
+            AI_SERVICE_TOKEN: journey-service-token
+
+    worker:
+        volumes: !reset []
+        environment:
+            AI_SERVICE_TOKEN: journey-service-token
+
+    scheduler:
+        volumes: !reset []
+        environment:
+            AI_SERVICE_TOKEN: journey-service-token
 
     web:
         volumes: !reset []
@@ -25,7 +33,7 @@ services:
     ai:
         volumes: !reset []
         environment:
-            <<: *token
+            AI_SERVICE_TOKEN: journey-service-token
             AI_PROVIDER: ollama
             AI_EMBEDDING_PROVIDER: ollama
             OLLAMA_URL: http://fake-ai:11434/v1
