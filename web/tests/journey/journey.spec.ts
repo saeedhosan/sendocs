@@ -54,6 +54,17 @@ test('an owner collects a file from a client and asks AI about it', async ({ pag
     await page.getByRole('link', { name: 'Office lease' }).click()
     await expect(page.getByText('sample.pdf')).toBeVisible()
 
+    // DIAGNOSTIC, to be removed.
+    const strip = (url: string) => url.split('?')[0]
+    page.on('request', (r) => console.log('DIAG request', r.method(), strip(r.url())))
+    page.on('response', async (r) => {
+      console.log('DIAG response', r.status(), strip(r.url()), JSON.stringify(r.headers()))
+      if (r.status() >= 400) console.log('DIAG body', (await r.text().catch(String)).slice(0, 600))
+    })
+    page.on('requestfailed', (r) => console.log('DIAG failed', strip(r.url()), r.failure()?.errorText))
+    page.on('console', (m) => console.log('DIAG console', m.text().slice(0, 400)))
+    console.log('DIAG href', strip((await page.getByRole('link', { name: 'Download' }).getAttribute('href')) ?? 'none'))
+    setTimeout(() => console.log('DIAG page', strip(page.url())), 5000)
     const download = page.waitForEvent('download')
     await page.getByRole('link', { name: 'Download' }).click()
     expect(await readFile(await (await download).path())).toEqual(await readFile(lease))

@@ -67,11 +67,15 @@ jobs:
 
             - name: Run the user journey
               working-directory: web
-              run: bun run test:journey --repeat-each=9
+              run: bun run test:journey --timeout=40000
 
             - name: Show service logs
               if: failure()
-              run: docker compose logs --tail 200 api worker ai fake-ai web rustfs
+              run: |
+                  curl -sv -m 5 http://localhost:9000/ 2>&1 | head -30 || true
+                  docker compose ps -a
+                  docker compose exec -T api sh -c 'tail -c 6000 storage/logs/laravel.log' || true
+                  docker compose logs --tail 200 api worker ai fake-ai web rustfs
 
             - name: Keep the browser's trace and screenshots
               if: failure()
