@@ -28,6 +28,7 @@ final readonly class QuestionService
         private AiServiceClient $client,
         private CitationMapper $citations,
         private ConversationService $conversations,
+        private QuestionQuota $quota,
     ) {}
 
     /**
@@ -35,7 +36,7 @@ final readonly class QuestionService
      * `$itemId`. Only the latter has a conversation: it is saved, and its
      * earlier exchanges are sent along as context.
      */
-    public function stream(User $owner, DocumentRequest $request, string $question, ?string $itemId = null): StreamedResponse
+    public function stream(User $owner, DocumentRequest $request, string $question, ?string $itemId = null, ?string $idempotencyKey = null): StreamedResponse
     {
         $documents = DB::table('documents')
             ->join('request_items', 'request_items.id', '=', 'documents.request_item_id')
@@ -62,20 +63,28 @@ final readonly class QuestionService
         $conversationId = $itemId         === null ? null : (string) $documents->keys()->first();
         $history        = $conversationId === null ? [] : $this->conversations->history($conversationId);
 
-        // Saved before the call, so a question the AI service cannot take is kept as incomplete.
-        $transcript = new AnswerTranscript(
-            $conversationId === null ? null : $this->conversations->start($conversationId, $question),
-        );
+        $reservation = $this->quota->reserve($owner, (string) $request->getKey(), $idempotencyKey);
 
-        $upstream = $this->client->answer([
-            'requestId'   => (string) $request->getKey(),
-            'ownerId'     => (string) $owner->getKey(),
-            'documentIds' => $documents->keys()->map(static fn (int|string $id): string => (string) $id)->values()->all(),
-            'question'    => $question,
-            'history'     => $history,
-        ]);
+        try {
+            // Saved before the call, so a question the AI service cannot take is kept as incomplete.
+            $transcript = new AnswerTranscript(
+                $conversationId === null ? null : $this->conversations->start($conversationId, $question),
+            );
 
-        return response()->stream(function () use ($upstream, $documents, $transcript, $owner, $request): void {
+            $upstream = $this->client->answer([
+                'requestId'   => (string) $request->getKey(),
+                'ownerId'     => (string) $owner->getKey(),
+                'documentIds' => $documents->keys()->map(static fn (int|string $id): string => (string) $id)->values()->all(),
+                'question'    => $question,
+                'history'     => $history,
+            ]);
+        } catch (Throwable $throwable) {
+            rescue($reservation->release(...));
+
+            throw $throwable;
+        }
+
+        return response()->stream(function () use ($upstream, $documents, $transcript, $reservation): void {
             $body      = $upstream->toPsrResponse()->getBody();
             $buffer    = '';
             $terminal  = false;
@@ -93,13 +102,14 @@ final readonly class QuestionService
                     }
 
                     $buffer .= $body->read(8192);
+                    rescue($reservation->renew(...));
                     $buffer = str_replace("\r\n", "\n", $buffer);
 
                     while (($boundary = strpos($buffer, "\n\n")) !== false) {
                         $frame  = substr($buffer, 0, $boundary);
                         $buffer = substr($buffer, $boundary + 2);
 
-                        if ($this->relayFrame($frame, $documents, $transcript, $owner, $request)) {
+                        if ($this->relayFrame($frame, $documents, $transcript, $reservation)) {
                             $terminal = true;
                             break 2;
                         }
@@ -107,7 +117,7 @@ final readonly class QuestionService
                 }
 
                 if ($terminal === false && $buffer !== '' && connection_aborted() === 0) {
-                    $terminal = $this->relayFrame($buffer, $documents, $transcript, $owner, $request);
+                    $terminal = $this->relayFrame($buffer, $documents, $transcript, $reservation);
                 }
 
                 if (! $terminal && connection_aborted() === 0) {
@@ -122,6 +132,7 @@ final readonly class QuestionService
             } finally {
                 $body->close();
                 rescue($transcript->interrupt(...));
+                rescue($reservation->release(...));
                 ignore_user_abort((bool) $ignoreAbort);
                 set_time_limit($timeLimit);
             }
@@ -142,8 +153,7 @@ final readonly class QuestionService
         string $frame,
         Collection $documents,
         AnswerTranscript $transcript,
-        User $owner,
-        DocumentRequest $request,
+        QuestionReservation $reservation,
     ): bool {
         $event = $this->parseFrame($frame);
 
@@ -208,14 +218,8 @@ final readonly class QuestionService
             : '';
 
         try {
-            DB::transaction(function () use ($owner, $request, $transcript, $found, $validNumbers, $explanation): void {
-                DB::table('assistant_questions')->insert([
-                    'id'         => (string) Str::uuid(),
-                    'owner_id'   => $owner->getKey(),
-                    'request_id' => $request->getKey(),
-                    'created_at' => now(),
-                ]);
-
+            DB::transaction(function () use ($reservation, $transcript, $found, $validNumbers, $explanation): void {
+                $reservation->complete();
                 $transcript->complete($found, $validNumbers, $explanation);
             });
         } catch (Throwable $throwable) {

@@ -115,12 +115,14 @@ The two services never share a database. They talk only over HTTP.
 
 **assistant_questions**
 
-| Column       | Type          | Key / Constraint                     | Purpose                        |
-| ------------ | ------------- | ------------------------------------ | ------------------------------ |
-| `id`         | `UUID`        | `PK`                                 | Question identifier.           |
-| `owner_id`   | `UUID`        | `FK > users.id`, cascade             | Who asked.                     |
-| `request_id` | `UUID`        | `FK > document_requests.id`, nullify | Which request; kept on delete. |
-| `created_at` | `TIMESTAMPTZ` | `NOT NULL`                           | When the answer completed.     |
+| Column            | Type          | Key / Constraint                     | Purpose                                          |
+| ----------------- | ------------- | ------------------------------------ | ------------------------------------------------ |
+| `id`              | `UUID`        | `PK`                                 | Question identifier.                             |
+| `owner_id`        | `UUID`        | `FK > users.id`, cascade             | Who asked.                                       |
+| `request_id`      | `UUID`        | `FK > document_requests.id`, nullify | Which request; kept on delete.                   |
+| `idempotency_key` | `UUID`        | nullable, unique per owner           | Refuses a second copy of a question.             |
+| `reserved_until`  | `TIMESTAMPTZ` | nullable                             | When a reservation expires; null once completed. |
+| `created_at`      | `TIMESTAMPTZ` | `NOT NULL`                           | When the question was reserved.                  |
 
 **assistant_messages**
 
@@ -228,7 +230,7 @@ The two services never share a database. They talk only over HTTP.
 
 **POST /api/v1/requests/{id}/questions** - Ask a question and stream the answer.
 
-- **Payload:** `question` (1 to 500 characters), optional `itemId` to use only that file; session cookie plus CSRF header
+- **Payload:** `question` (1 to 500 characters), optional `itemId` to use only that file; session cookie plus CSRF header; optional `Idempotency-Key` header (UUID)
 - **Response:** `200` - `text/event-stream`
 - **Failure:** `401`, `403`, `404`, `409`, `422`, `429`, `503` - see Error Handling
 
@@ -298,7 +300,9 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 
 - **DocumentAssistantController** - `enable(Request $r, string $requestId, string $itemId): JsonResponse`
 - **QuestionController** - `store(Request $r, string $id): StreamedResponse`
-- **QuestionService** - Authorize, check readiness and quota, relay the stream.
+- **QuestionService** - Check readiness, reserve the question, relay the stream.
+- **QuestionQuota** - Checks the plan's question quota and reserves questions atomically.
+- **QuestionReservation** - Renews, completes, or releases one reserved question.
 - **ConversationController** - `show(...)` and `destroy(...)` for one file's conversation.
 - **ConversationService** - Loads, pages, and clears a conversation, and builds the history for a question.
 - **AnswerTranscript** - Collects one relayed answer and saves it.
@@ -413,6 +417,11 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 **Asking**
 
 - The API checks session, CSRF, and ownership, then requires one `ready` document, then the quota.
+- It reserves the question under a lock on the owner's row before calling the AI.
+- Reservations count toward the quota, so simultaneous questions cannot exceed it.
+- A completed answer keeps the reservation; a failure or a closed page gives it back.
+- A reservation expires after 180 s if its process dies; a long answer renews it.
+- An `Idempotency-Key` is refused while its question is in progress or completed, and is free after a failure.
 - Expired or revoked requests can still be asked about.
 - If the browser disconnects, the API closes the upstream stream.
 
@@ -604,7 +613,8 @@ Every AI call is measured, never its content.
 | `404`  | `not_found`                             | Request missing or owned by another owner.             |
 | `409`  | `qa_not_ready`                          | No `ready` document yet.                               |
 | `409`  | `question_quota_exhausted`              | Monthly plan question quota used up (subscription.md). |
-| `422`  | `validation_failed`                     | Question empty or over 500 characters.                 |
+| `409`  | `question_already_sent`                 | Same `Idempotency-Key` in progress or completed.       |
+| `422`  | `validation_failed`                     | Question empty or over 500 characters; key not a UUID. |
 | `429`  | `rate_limited`                          | Over 10 questions per minute; Retry-After.             |
 | `429`  | `ai_retry_limited`                      | A failed file was retried too often; Retry-After.      |
 | `200`  | `answer_blocked` (stream `error` event) | Output leaked the prompt canary; answer withheld.      |
@@ -645,7 +655,8 @@ Every AI call is measured, never its content.
 - Citations carry no storage key or URL.
 - Deleting a document, request, or account writes an outbox row; retries reach `204`.
 - Two owners with identical files never retrieve each other's chunks.
-- A completed answer adds one `assistant_questions` row; a failed one adds none.
+- A completed answer keeps one `assistant_questions` row; a failed one leaves none.
+- Simultaneous questions from separate processes never exceed the quota (shared SQLite file).
 - Answered, not-found, and interrupted questions are saved, encrypted, and returned to their owner only.
 - History holds only this file's completed exchanges; deleting the file, request, or account deletes them.
 - Clearing removes one file's conversation and leaves the quota count.

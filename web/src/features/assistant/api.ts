@@ -38,6 +38,11 @@ function conversationPath(requestId: string, itemId: string): string {
   return `/requests/${encodeURIComponent(requestId)}/items/${encodeURIComponent(itemId)}/conversation`
 }
 
+/** Browsers offer `randomUUID` only on HTTPS and localhost; the key is optional. */
+function newIdempotencyKey(): string | undefined {
+  return window.isSecureContext ? crypto.randomUUID() : undefined
+}
+
 export type AnswerEvent =
   | { event: 'stage'; data: { stage: 'thinking' } }
   | { event: 'citation'; data: Citation }
@@ -86,6 +91,7 @@ export const assistantApi = {
         method: 'POST',
         body: { question, itemId },
         signal,
+        idempotencyKey: newIdempotencyKey(),
       })
 
       for await (const { event, data } of events) {

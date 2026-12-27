@@ -187,6 +187,17 @@ describe('Ask AI chat', () => {
     expect(screen.queryByText('It is')).not.toBeInTheDocument()
   })
 
+  it('sends a new idempotency key with every attempt', async () => {
+    vi.stubGlobal('isSecureContext', true)
+    const user = await ask()
+    await act(async () => stream.close())
+    await user.click(screen.getByRole('button', { name: 'Try again' }))
+
+    const keys = fetchMock.mock.calls.map(([, init]) => new Headers(init?.headers).get('Idempotency-Key'))
+    expect(keys).toEqual([expect.stringMatching(/^[0-9a-f-]{36}$/), expect.stringMatching(/^[0-9a-f-]{36}$/)])
+    expect(keys[0]).not.toBe(keys[1])
+  })
+
   it('links to billing when the question quota is used up', async () => {
     fetchMock.mockResolvedValue(
       new Response(
