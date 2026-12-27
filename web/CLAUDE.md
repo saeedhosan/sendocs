@@ -29,6 +29,7 @@ Owner dashboard, client portal and landing pages. React 19, TypeScript, Vite 8, 
 - `tests/unit/<area>/` - pure logic (Vitest).
 - `tests/feature/<area>/` - components and pages rendered with `renderWithProviders` from `tests/helpers/render.tsx`.
 - `tests/e2e/*.spec.ts` - Playwright; starts `bun run dev` with `PLAYWRIGHT=true` (no API proxy).
+- `tests/journey/` - one full user journey against the real stack, with only the AI provider faked. The Build workflow runs it on the production images.
 
 ```bash
 bun run test:lint                       # tsc -b and ESLint

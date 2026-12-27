@@ -1,0 +1,37 @@
+# Runs the production images as they ship, with a fake AI provider. Use it on
+# top of the root file:
+#   COMPOSE_FILE=compose.yaml:web/tests/journey/compose.yaml
+# Paths are relative to the repository root.
+
+x-api: &api
+    # The images' own code, not the source mounted for development.
+    volumes: !reset []
+    environment: &token
+        AI_SERVICE_TOKEN: ${AI_SERVICE_TOKEN:-journey-service-token}
+
+services:
+    # It runs Compose itself, so it needs the same files.
+    migrate:
+        environment:
+            COMPOSE_FILE: ${COMPOSE_FILE}
+
+    api: *api
+    worker: *api
+    scheduler: *api
+
+    ai:
+        volumes: !reset []
+        environment:
+            <<: *token
+            AI_PROVIDER: ollama
+            AI_EMBEDDING_PROVIDER: ollama
+            OLLAMA_URL: http://fake-ai:11434/v1
+        depends_on:
+            fake-ai:
+                condition: service_started
+
+    fake-ai:
+        image: oven/bun:1-slim
+        command: [ "bun", "/fake-ai.mjs" ]
+        volumes:
+            - ./web/tests/journey/fake-ai.mjs:/fake-ai.mjs:ro
