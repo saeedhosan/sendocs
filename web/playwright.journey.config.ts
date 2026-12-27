@@ -18,6 +18,7 @@ export default defineConfig({
   use: {
     baseURL: process.env.JOURNEY_BASE_URL ?? 'http://localhost:3000',
     screenshot: 'only-on-failure',
+    trace: 'retain-on-failure',
   },
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
 })

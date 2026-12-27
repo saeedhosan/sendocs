@@ -70,4 +70,13 @@ jobs:
 
             - name: Show service logs
               if: failure()
-              run: docker compose logs --tail 200 api worker ai fake-ai web
+              run: docker compose logs --tail 200 api worker ai fake-ai web rustfs
+
+            - name: Keep the browser's trace and screenshots
+              if: failure()
+              uses: actions/upload-artifact@v7
+              with:
+                  name: journey
+                  path: /tmp/playwright-journey
+                  if-no-files-found: ignore
+                  retention-days: 7
