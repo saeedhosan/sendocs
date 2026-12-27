@@ -19,6 +19,9 @@ services:
     worker: *api
     scheduler: *api
 
+    web:
+        volumes: !reset []
+
     ai:
         volumes: !reset []
         environment:
