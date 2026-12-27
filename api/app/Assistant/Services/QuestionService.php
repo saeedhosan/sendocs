@@ -102,7 +102,7 @@ final readonly class QuestionService
                     }
 
                     $buffer .= $body->read(8192);
-                    rescue($reservation->renew(...));
+                    $reservation->renew();
                     $buffer = str_replace("\r\n", "\n", $buffer);
 
                     while (($boundary = strpos($buffer, "\n\n")) !== false) {

@@ -421,6 +421,7 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 - Reservations count toward the quota, so simultaneous questions cannot exceed it.
 - A completed answer keeps the reservation; a failure or a closed page gives it back.
 - A reservation expires after 180 s if its process dies; a long answer renews it.
+- If a renewal fails, the answer ends with an `ai_unavailable` event, so it never runs without a reservation.
 - An `Idempotency-Key` is refused while its question is in progress or completed, and is free after a failure.
 - Expired or revoked requests can still be asked about.
 - If the browser disconnects, the API closes the upstream stream.

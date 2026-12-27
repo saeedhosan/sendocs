@@ -17,29 +17,41 @@ final class QuestionReservation
         private Carbon $until,
     ) {}
 
-    /** Hold the place for a long answer, writing only once half the lease is gone. */
+    /**
+     * Hold the place for a long answer, writing only once half the lease is gone.
+     * It throws when the place is lost, so the answer must stop: another question
+     * may already have taken it.
+     */
     public function renew(): void
     {
         if (now()->addSeconds(intdiv(QuestionQuota::LEASE_SECONDS, 2))->lt($this->until)) {
             return;
         }
 
-        $this->until = now()->addSeconds(QuestionQuota::LEASE_SECONDS);
-        $this->open()->update(['reserved_until' => $this->until]);
+        $until = now()->addSeconds(QuestionQuota::LEASE_SECONDS);
+
+        $this->ensureHeld($this->open()->update(['reserved_until' => $until]));
+
+        $this->until = $until;
     }
 
     /** Count the question for good. */
     public function complete(): void
     {
-        if ($this->open()->update(['reserved_until' => null]) !== 1) {
-            throw new RuntimeException('The question reservation no longer exists.');
-        }
+        $this->ensureHeld($this->open()->update(['reserved_until' => null]));
     }
 
     /** Give the question back; a completed one stays counted. */
     public function release(): void
     {
         $this->open()->delete();
+    }
+
+    private function ensureHeld(int $updated): void
+    {
+        if ($updated !== 1) {
+            throw new RuntimeException('The question reservation no longer exists.');
+        }
     }
 
     private function open(): Builder

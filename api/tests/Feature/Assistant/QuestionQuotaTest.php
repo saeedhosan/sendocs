@@ -6,11 +6,14 @@ use App\Assistant\Services\QuestionQuota;
 use App\Exceptions\ApiException;
 use App\Models\DocumentRequest;
 use App\Models\User;
+use GuzzleHttp\Psr7\FnStream;
+use GuzzleHttp\Psr7\Utils;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
+use Psr\Http\Message\StreamInterface;
 
 const QUOTA_TEST_DONE = "event: done\ndata: {\"found\":false,\"citations\":[]}\n\n";
 
@@ -67,7 +70,7 @@ function askQuotaQuestion(User $owner, DocumentRequest $request, ?string $key = 
     );
 }
 
-function fakeQuotaAnswer(string $body = QUOTA_TEST_DONE): void
+function fakeQuotaAnswer(string|StreamInterface $body = QUOTA_TEST_DONE): void
 {
     Http::fake(['*' => static fn () => Http::response($body, 200, ['Content-Type' => 'text/event-stream'])]);
 }
@@ -158,6 +161,37 @@ test('a long answer keeps its place by renewing its lease', function (): void {
 
     expect(DB::table('assistant_questions')->count())->toBe(10);
 });
+
+test('stops an answer whose reservation cannot be renewed', function (Closure $break): void {
+    $this->freezeSecond();
+    $owner   = User::factory()->create();
+    $request = makeQuotaRequest($owner);
+    $body    = Utils::streamFor("event: token\ndata: {\"text\":\"Late\"}\n\n".QUOTA_TEST_DONE);
+    fakeQuotaAnswer(FnStream::decorate($body, ['read' => function (int $length) use ($body, $break): string {
+        $this->travel(QuestionQuota::LEASE_SECONDS)->seconds();
+        $break();
+
+        return $body->read($length);
+    }]));
+
+    expect(askQuotaQuestion($owner, $request)->assertOk()->streamedContent())
+        ->toContain('"code":"ai_unavailable"')
+        ->not->toContain('Late')
+        ->not->toContain('event: done')
+        ->and(DB::table('assistant_questions')->count())->toBe(0);
+})->with([
+    'its place was taken' => [fn () => DB::table('assistant_questions')->delete()],
+    'the write fails'     => [function (): void {
+        $failed = false;
+        DB::beforeExecuting(function (string $query) use (&$failed): void {
+            if (! $failed && str_starts_with($query, 'update "assistant_questions"')) {
+                $failed = true;
+
+                throw new RuntimeException('Database unavailable.');
+            }
+        });
+    }],
+]);
 
 test('refuses a key that is in progress or completed, for its owner only', function (): void {
     fakeQuotaAnswer();
