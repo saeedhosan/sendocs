@@ -4,6 +4,7 @@ import { and, eq, gt, inArray, sql } from 'drizzle-orm'
 import config from '../../config/ai.js'
 import { type DeletionScope, deletions } from '../models/deletion.js'
 import { documentChunks } from '../models/document-chunk.js'
+import { spend } from '../models/spend.js'
 import { usageEvents } from '../models/usage-event.js'
 import { type Database, db } from '../providers/database.js'
 
@@ -148,7 +149,7 @@ const deleteColumns = {
 /**
  * Delete every chunk of a document, request, or owner, and remember the
  * id so an ingest still running for it saves nothing. Deleting an owner
- * also deletes their usage events. Safe to repeat.
+ * also deletes their usage events and unlinks their spend. Safe to repeat.
  */
 export async function deleteChunks(scope: DeletionScope, id: string): Promise<void> {
   await db().transaction(async (tx) => {
@@ -159,6 +160,7 @@ export async function deleteChunks(scope: DeletionScope, id: string): Promise<vo
 
     if (scope === 'owner') {
       await tx.delete(usageEvents).where(eq(usageEvents.ownerId, id))
+      await tx.update(spend).set({ ownerId: null }).where(eq(spend.ownerId, id))
     }
   })
 }

@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto'
+
 import { simulateReadableStream } from 'ai'
 import { MockLanguageModelV4 } from 'ai/test'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -63,10 +65,12 @@ function useChat(deltas: string[] | 'fail', guidance?: string): MockLanguageMode
   return chat
 }
 
+const scope = { ownerId: randomUUID(), requestId: randomUUID(), correlationId: 'call' }
+
 async function collect(question: string, from: SearchHit[] = hits): Promise<AnswerEvent[]> {
   const events: AnswerEvent[] = []
 
-  for await (const event of answer(question, from)) {
+  for await (const event of answer(question, from, scope)) {
     events.push(event)
   }
 

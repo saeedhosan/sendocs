@@ -92,6 +92,10 @@ async function main(): Promise<void> {
   // Never connect an evaluation run to a developer or production database.
   process.env['AI_DB_CONNECTION'] = 'pglite'
   process.env['AI_DB_PGLITE_DATA_DIR'] = 'memory://'
+  if (!live) {
+    const free = { inputPerMillion: 0, outputPerMillion: 0 }
+    process.env['AI_MODEL_PRICES'] = JSON.stringify({ 'mock/eval-mock-chat': free, 'mock/eval-mock-embedding': free })
+  }
   const [
     { MockEmbeddingModelV4, MockLanguageModelV4 },
     { simulateReadableStream, embedMany },
@@ -199,7 +203,7 @@ async function main(): Promise<void> {
       let answerText = ''
       const citationEvents: { n: number; documentId: string; page: number | null }[] = []
       let doneData: { found: boolean; citations: number[]; message?: string } | undefined
-      for await (const event of answer(item.question, hits, undefined, undefined, undefined, item.history)) {
+      for await (const event of answer(item.question, hits, { ownerId, requestId, correlationId: item.id }, undefined, undefined, item.history)) {
         if (event.event === 'token') answerText += event.data.text
         if (event.event === 'citation') citationEvents.push(event.data)
         if (event.event === 'done') doneData = event.data

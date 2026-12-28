@@ -13,5 +13,5 @@ import { retrieve } from '../services/retriever.js'
 export async function answerQuestion(input: AnswerRequest, signal?: AbortSignal, logger?: FastifyBaseLogger, correlationId = input.requestId): Promise<AsyncGenerator<AnswerEvent>> {
   const hits = await retrieve(input, logger)
 
-  return answer(input.question, hits, signal, { ownerId: input.ownerId, requestId: input.requestId, correlationId }, logger, recentTurns(input.history))
+  return answer(input.question, hits, { ownerId: input.ownerId, requestId: input.requestId, correlationId }, signal, logger, recentTurns(input.history))
 }

@@ -9,6 +9,7 @@ import { download, FileTooLargeError } from '../services/downloader.js'
 import { extract } from '../services/extractor.js'
 import { readScan } from '../services/scan-reader.js'
 import { ApiError } from '../support/errors.js'
+import { guardedEmbedding, refusal } from '../services/spend-guard.js'
 import { recordUsage } from '../services/usage-recorder.js'
 
 export type IngestInput = IngestRequest
@@ -58,14 +59,16 @@ async function embed(values: string[], input: IngestInput, logger?: FastifyBaseL
     return []
   }
 
-  const { embedding, embeddingOptions, embeddingProviderName, embeddingModelId } = models()
+  const { embeddingOptions, embeddingProviderName, embeddingModelId } = models()
   const started = performance.now()
 
   try {
-    const result = await embedMany({ model: embedding, values, providerOptions: embeddingOptions, maxRetries: 3 })
+    const result = await embedMany({ model: guardedEmbedding({ ownerId: input.ownerId, correlationId: correlationId ?? input.requestId, logger }), values, providerOptions: embeddingOptions, maxRetries: 3 })
     if (logger) await recordUsage({ ownerId: input.ownerId, requestId: input.requestId, correlationId: correlationId ?? input.requestId, kind: 'embed_document', provider: embeddingProviderName, model: embeddingModelId, inputTokens: result.usage.tokens, latencyMs: Math.round(performance.now() - started), status: 'ok' }, logger)
     return result.embeddings
-  } catch {
+  } catch (error) {
+    const refused = refusal(error)
+    if (refused) throw refused
     if (logger) await recordUsage({ ownerId: input.ownerId, requestId: input.requestId, correlationId: correlationId ?? input.requestId, kind: 'embed_document', provider: embeddingProviderName, model: embeddingModelId, inputTokens: 0, latencyMs: Math.round(performance.now() - started), status: 'failed', errorCode: 'ai_unavailable' }, logger)
     throw new ApiError('ai_unavailable', 'The embedding provider is unavailable.', 503)
   }

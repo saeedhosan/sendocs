@@ -6,6 +6,7 @@ namespace App\Assistant\Jobs;
 
 use App\Assistant\Services\AiDocumentDownloadUrl;
 use App\Assistant\Services\AiServiceClient;
+use App\Exceptions\ApiException;
 use App\Models\Document;
 use App\Models\DocumentRequest;
 use App\Models\RequestItem;
@@ -153,16 +154,23 @@ final class IngestDocumentJob implements ShouldQueue
                     'updated_at'      => now(),
                 ]);
         } catch (Throwable $throwable) {
+            // The budget resets at midnight, so trying again in minutes is pointless.
+            $overBudget = $throwable instanceof ApiException && $throwable->errorCode === AiServiceClient::BUDGET_EXCEEDED;
+
             DB::table('document_ingestions')
                 ->where('document_id', $this->documentId)
                 ->where('generation', $claim['generation'])
                 ->where('lease_until', '>', now())
                 ->update([
-                    'status'      => $claim['attempt'] >= self::MAX_ATTEMPTS ? 'failed' : 'pending',
-                    'error_code'  => 'ingestion_failed',
+                    'status'      => $overBudget || $claim['attempt'] >= self::MAX_ATTEMPTS ? 'failed' : 'pending',
+                    'error_code'  => $overBudget ? AiServiceClient::BUDGET_EXCEEDED : 'ingestion_failed',
                     'lease_until' => null,
                     'updated_at'  => now(),
                 ]);
+
+            if ($overBudget) {
+                return;
+            }
 
             throw $throwable;
         }

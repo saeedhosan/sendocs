@@ -16,6 +16,10 @@ use RuntimeException;
  */
 final class AiServiceClient
 {
+    public const string BUDGET_EXCEEDED = 'ai_budget_exceeded';
+
+    public const string BUDGET_EXCEEDED_MESSAGE = 'Ask AI has reached its limit for today. It resets at midnight UTC.';
+
     /** Covers reading a scan with the chat model; stays below the job timeout. */
     private const int INGEST_TIMEOUT = 240;
 
@@ -114,6 +118,10 @@ final class AiServiceClient
             throw $this->unavailable($connectionException);
         }
 
+        if ($response->status() === 429 && $response->json('error.code') === self::BUDGET_EXCEEDED) {
+            throw $this->budgetExceeded();
+        }
+
         if (! $response->successful()) {
             report(new RuntimeException('AI service returned HTTP '.$response->status()));
 
@@ -121,6 +129,20 @@ final class AiServiceClient
         }
 
         return $response;
+    }
+
+    /**
+     * Today's AI spending limit is used up, for this owner or for everyone.
+     * The response does not say which.
+     */
+    private function budgetExceeded(): ApiException
+    {
+        return new ApiException(
+            self::BUDGET_EXCEEDED,
+            self::BUDGET_EXCEEDED_MESSAGE,
+            429,
+            headers: ['Retry-After' => (string) (int) ceil(now()->diffInSeconds(now('UTC')->addDay()->startOfDay()))],
+        );
     }
 
     private function unavailable(?ConnectionException $previous = null): ApiException

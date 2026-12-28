@@ -154,3 +154,50 @@ test('keeps a failed ingestion pending until the last attempt marks it failed', 
     'first attempt' => [0, 'pending'],
     'last attempt'  => [IngestDocumentJob::MAX_ATTEMPTS - 1, 'failed'],
 ]);
+
+test('fails an ingestion at once when the AI budget is used up', function (): void {
+    config([
+        'services.ai.url'     => 'http://ai:3001',
+        'services.ai.token'   => 'test-service-token',
+        'filesystems.default' => 'local',
+    ]);
+    Storage::fake('local');
+    Http::fake(['http://ai:3001/v1/ingest' => Http::response(['error' => ['code' => 'ai_budget_exceeded']], 429)]);
+
+    $request = DocumentRequest::query()->create([
+        'owner_id'   => User::factory()->create()->getKey(),
+        'title'      => 'AI ingestion',
+        'token_hash' => hash('sha256', bin2hex(random_bytes(32))),
+        'expires_at' => now()->addDays(14),
+    ]);
+    $item     = $request->items()->create(['label' => 'Identity', 'position' => 1]);
+    $document = $item->document()->create([
+        'storage_key'   => 'private/identity.pdf',
+        'original_name' => 'identity.pdf',
+        'mime_type'     => 'application/pdf',
+        'size_bytes'    => 1024,
+        'sha256'        => hash('sha256', 'pdf'),
+        'uploaded_at'   => now(),
+    ]);
+
+    DB::table('document_ingestions')->insert([
+        'document_id' => $document->getKey(),
+        'status'      => 'pending',
+        'attempts'    => 0,
+        'generation'  => 1,
+        'updated_at'  => now(),
+    ]);
+
+    (new IngestDocumentJob($document->getKey()))->handle(
+        app(AiServiceClient::class),
+        app(AiDocumentDownloadUrl::class),
+    );
+
+    $ingestion = DB::table('document_ingestions')->where('document_id', $document->getKey())->first();
+
+    expect($ingestion->status)->toBe('failed')
+        ->and($ingestion->error_code)->toBe('ai_budget_exceeded')
+        ->and($ingestion->lease_until)->toBeNull();
+
+    Http::assertSentCount(1);
+});

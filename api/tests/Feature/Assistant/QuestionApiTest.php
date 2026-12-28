@@ -423,6 +423,33 @@ test('returns 503 without upstream details when the AI service refuses the quest
     expect(DB::table('assistant_questions')->count())->toBe(0);
 })->with([401, 422, 500, 503]);
 
+test('says when the AI budget is used up, before or during the stream', function (): void {
+    $this->travelTo('2026-12-28 23:00:00');
+    $error = ['error' => ['code' => 'ai_budget_exceeded', 'message' => 'Upstream detail', 'details' => ['resetsAt' => 'x']]];
+    Http::fake(['http://ai:3001/v1/answer' => Http::sequence()
+        ->push($error, 429)
+        ->push("event: error\ndata: ".json_encode($error)."\n\n", 200, ['Content-Type' => 'text/event-stream']),
+    ]);
+
+    $owner            = User::factory()->create();
+    [$request, $item] = makeQuestionApiRequest($owner);
+    addQuestionApiDocument($item);
+    $expected = ['error' => [
+        'code'    => 'ai_budget_exceeded',
+        'message' => 'Ask AI has reached its limit for today. It resets at midnight UTC.',
+    ]];
+
+    postQuestionApiRequest($owner, $request->getKey())
+        ->assertTooManyRequests()
+        ->assertHeader('Retry-After', '3600')
+        ->assertExactJson($expected);
+
+    $stream = postQuestionApiRequest($owner, $request->getKey())->assertOk()->streamedContent();
+
+    expect($stream)->toBe("event: error\ndata: ".json_encode($expected)."\n\n")
+        ->and(DB::table('assistant_questions')->count())->toBe(0);
+});
+
 test('returns 503 when the AI service cannot be reached', function (): void {
     Http::fake(function (): never {
         throw new ConnectionException('Connection refused by http://ai:3001');

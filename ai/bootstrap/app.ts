@@ -1,6 +1,7 @@
 import type { FastifyInstance, FastifyServerOptions } from 'fastify'
 
 import { createServer, startServer } from '../app/foundation/server.js'
+import { unpricedModels } from '../app/services/spend-guard.js'
 import { closeDatabase } from '../app/providers/database.js'
 import appConfig from '../config/app.js'
 import loggingConfig from '../config/logging.js'
@@ -21,5 +22,11 @@ export function buildApp(options: FastifyServerOptions = {}): FastifyInstance {
 }
 
 if (import.meta.main) {
-  await startServer(buildApp({ logger: { level: loggingConfig.level } }), appConfig)
+  const app = buildApp({ logger: { level: loggingConfig.level } })
+
+  for (const model of unpricedModels()) {
+    app.log.error({ event: 'ai.model_unpriced', model }, 'AI model has no price in AI_MODEL_PRICES, so its calls are refused')
+  }
+
+  await startServer(app, appConfig)
 }
