@@ -83,7 +83,7 @@ Deletion and other consequential writes must remain unavailable through MCP unti
 
 RAG supplies evidence; it does not make authorization decisions. The Backend limits retrieval to ready documents in the selected request. The AI service filters chunks using owner, request, and document identifiers supplied by the Backend.
 
-Embeddings use PostgreSQL `REAL[]` and cosine similarity, not pgvector (TD-011). Model providers use the Vercel AI SDK. Provider credentials stay in the AI service. Answers cite retrieved sources and report when evidence is insufficient.
+Embeddings use PostgreSQL `REAL[]` and cosine similarity; `pgvector` is optional (TD-011). Model providers use the Vercel AI SDK. Provider credentials stay in the AI service. Answers cite retrieved sources and report when evidence is insufficient.
 
 ### Model Context Protocol (MCP)
 

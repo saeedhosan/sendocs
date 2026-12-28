@@ -507,7 +507,7 @@ Owners will ask questions about one request's files and get cited answers (see [
 
 ### Decision
 
-Add a separate **Node.js + TypeScript service (Fastify)** in `ai/`, with **its own PostgreSQL database**. Embeddings are plain **`REAL[]`** arrays, ranked by cosine similarity in the service.
+Add a separate **Node.js + TypeScript service (Fastify)** in `ai/`, with **its own PostgreSQL database**. Embeddings are plain **`REAL[]`** arrays, ranked by cosine similarity in the service, or in PostgreSQL when the optional `pgvector` extension is installed (added 2026-12-28, issue #259).
 
 - Bun installs packages and runs the `tsc` build from `dist/` in Docker; the code stays runtime-portable.
 - The service runs internally in `compose.yaml`, with no published port or proxy route.
@@ -527,7 +527,7 @@ Add a separate **Node.js + TypeScript service (Fastify)** in `ai/`, with **its o
 - **Shared database with column grants:** Simpler deletes, but the services are no longer isolated.
 - **Hosted vector database:** Managed scaling, but another vendor holds client file text.
 - **Python service:** Strong AI ecosystem, but a third language next to PHP and TypeScript.
-- **`pgvector`:** Fast search, but many hosts lack it, and one-request search gains little.
+- **Requiring `pgvector`:** Fast search, but many hosts lack it, so it is optional.
 
 ### Rationale
 
@@ -547,6 +547,6 @@ Add a separate **Node.js + TypeScript service (Fastify)** in `ai/`, with **its o
 **Negative**
 
 - One more service, image, and CI suite to maintain.
-- Cross-request search or very large requests would need `pgvector` or an index later.
+- Cross-request search or very large requests would need a vector index later.
 - Deletes cross the boundary through an outbox instead of foreign-key cascades.
 - One more database to create, migrate, and back up.

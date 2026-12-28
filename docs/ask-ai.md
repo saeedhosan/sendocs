@@ -443,12 +443,23 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 - The question is embedded with the current embedding model.
 - A follow-up is embedded twice: alone, and after the two questions before it.
 - A chunk scores by the closer of the two, so "and in May?" still finds the right page.
-- The AI service loads chunks matching owner, request, and `documentIds`.
-- It ranks them by cosine similarity and keeps the top 8.
+- Only chunks matching owner, request, and `documentIds` are ranked, by cosine similarity; the top 8 are kept.
+- With the optional `pgvector` extension, PostgreSQL ranks them and returns only the best chunks.
+- Without it, the AI service loads those chunks and ranks them itself; results are the same.
+- Equal scores go oldest document first, then in document order.
 - With one file, its first chunk and best matches always go to the chat model.
 - With several files, hits below a similarity floor are dropped; none left means "not found".
 - The floor is `AI_MIN_SIMILARITY` (default 0.70), tuned against real questions per embedding model.
 - Chunks from another embedding model or of another vector length are never ranked.
+
+**Optional: pgvector**
+
+- Everything works without it. It only makes searches of long files faster and lighter.
+- To turn it on, install `pgvector` on the PostgreSQL server, then run `CREATE EXTENSION vector;` in the AI database as a superuser.
+- To turn it off, run `DROP EXTENSION vector;` the same way. Neither needs a migration, a setting, or a restart.
+- Embeddings stay `REAL[]` and are cast to `vector` while searching, so no data is copied or re-embedded.
+- There is no HNSW or IVFFlat index to tune. The owner and request index first narrows a search to one request, then every remaining chunk is compared, which is exact.
+- An approximate index would search all owners' chunks and filter afterwards, so it could miss matches. Add one only if search ever spans requests.
 
 **Answering**
 
@@ -500,12 +511,12 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 - Cost: one more service and CI suite.
 - Alternative: Laravel only, rejected (TD-011).
 
-**Plain Arrays, Similarity in the Service**
+**Plain Arrays, Optional `pgvector`**
 
-- Benefit: runs on any PostgreSQL with no extension.
-- Cost: a request's chunks are loaded and ranked in memory.
+- Benefit: runs on any PostgreSQL; `pgvector` ranks in the database where it is installed.
+- Cost: two ranking paths, and without the extension a request's chunks are ranked in memory.
 - Fits because search never crosses requests, so it ranks a few hundred rows at most.
-- Alternative: `pgvector`, deferred until search spans requests or requests grow large.
+- Alternative: requiring `pgvector`, rejected because many hosts lack it.
 - Alternative: a hosted vector database, rejected because isolation and deletion would span two systems.
 
 **Ingest on the First Question**
@@ -674,6 +685,7 @@ Every AI call is measured, never its content.
 **Feature Tests (Vitest, AI database)**
 
 - `ChunkStore` with owner A set never returns owner B rows.
+- Search gives the same results with and without `pgvector`.
 - A request without an owner id is rejected before any query runs.
 - An older `generation` never replaces newer chunks.
 - Delete endpoints remove the right rows and succeed when repeated.
