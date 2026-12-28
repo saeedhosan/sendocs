@@ -4,7 +4,7 @@ import type { FastifyBaseLogger } from 'fastify'
 import config from '../../config/ai.js'
 import { models } from '../providers/ai.js'
 import { ApiError } from '../support/errors.js'
-import { guardedEmbedding, refusal } from './spend-guard.js'
+import { countTokens } from '../support/tokens.js'
 import { recordUsage } from './usage-recorder.js'
 import { type Turn, searchTexts } from './conversation.js'
 import { type ChunkScope, type SearchHit, searchChunks } from './chunk-store.js'
@@ -31,17 +31,15 @@ export async function retrieve(input: RetrieveInput, logger?: FastifyBaseLogger)
     return []
   }
 
-  const { embeddingOptions, embeddingModelName, embeddingProviderName, embeddingModelId } = models()
+  const { embedding, embeddingOptions, embeddingModelName, embeddingProviderName, embeddingModelId } = models()
   const started = performance.now()
   let vectors: number[][]
 
   try {
-    const result = await embedMany({ model: guardedEmbedding({ ownerId: input.ownerId, correlationId: input.requestId, logger }), values: searchTexts(input.question, input.history), providerOptions: embeddingOptions, maxRetries: 3 })
+    const result = await embedMany({ model: embedding, values: searchTexts(input.question, input.history), providerOptions: embeddingOptions, maxRetries: 3 })
     vectors = result.embeddings
-    if (logger) await recordUsage({ ownerId: input.ownerId, requestId: input.requestId, correlationId: input.requestId, kind: 'embed_question', provider: embeddingProviderName, model: embeddingModelId, inputTokens: result.usage.tokens, latencyMs: Math.round(performance.now() - started), status: 'ok' }, logger)
-  } catch (error) {
-    const refused = refusal(error)
-    if (refused) throw refused
+    if (logger) await recordUsage({ ownerId: input.ownerId, requestId: input.requestId, correlationId: input.requestId, kind: 'embed_question', provider: embeddingProviderName, model: embeddingModelId, inputTokens: result.usage.tokens || countTokens(input.question), latencyMs: Math.round(performance.now() - started), status: 'ok' }, logger)
+  } catch {
     if (logger) await recordUsage({ ownerId: input.ownerId, requestId: input.requestId, correlationId: input.requestId, kind: 'embed_question', provider: embeddingProviderName, model: embeddingModelId, inputTokens: 0, latencyMs: Math.round(performance.now() - started), status: 'failed', errorCode: 'ai_unavailable' }, logger)
     throw new ApiError('ai_unavailable', 'The embedding provider is unavailable.', 503)
   }

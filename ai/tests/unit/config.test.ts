@@ -60,41 +60,4 @@ describe('config', () => {
 
     expect(tuned.retrieval.minSimilarity).toBe(0.45)
   })
-
-  it('has a price for every default model except the one with no published price', async () => {
-    const { default: config } = await import('../../config/ai.js')
-    const defaults = Object.entries(config.providers).flatMap(([name, { models }]) => Object.values(models).map((model) => `${name}/${model}`))
-
-    expect(defaults.filter((model) => config.prices[model] === undefined)).toEqual(['opencode/qwen3-embedding-8b'])
-  })
-
-  it('reads the budgets, and adds and replaces prices, from the env', async () => {
-    const { default: defaults } = await import('../../config/ai.js')
-    expect(defaults.budgets).toEqual({ ownerDaily: 1, daily: 10 })
-
-    vi.resetModules()
-    vi.stubEnv('AI_OWNER_DAILY_BUDGET_USD', '0.5')
-    vi.stubEnv('AI_DAILY_BUDGET_USD', '0')
-    vi.stubEnv('AI_MODEL_PRICES', '{"openai/gpt-6-luna":{"inputPerMillion":9,"outputPerMillion":10},"ollama/mine":{"inputPerMillion":0,"outputPerMillion":0}}')
-    const { default: config } = await import('../../config/ai.js')
-
-    expect(config.budgets).toEqual({ ownerDaily: 0.5, daily: 0 })
-    expect(config.prices).toMatchObject({
-      'openai/gpt-6-luna': { inputPerMillion: 9, outputPerMillion: 10 },
-      'ollama/mine': { inputPerMillion: 0, outputPerMillion: 0 },
-      'openai/text-embedding-3-small': { inputPerMillion: 0.02 },
-    })
-  })
-
-  it.each([
-    ['AI_DAILY_BUDGET_USD', '-1'],
-    ['AI_OWNER_DAILY_BUDGET_USD', 'lots'],
-    ['AI_MODEL_PRICES', 'not json'],
-    ['AI_MODEL_PRICES', '{"openai/x":{"inputPerMillion":1}}'],
-    ['AI_MODEL_PRICES', '{"openai/x":{"inputPerMillion":-1,"outputPerMillion":1}}'],
-  ])('refuses to start with %s=%s', async (key, value) => {
-    vi.stubEnv(key, value)
-
-    await expect(import('../../config/ai.js')).rejects.toThrow(key)
-  })
 })

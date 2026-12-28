@@ -192,11 +192,7 @@ final readonly class QuestionService
         }
 
         if ($name === 'error') {
-            if (data_get($data, 'error.code') === AiServiceClient::BUDGET_EXCEEDED) {
-                $this->emitError(AiServiceClient::BUDGET_EXCEEDED, AiServiceClient::BUDGET_EXCEEDED_MESSAGE);
-            } else {
-                $this->emitUnavailable();
-            }
+            $this->emitUnavailable();
 
             return true;
         }
@@ -288,12 +284,12 @@ final readonly class QuestionService
 
     private function emitUnavailable(): void
     {
-        $this->emitError('ai_unavailable', 'The answer could not be completed.');
-    }
-
-    private function emitError(string $code, string $message): void
-    {
-        $this->emit('error', ['error' => ['code' => $code, 'message' => $message]]);
+        $this->emit('error', [
+            'error' => [
+                'code'    => 'ai_unavailable',
+                'message' => 'The answer could not be completed.',
+            ],
+        ]);
     }
 
     /**

@@ -2,6 +2,7 @@ import type { FastifyBaseLogger } from 'fastify'
 
 import type { AnswerRequest } from '../http/validators/answer.js'
 import { type AnswerEvent, answer } from '../services/answerer.js'
+import { checkBudget } from '../services/budget.js'
 import { recentTurns } from '../services/conversation.js'
 import { retrieve } from '../services/retriever.js'
 
@@ -11,7 +12,9 @@ import { retrieve } from '../services/retriever.js'
  * as a normal error response.
  */
 export async function answerQuestion(input: AnswerRequest, signal?: AbortSignal, logger?: FastifyBaseLogger, correlationId = input.requestId): Promise<AsyncGenerator<AnswerEvent>> {
+  await checkBudget(input.ownerId)
+
   const hits = await retrieve(input, logger)
 
-  return answer(input.question, hits, { ownerId: input.ownerId, requestId: input.requestId, correlationId }, signal, logger, recentTurns(input.history))
+  return answer(input.question, hits, signal, { ownerId: input.ownerId, requestId: input.requestId, correlationId }, logger, recentTurns(input.history))
 }

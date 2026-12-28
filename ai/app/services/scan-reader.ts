@@ -5,7 +5,6 @@ import config from '../../config/ai.js'
 import { models } from '../providers/ai.js'
 import { ApiError } from '../support/errors.js'
 import type { Page } from './chunker.js'
-import { guardedChat, refusal } from './spend-guard.js'
 import { recordUsage } from './usage-recorder.js'
 
 /** What the model writes when it sees no text at all. */
@@ -90,7 +89,7 @@ export async function readScan(
     return null
   }
 
-  const { chatOptions, chatProviderName, chatModelName } = models()
+  const { chat, chatOptions, chatProviderName, chatModelName } = models()
   const started = performance.now()
 
   const record = async (status: 'ok' | 'not_found' | 'failed', inputTokens = 0, outputTokens = 0): Promise<void> => {
@@ -101,7 +100,7 @@ export async function readScan(
 
   try {
     const { text, finishReason, usage } = await generateText({
-      model: guardedChat({ ...scope, logger }, pageCount),
+      model: chat,
       instructions: readPrompt,
       messages: [{ role: 'user', content: [{ type: 'file', data: file, mediaType: mimeType }] }],
       maxOutputTokens,
@@ -122,11 +121,9 @@ export async function readScan(
 
     return pages.length > 0 ? pages : null
   } catch (error) {
-    // Thrown above, after its usage was recorded, or refused before the call.
-    const refused = refusal(error)
-
-    if (refused) {
-      throw refused
+    // Thrown above, after its usage was recorded.
+    if (error instanceof ApiError) {
+      throw error
     }
 
     await record('failed')

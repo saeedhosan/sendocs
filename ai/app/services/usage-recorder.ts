@@ -4,7 +4,6 @@ import type { FastifyBaseLogger } from 'fastify'
 import config from '../../config/ai.js'
 import { usageEvents } from '../models/usage-event.js'
 import { db } from '../providers/database.js'
-import { costOf } from './spend-guard.js'
 
 export interface UsageInput {
   ownerId: string
@@ -23,11 +22,11 @@ export interface UsageInput {
 
 /** Persist one model-call event and emit structured logs through Fastify's configured logger. */
 export async function recordUsage(input: UsageInput, logger: FastifyBaseLogger): Promise<void> {
+  const price = config.observability.prices[`${input.provider}/${input.model}`]
+  const costMicros = Math.max(0, Math.round(input.inputTokens * (price?.inputPerMillion ?? 0) + (input.outputTokens ?? 0) * (price?.outputPerMillion ?? 0)))
   const model = `${input.provider}/${input.model}`
 
   try {
-    const costMicros = costOf(model, Math.max(0, input.inputTokens), Math.max(0, input.outputTokens ?? 0))
-
     await db().insert(usageEvents).values({
       ownerId: input.ownerId, requestId: input.requestId, kind: input.kind, model,
       inputTokens: Math.max(0, input.inputTokens), outputTokens: Math.max(0, input.outputTokens ?? 0),

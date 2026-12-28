@@ -1,5 +1,3 @@
-import { z } from 'zod'
-
 import { env } from '../app/support/env.js'
 
 const providerNames = [
@@ -24,31 +22,6 @@ function oneOf<T extends string>(key: string, value: string, names: readonly T[]
   }
 
   return value as T
-}
-
-const priceTable = z.record(
-  z.string(),
-  z.strictObject({ inputPerMillion: z.number().nonnegative(), outputPerMillion: z.number().nonnegative() }),
-)
-
-type PriceTable = Partial<z.infer<typeof priceTable>>
-
-function prices(key: string): PriceTable {
-  try {
-    return priceTable.parse(JSON.parse(env(key, '{}')))
-  } catch (error) {
-    throw new Error(`${key} must be JSON such as {"openai/gpt-6-luna":{"inputPerMillion":0.1,"outputPerMillion":0.5}}`, { cause: error })
-  }
-}
-
-function dollars(key: string, fallback: number): number {
-  const value = env(key, fallback)
-
-  if (value < 0) {
-    throw new Error(`${key} must not be negative, got "${String(value)}"`)
-  }
-
-  return value
 }
 
 export default {
@@ -215,10 +188,8 @@ export default {
   | A PDF without text and a photo are read by the chat model of the
   | default provider, which must accept files. These limits bound the cost
   | and time of one file; a file over them is unsupported. 14 MB stays
-  | under a 20 MB provider request once the file is base64-encoded.
-  | "maxPageTokens" is the most input one page is expected to use, for the
-  | budget. The timeout is in seconds and must stay below the API's ingest
-  | timeout.
+  | under a 20 MB provider request once the file is base64-encoded. The timeout is in
+  | seconds and must stay below the API's ingest timeout.
   |
   */
 
@@ -226,7 +197,6 @@ export default {
     maxPages: 20,
     maxBytes: 14 * 1024 * 1024,
     maxOutputTokens: 16_000,
-    maxPageTokens: 5000,
     timeout: 90,
   },
 
@@ -287,48 +257,34 @@ export default {
   | Daily Budgets
   |--------------------------------------------------------------------------
   |
-  | Hard limits in US dollars per UTC day: "ownerDaily" for each owner and
-  | "daily" for all owners together. A provider call that could pass one is
-  | refused before it is made. Zero refuses every paid call.
+  | US dollars per UTC day, for each owner and for all owners together. Once
+  | today's recorded cost reaches one, new questions and files are refused.
   |
   */
 
   budgets: {
-    ownerDaily: dollars('AI_OWNER_DAILY_BUDGET_USD', 1),
-    daily: dollars('AI_DAILY_BUDGET_USD', 10),
+    ownerDaily: 1,
+    daily: 10,
   },
 
-  /*
-  |--------------------------------------------------------------------------
-  | Model Prices
-  |--------------------------------------------------------------------------
-  |
-  | US dollars per million tokens, keyed by "provider/model". A model with
-  | no price is refused, so its cost is never taken for zero. These are the
-  | default models' list prices (December 2026), the peak price where it
-  | varies; AI_MODEL_PRICES adds models and replaces prices. A price of
-  | zero marks a model as free, such as one Ollama runs locally.
-  |
-  */
-
-  prices: {
-    'openai/gpt-6-luna': { inputPerMillion: 0.1, outputPerMillion: 0.5 },
-    'openai/text-embedding-3-small': { inputPerMillion: 0.02, outputPerMillion: 0 },
-    'gemini/gemini-3.5-flash-lite': { inputPerMillion: 0.3, outputPerMillion: 2.5 },
-    'gemini/gemini-embedding-001': { inputPerMillion: 0.15, outputPerMillion: 0 },
-    'anthropic/claude-haiku-5-5': { inputPerMillion: 0.1, outputPerMillion: 0.5 },
-    'xai/grok-4.7': { inputPerMillion: 2, outputPerMillion: 6 },
-    'groq/openai/gpt-oss-20b': { inputPerMillion: 0.17, outputPerMillion: 0.36 },
-    'deepseek/deepseek-flash': { inputPerMillion: 0.3, outputPerMillion: 1.2 },
-    'ollama/llama3.2': { inputPerMillion: 0, outputPerMillion: 0 },
-    'ollama/nomic-embed-text': { inputPerMillion: 0, outputPerMillion: 0 },
-    'opencode/qwen3.8-omni-flash': { inputPerMillion: 0.15, outputPerMillion: 0.47 },
-    'openrouter/openai/gpt-6-luna': { inputPerMillion: 0.1, outputPerMillion: 0.5 },
-    'openrouter/openai/text-embedding-3-small': { inputPerMillion: 0.02, outputPerMillion: 0 },
-    ...prices('AI_MODEL_PRICES'),
-  } as PriceTable,
-
   observability: {
+    // US dollars per million tokens. A model without a price is refused.
+    prices: {
+      'openai/gpt-6-luna': { inputPerMillion: 0.1, outputPerMillion: 0.5 },
+      'openai/text-embedding-3-small': { inputPerMillion: 0.02, outputPerMillion: 0 },
+      'gemini/gemini-3.5-flash-lite': { inputPerMillion: 0.3, outputPerMillion: 2.5 },
+      'gemini/gemini-embedding-001': { inputPerMillion: 0.15, outputPerMillion: 0 },
+      'anthropic/claude-haiku-5-5': { inputPerMillion: 0.1, outputPerMillion: 0.5 },
+      'xai/grok-4.7': { inputPerMillion: 2, outputPerMillion: 6 },
+      'groq/openai/gpt-oss-20b': { inputPerMillion: 0.17, outputPerMillion: 0.36 },
+      'deepseek/deepseek-flash': { inputPerMillion: 0.3, outputPerMillion: 1.2 },
+      'ollama/llama3.2': { inputPerMillion: 0, outputPerMillion: 0 },
+      'ollama/nomic-embed-text': { inputPerMillion: 0, outputPerMillion: 0 },
+      'opencode/qwen3.8-omni-flash': { inputPerMillion: 0.15, outputPerMillion: 0.47 },
+      'openrouter/openai/gpt-6-luna': { inputPerMillion: 0.1, outputPerMillion: 0.5 },
+      'openrouter/openai/text-embedding-3-small': { inputPerMillion: 0.02, outputPerMillion: 0 },
+      ...JSON.parse(env('AI_MODEL_PRICES', '{}')),
+    } as Record<string, { inputPerMillion: number; outputPerMillion: number }>,
     alerts: {
       failureRate: env('AI_ALERT_FAILURE_RATE_PERCENT', 0),
       firstTokenP95: env('AI_ALERT_P95_FIRST_TOKEN_MS', 0),

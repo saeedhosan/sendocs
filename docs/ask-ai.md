@@ -96,7 +96,7 @@ Owner Downloads a Cited File Through Its Signed URL
 The two services never share a database. They talk only over HTTP.
 
 - **Laravel database** - `document_ingestions`, `assistant_questions`, `assistant_messages`, `ai_deletion_outbox`.
-- **AI database** (`sendocs_ai`) - `document_chunks`, `ai_usage_events`, `ai_spend`, `ai_deletions`.
+- **AI database** (`sendocs_ai`) - `document_chunks`, `ai_usage_events`, `ai_deletions`.
 
 ### Laravel Database
 
@@ -184,15 +184,6 @@ The two services never share a database. They talk only over HTTP.
 | `error_code`     | `VARCHAR 50`  | nullable           | Failure reason, if any.                       |
 | `created_at`     | `TIMESTAMPTZ` | `NOT NULL`         | When it happened.                             |
 
-**ai_spend**
-
-| Column        | Type          | Key / Constraint   | Purpose                                                    |
-| ------------- | ------------- | ------------------ | ---------------------------------------------------------- |
-| `id`          | `UUID`        | `PK`               | One id per provider call, retries included.                |
-| `owner_id`    | `UUID`        | nullable           | Who it was for; cleared when the owner is deleted.         |
-| `cost_micros` | `BIGINT`      | `NOT NULL`, `>= 0` | Highest possible cost, then the real cost after the call.  |
-| `created_at`  | `TIMESTAMPTZ` | `NOT NULL`         | When it was reserved; decides which day it counts for.     |
-
 **ai_deletions**
 
 | Column       | Type          | Key / Constraint | Purpose                                 |
@@ -210,8 +201,6 @@ The two services never share a database. They talk only over HTTP.
 - `document_chunks (owner_id, request_id)` - scoped search
 - `ai_usage_events (owner_id, created_at)` - per-owner usage and deletion
 - `ai_usage_events (created_at)` - purging
-- `ai_spend (created_at)` - today's total and purging
-- `ai_spend (owner_id)` - owner deletion
 - `ai_deletions (created_at)` - purging
 
 **Rules:**
@@ -223,7 +212,6 @@ The two services never share a database. They talk only over HTTP.
 - Owner and request ids on chunks are set by the API, never by browser input.
 - Deletes reach the AI database only through the outbox and AI service endpoints.
 - The scheduler purges usage events older than 90 days.
-- Each reservation purges `ai_spend` rows from before yesterday.
 - Question and answer text is stored only in `assistant_messages`, encrypted with `APP_KEY`.
 - When `APP_KEY` changes, keep the old one in `APP_PREVIOUS_KEYS`, or saved chats become unreadable.
 - `assistant_questions` is the quota counter; it outlives a cleared chat and holds no text.
@@ -305,8 +293,6 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 - `superseded` means the document, request, or owner was deleted, or a newer generation is stored; the API leaves the ingestion row alone.
 - Errors use the shared envelope: `401 unauthenticated`, `422 validation_failed` or `download_refused`.
 - `502 download_failed` and `503 ai_unavailable` are retried by the job.
-- `429 ai_budget_exceeded` (with `resetsAt`) is not: the job marks the file `failed` at once.
-- `503 ai_model_unpriced` means the model has no price; the API reports it as `ai_unavailable`.
 
 ### Core Components
 
@@ -333,8 +319,7 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 - **ChunkStore** - `replaceChunks(scope, documentId, generation, model, chunks)`, `searchChunks(scope, vector, options)`
 - **Retriever** - `retrieve({ ownerId, requestId, documentIds, question, history })`: embed, then search.
 - **Conversation** - `recentTurns(history)`, `searchTexts(question, history)`
-- **SpendGuard** - `guardedChat(scope)`, `guardedEmbedding(scope)`: the models, paid from the daily budgets.
-- **Answerer** - `answer(question, hits, scope, signal, ..., history)`: builds the prompt, streams events, checks citations.
+- **Answerer** - `answer(question, hits, signal, ..., history)`: builds the prompt, streams events, checks citations.
 
 ## Low-Level Design
 
@@ -485,33 +470,17 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 
 **Cost Limits**
 
-- Plan quotas limit questions (subscription.md); daily budgets limit money.
+- Plan quotas limit questions (subscription.md).
+- Daily budgets stop new questions and files at $1 per owner and $10 in total, until midnight UTC.
+- They add up today's `ai_usage_events`; work already running finishes, so spend can end slightly over.
+- Calls that fail or are cut off report no tokens, so they are not counted.
+- A model without a price in `ai/config/ai.ts` or `AI_MODEL_PRICES` is refused.
 - A question makes one embedding call and one answer of at most 800 tokens.
 - A withdrawn answer adds a second call of at most 200 output tokens; nothing retrieved makes only that call.
 - Embedding cost is bounded by plan limits and only applies to files that were asked about.
 - The rate limit stops bursts; a provider billing limit is the last safety net.
 - `AI_SANDBOX=true` skips the monthly quota for local testing, only when `APP_ENV=local`.
 - Sandbox questions are still recorded, rate limited, and sent to the real provider.
-
-**Daily Budgets**
-
-- `AI_OWNER_DAILY_BUDGET_USD` (default 1) limits each owner, who is also the tenant.
-- `AI_DAILY_BUDGET_USD` (default 10) limits all owners together. Zero refuses every paid call.
-- Both reset at midnight UTC.
-- **Reserve:** before each provider call, its highest cost is saved in `ai_spend`.
-- That is one token per input byte, 5,000 tokens per scanned page, and the full output limit.
-- A call that could pass either budget is refused with `ai_budget_exceeded`; the provider is not called.
-- Reservations take turns under one database lock, so simultaneous calls cannot pass a budget together.
-- **Reconcile:** after the call, the reservation is replaced with the cost of the tokens used.
-- A provider error status costs nothing. After a timeout, a lost connection, or a cut-off stream the reservation stays.
-- Retries and embedding batches are each reserved on their own.
-- Gemini reports no embedding tokens, so they are counted locally.
-- **Fail closed:** if the budget cannot be checked, the call is refused with `ai_unavailable`.
-- If only the correction fails, the higher reservation stays.
-- **Prices:** `ai/config/ai.ts` has the default models' list prices; `AI_MODEL_PRICES` adds or replaces them.
-- A model with no price is refused with `ai_model_unpriced` and logged at startup.
-- A free model needs an explicit price of zero, such as another Ollama model.
-- Cached input counts at the full input price; provider surcharges, such as long prompts, are not included.
 
 **Streaming**
 
@@ -542,12 +511,11 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 - Alternative: ingest on every upload, rejected as cost and data sent for unused files.
 - Alternative: ingest when Ask AI opens, rejected as cost and data sent before anything is asked.
 
-**Hard Daily Budgets**
+**Simple Daily Budgets**
 
-- Benefit: a bug, abuse, or many free accounts cannot spend past a known daily amount.
-- Cost: one extra table and two short queries per provider call.
-- Cost: when the total runs out, Ask AI stops for every owner until midnight UTC.
-- Alternative: plan quotas only, replaced because nothing capped the total (issue #257).
+- Benefit: one query on existing usage data; no extra table or settings.
+- Cost: simultaneous questions can pass a budget slightly.
+- Alternative: reserving each call's cost first, dropped as too complex.
 
 **Separate Databases**
 
@@ -635,8 +603,7 @@ Every AI call is measured, never its content.
 
 - The AI service writes one `ai_usage_events` row per call, from the AI SDK's usage.
 - Failed calls that used tokens are recorded too.
-- Cost comes from the same per-model price table as the daily budgets.
-- `ai.budget_exceeded` logs which budget was reached; the owner is not told which.
+- Cost comes from a per-model price table in the AI service config.
 - Per-owner and per-request cost are grouped queries in the AI database.
 - Question quotas count `assistant_questions` in Laravel, never AI service data.
 - Structured logs carry the same fields plus a correlation id shared across services.
@@ -655,7 +622,7 @@ Every AI call is measured, never its content.
 | `422`  | `validation_failed`                     | Question empty or over 500 characters; key not a UUID. |
 | `429`  | `rate_limited`                          | Over 10 questions per minute; Retry-After.             |
 | `429`  | `ai_retry_limited`                      | A failed file was retried too often; Retry-After.      |
-| `429`  | `ai_budget_exceeded`                    | A daily AI budget is used up; Retry-After. Also a stream `error` event. |
+| `429`  | `ai_budget_exceeded`                    | Today's AI budget is used up.                          |
 | `200`  | `answer_blocked` (stream `error` event) | Output leaked the prompt canary; answer withheld.      |
 | `503`  | `ai_unavailable`                        | AI service or provider down.                           |
 | `500`  | `internal_error`                        | Unexpected failure, with a correlation id.             |
@@ -706,7 +673,6 @@ Every AI call is measured, never its content.
 - A request without an owner id is rejected before any query runs.
 - An older `generation` never replaces newer chunks.
 - Delete endpoints remove the right rows and succeed when repeated.
-- Simultaneous calls never pass a daily budget; failed, cut-off, and unpriced calls are accounted for.
 
 **End-to-End Tests (Playwright)**
 
@@ -809,9 +775,9 @@ The bridge between the UI and the AI service; it keeps the public API in one pla
 │   │   │   ├── controllers/    # Call one action and shape the response
 │   │   │   ├── middleware/     # Service-token check
 │   │   │   └── validators/     # Request schemas for ingest, answer, and delete
-│   │   ├── models/             # Drizzle tables: document-chunk, usage-event, spend
+│   │   ├── models/             # Drizzle tables: document-chunk, usage-event
 │   │   ├── providers/          # AI SDK models, database, and HTTP providers
-│   │   ├── services/           # Extractor, chunker, chunk-store, answerer, spend-guard, usage-recorder
+│   │   ├── services/           # Extractor, chunker, chunk-store, answerer, usage-recorder
 │   │   └── support/            # env(), logging, SSE writer, errors
 │   ├── bootstrap/
 │   │   ├── app.ts              # Main entry: builds the app, registers providers and routes

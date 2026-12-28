@@ -3,8 +3,6 @@ import type { FastifyBaseLogger } from 'fastify'
 
 import config from '../../config/ai.js'
 import { models } from '../providers/ai.js'
-import { ApiError } from '../support/errors.js'
-import { guardedChat, refusal } from './spend-guard.js'
 import { recordUsage } from './usage-recorder.js'
 import type { SearchHit } from './chunk-store.js'
 import type { Turn } from './conversation.js'
@@ -55,16 +53,6 @@ export type AnswerEvent =
 
 function notFoundDone(message?: string): AnswerEvent {
   return { event: 'done', data: { found: false, citations: [], ...(message === undefined ? {} : { message }) } }
-}
-
-/** The last event of an answer that failed; only the budget is worth telling the owner about. */
-function failed(error: unknown): AnswerEvent {
-  const { code, message } =
-    error instanceof ApiError && error.code === 'ai_budget_exceeded'
-      ? error
-      : { code: 'ai_unavailable', message: 'The answer could not be completed.' }
-
-  return { event: 'error', data: { error: { code, message } } }
 }
 
 /** The longest not-found message passed on; longer ones are cut. */
@@ -145,16 +133,15 @@ interface UsageScope {
 /**
  * Ask the model for a reply to a question it could not answer, such as an
  * unclear one: what is missing, and what to ask instead. Undefined when that
- * fails too, so the web client's fixed text is only a last resort. Throws only
- * when the call was refused before it was made, such as over the budget.
+ * fails too, so the web client's fixed text is only a last resort.
  */
-async function guide(prompt: string, scope: UsageScope, signal?: AbortSignal, logger?: FastifyBaseLogger): Promise<string | undefined> {
-  const { chatOptions, chatProviderName, chatModelName } = models()
+async function guide(prompt: string, signal?: AbortSignal, scope?: UsageScope, logger?: FastifyBaseLogger): Promise<string | undefined> {
+  const { chat, chatOptions, chatProviderName, chatModelName } = models()
   const started = performance.now()
 
   try {
     const { text, usage } = await generateText({
-      model: guardedChat({ ...scope, logger }),
+      model: chat,
       instructions: guidePrompt,
       prompt,
       maxOutputTokens: config.answer.maxGuidanceTokens,
@@ -163,19 +150,13 @@ async function guide(prompt: string, scope: UsageScope, signal?: AbortSignal, lo
       maxRetries: 1,
     })
 
-    if (logger) {
+    if (scope && logger) {
       await recordUsage({ ...scope, kind: 'answer', provider: chatProviderName, model: chatModelName, inputTokens: usage.inputTokens ?? 0, outputTokens: usage.outputTokens ?? 0, latencyMs: Math.round(performance.now() - started), status: 'not_found' }, logger)
     }
 
     return notFoundMessage(text) ?? (couldBeNotFound(text) ? undefined : ownerMessage(text))
-  } catch (error) {
-    const refused = refusal(error)
-
-    if (refused) {
-      throw refused
-    }
-
-    if (logger) {
+  } catch {
+    if (scope && logger) {
       await recordUsage({ ...scope, kind: 'answer', provider: chatProviderName, model: chatModelName, inputTokens: 0, outputTokens: 0, latencyMs: Math.round(performance.now() - started), status: 'failed', errorCode: 'ai_unavailable' }, logger)
     }
 
@@ -193,32 +174,22 @@ async function guide(prompt: string, scope: UsageScope, signal?: AbortSignal, lo
  * nothing to tell the owner, a second short call writes the `message`. A provider
  * failure ends with one `error` event.
  */
-export async function* answer(question: string, hits: SearchHit[], scope: UsageScope, signal?: AbortSignal, logger?: FastifyBaseLogger, history: Turn[] = []): AsyncGenerator<AnswerEvent> {
+export async function* answer(question: string, hits: SearchHit[], signal?: AbortSignal, scope?: UsageScope, logger?: FastifyBaseLogger, history: Turn[] = []): AsyncGenerator<AnswerEvent> {
   yield { event: 'stage', data: { stage: 'thinking' } }
 
   const prompt = buildPrompt(question, hits, history)
 
   if (hits.length === 0) {
-    let message: string | undefined
-
-    try {
-      message = await guide(prompt, scope, signal, logger)
-    } catch (error) {
-      yield failed(error)
-
-      return
-    }
-
-    yield notFoundDone(message)
+    yield notFoundDone(await guide(prompt, signal, scope, logger))
 
     return
   }
 
-  const { chatOptions, chatProviderName, chatModelName } = models()
+  const { chat, chatOptions, chatProviderName, chatModelName } = models()
   const started = performance.now()
   let firstTokenMs: number | null = null
   const result = streamText({
-    model: guardedChat({ ...scope, logger }),
+    model: chat,
     instructions: systemPrompt,
     prompt,
     maxOutputTokens: config.answer.maxOutputTokens,
@@ -234,7 +205,7 @@ export async function* answer(question: string, hits: SearchHit[], scope: UsageS
   try {
     for await (const part of result.stream) {
       if (part.type === 'error') {
-        throw refusal(part.error) ?? new Error('The chat provider failed.')
+        throw new Error('The chat provider failed.')
       }
 
       if (part.type !== 'text-delta') {
@@ -257,19 +228,19 @@ export async function* answer(question: string, hits: SearchHit[], scope: UsageS
         yield { event: 'token', data: { text } }
       }
     }
-  } catch (error) {
-    if (logger && !(error instanceof ApiError)) {
+  } catch {
+    if (scope && logger) {
       const usage = await Promise.resolve(result.usage).catch(() => null)
       await recordUsage({ ...scope, kind: 'answer', provider: chatProviderName, model: chatModelName, inputTokens: usage?.inputTokens ?? 0, outputTokens: usage?.outputTokens ?? 0, latencyMs: Math.round(performance.now() - started), firstTokenMs, status: 'failed', errorCode: 'ai_unavailable' }, logger)
     }
-    yield failed(error)
+    yield { event: 'error', data: { error: { code: 'ai_unavailable', message: 'The answer could not be completed.' } } }
 
     return
   }
 
   const citations = streaming ? citedNumbers(text, hits.length) : []
   const usage = await result.usage
-  if (logger) {
+  if (scope && logger) {
     await recordUsage({ ...scope, kind: 'answer', provider: chatProviderName, model: chatModelName, inputTokens: usage.inputTokens ?? 0, outputTokens: usage.outputTokens ?? 0, latencyMs: Math.round(performance.now() - started), firstTokenMs, status: citations.length > 0 ? 'ok' : 'not_found' }, logger)
   }
 
@@ -279,7 +250,7 @@ export async function* answer(question: string, hits: SearchHit[], scope: UsageS
     return
   }
 
-  const message = notFoundMessage(text) ?? (await guide(prompt, scope, signal, logger).catch(() => undefined))
+  const message = notFoundMessage(text) ?? (await guide(prompt, signal, scope, logger))
 
   yield notFoundDone(message)
 }

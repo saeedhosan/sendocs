@@ -174,21 +174,14 @@ paths:
                       message: This question was already sent. Reload the page to see its answer.
         "422": { $ref: "./components/responses.yml#/ValidationFailed" }
         "429":
-          description: |
-            More than 10 questions in a minute, or the daily AI budget is used up until
-            midnight UTC. If the budget runs out after streaming starts, the same error
-            arrives as the stream's `error` event.
-          headers:
-            Retry-After: { $ref: "./components/headers.yml#/RetryAfter" }
+          description: Over 10 questions in a minute (`rate_limited`, with Retry-After), or the daily AI budget is used up until midnight UTC.
           content:
             application/json:
               schema: { $ref: "./components/schemas.yml#/Error" }
-              examples:
-                budgetExceeded:
-                  value:
-                    error:
-                      code: ai_budget_exceeded
-                      message: Ask AI has reached its limit for today. It resets at midnight UTC.
+              example:
+                error:
+                  code: ai_budget_exceeded
+                  message: Ask AI has reached its limit for today. It resets at midnight UTC.
         "503":
           description: The AI service is unavailable before streaming starts.
           content:
