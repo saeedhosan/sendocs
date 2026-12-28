@@ -423,6 +423,20 @@ test('returns 503 without upstream details when the AI service refuses the quest
     expect(DB::table('assistant_questions')->count())->toBe(0);
 })->with([401, 422, 500, 503]);
 
+test('says when the daily AI budget is used up', function (): void {
+    Http::fake(['http://ai:3001/v1/answer' => Http::response(['error' => ['code' => 'ai_budget_exceeded']], 429)]);
+
+    $owner            = User::factory()->create();
+    [$request, $item] = makeQuestionApiRequest($owner);
+    addQuestionApiDocument($item);
+
+    postQuestionApiRequest($owner, $request->getKey())
+        ->assertTooManyRequests()
+        ->assertJsonPath('error.code', 'ai_budget_exceeded');
+
+    expect(DB::table('assistant_questions')->count())->toBe(0);
+});
+
 test('returns 503 when the AI service cannot be reached', function (): void {
     Http::fake(function (): never {
         throw new ConnectionException('Connection refused by http://ai:3001');

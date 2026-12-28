@@ -274,7 +274,7 @@ Response:  AI service  ->  API (relay, map citations)  ->  UI
 
 - Guards: session, CSRF, ownership, readiness, monthly quota, and rate limit, before any AI call.
 - Forward: the owner id from the session plus `AI_SERVICE_TOKEN`.
-- Relay: the stream, with citations mapped to item labels; AI failures become `503 ai_unavailable`.
+- Relay: the stream, with citations mapped to item labels; AI failures become `503 ai_unavailable`, except `429 ai_budget_exceeded`.
 
 ### Internal AI Service
 
@@ -470,7 +470,11 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 
 **Cost Limits**
 
-- Plan quotas are the only spend limit, with no global daily cap (subscription.md).
+- Plan quotas limit questions (subscription.md).
+- Daily budgets stop new questions and files at $1 per owner and $10 in total, until midnight UTC.
+- They add up today's `ai_usage_events`; work already running finishes, so spend can end slightly over.
+- Calls that fail or are cut off report no tokens, so they are not counted.
+- A model without a price in `ai/config/ai.ts` or `AI_MODEL_PRICES` is refused.
 - A question makes one embedding call and one answer of at most 800 tokens.
 - A withdrawn answer adds a second call of at most 200 output tokens; nothing retrieved makes only that call.
 - Embedding cost is bounded by plan limits and only applies to files that were asked about.
@@ -507,11 +511,11 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 - Alternative: ingest on every upload, rejected as cost and data sent for unused files.
 - Alternative: ingest when Ask AI opens, rejected as cost and data sent before anything is asked.
 
-**Plan Quotas Only, No Global Budget**
+**Simple Daily Budgets**
 
-- Benefit: no extra tables or reserve step; cost follows each owner's plan.
-- Cost: many free accounts together are not capped by the app.
-- Alternative: a global daily budget with reservation tables, dropped as too heavy for the MVP.
+- Benefit: one query on existing usage data; no extra table or settings.
+- Cost: simultaneous questions can pass a budget slightly.
+- Alternative: reserving each call's cost first, dropped as too complex.
 
 **Separate Databases**
 
@@ -618,6 +622,7 @@ Every AI call is measured, never its content.
 | `422`  | `validation_failed`                     | Question empty or over 500 characters; key not a UUID. |
 | `429`  | `rate_limited`                          | Over 10 questions per minute; Retry-After.             |
 | `429`  | `ai_retry_limited`                      | A failed file was retried too often; Retry-After.      |
+| `429`  | `ai_budget_exceeded`                    | Today's AI budget is used up.                          |
 | `200`  | `answer_blocked` (stream `error` event) | Output leaked the prompt canary; answer withheld.      |
 | `503`  | `ai_unavailable`                        | AI service or provider down.                           |
 | `500`  | `internal_error`                        | Unexpected failure, with a correlation id.             |

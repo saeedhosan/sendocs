@@ -252,8 +252,39 @@ export default {
     searchQuestions: 2,
   },
 
+  /*
+  |--------------------------------------------------------------------------
+  | Daily Budgets
+  |--------------------------------------------------------------------------
+  |
+  | US dollars per UTC day, for each owner and for all owners together. Once
+  | today's recorded cost reaches one, new questions and files are refused.
+  |
+  */
+
+  budgets: {
+    ownerDaily: 1,
+    daily: 10,
+  },
+
   observability: {
-    prices: JSON.parse(env('AI_MODEL_PRICES', '{}')) as Record<string, { inputPerMillion: number; outputPerMillion: number }>,
+    // US dollars per million tokens. A model without a price is refused.
+    prices: {
+      'openai/gpt-6-luna': { inputPerMillion: 0.1, outputPerMillion: 0.5 },
+      'openai/text-embedding-3-small': { inputPerMillion: 0.02, outputPerMillion: 0 },
+      'gemini/gemini-3.5-flash-lite': { inputPerMillion: 0.3, outputPerMillion: 2.5 },
+      'gemini/gemini-embedding-001': { inputPerMillion: 0.15, outputPerMillion: 0 },
+      'anthropic/claude-haiku-5-5': { inputPerMillion: 0.1, outputPerMillion: 0.5 },
+      'xai/grok-4.7': { inputPerMillion: 2, outputPerMillion: 6 },
+      'groq/openai/gpt-oss-20b': { inputPerMillion: 0.17, outputPerMillion: 0.36 },
+      'deepseek/deepseek-flash': { inputPerMillion: 0.3, outputPerMillion: 1.2 },
+      'ollama/llama3.2': { inputPerMillion: 0, outputPerMillion: 0 },
+      'ollama/nomic-embed-text': { inputPerMillion: 0, outputPerMillion: 0 },
+      'opencode/qwen3.8-omni-flash': { inputPerMillion: 0.15, outputPerMillion: 0.47 },
+      'openrouter/openai/gpt-6-luna': { inputPerMillion: 0.1, outputPerMillion: 0.5 },
+      'openrouter/openai/text-embedding-3-small': { inputPerMillion: 0.02, outputPerMillion: 0 },
+      ...JSON.parse(env('AI_MODEL_PRICES', '{}')),
+    } as Record<string, { inputPerMillion: number; outputPerMillion: number }>,
     alerts: {
       failureRate: env('AI_ALERT_FAILURE_RATE_PERCENT', 0),
       firstTokenP95: env('AI_ALERT_P95_FIRST_TOKEN_MS', 0),

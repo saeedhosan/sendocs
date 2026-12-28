@@ -114,6 +114,14 @@ final class AiServiceClient
             throw $this->unavailable($connectionException);
         }
 
+        if ($response->status() === 429) {
+            throw new ApiException(
+                'ai_budget_exceeded',
+                'Ask AI has reached its limit for today. It resets at midnight UTC.',
+                429,
+            );
+        }
+
         if (! $response->successful()) {
             report(new RuntimeException('AI service returned HTTP '.$response->status()));
 
