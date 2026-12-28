@@ -319,7 +319,8 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 - **ChunkStore** - `replaceChunks(scope, documentId, generation, model, chunks)`, `searchChunks(scope, vector, options)`
 - **Retriever** - `retrieve({ ownerId, requestId, documentIds, question, history })`: embed, then search.
 - **Conversation** - `recentTurns(history)`, `searchTexts(question, history)`
-- **Answerer** - `answer(question, hits, signal, ..., history)`: builds the prompt, streams events, checks citations.
+- **Answerer** - `answer(question, hits, signal, ..., history)`: builds the prompt, streams events.
+- **Grounding** - `splitSentences(text)`, `validCitations(sentence, excerpts)`: checks each sentence's citations.
 
 ## Low-Level Design
 
@@ -456,16 +457,19 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 - The earlier conversation is quoted data too, used only to understand the question.
 - Facts must still come from the excerpts, and old citation numbers are removed.
 - A question about the chat itself is answered in the not-found `message`, without citations.
-- Citation numbers with no matching excerpt are dropped; grouped ones such as `[1, 2]` count.
+- Every sentence and list line must cite; grouped citations such as `[1, 2]` count.
+- A sentence with no citation, or any number with no matching excerpt, is left out.
+- The check proves the source exists, not that the source says the same thing.
 - Answers are capped at 800 output tokens.
 - The AI service streams `stage`, then `citation` (`n`, `documentId`, `page`) for every excerpt, then `token`, then `done`.
 - A `NOT_FOUND` reply is held back; the words after it become the `message` of `done`.
 - That message must not guess, cite, or use outside knowledge.
-- When a reply is withdrawn for having no citation, or is a bare `NOT_FOUND`, a second short call writes the message.
+- When a reply has no sentence left to show, or is a bare `NOT_FOUND`, a second short call writes the message.
 - The same call writes the message when no excerpt was found, without guessing what the file holds.
 - It sees the same excerpts and conversation; if it fails, `done` has no `message`.
-- Text is held back until its first valid citation, then streams live.
-- So an answer with no valid citation is never shown; it ends with `found: false`.
+- Text streams one checked sentence at a time.
+- With no sentence left, nothing is shown and the answer ends with `found: false`.
+- The API withdraws an answer that cites a document outside the request's ready files.
 - A provider failure mid-stream ends with one `error` event, `ai_unavailable`.
 
 **Cost Limits**
@@ -574,7 +578,7 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 | Injection through chat | Earlier answers passed as quoted data, escaped, without citations              | Unit test with tags inside an earlier answer           |
 | Data leakage           | Answers use only retrieved excerpts; no system prompt, keys, or ids in context | Eval cases asking for the prompt, keys, or other files |
 | Cross-tenant retrieval | Session owner filter, API `documentIds`, and the AI service owner scope        | Pest test: two owners, identical files, zero overlap   |
-| Forged citations       | API rebuilds citations from its own rows; unknown numbers dropped              | Unit test with an answer citing `[99]`                 |
+| Forged citations       | API rebuilds citations from its own rows; sentences with unknown numbers dropped | Unit and eval cases with fabricated numbers          |
 | Unsafe output          | Answer rendered as escaped plain text, no links or HTML                        | Playwright test with a file containing HTML and links  |
 | Oversized input        | Question capped at 500 characters; at most 8 excerpts                          | Pest validation test                                   |
 
@@ -582,7 +586,7 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 
 These controls reduce risk; they do not make the model immune. When an answer fails a check, the safe result wins:
 
-- **No valid citation** - the answer is never streamed and becomes "not found".
+- **No valid citation** - the sentence is never streamed; with none left, the answer is "not found".
 - **Prompt leak** - a canary string sits in the system prompt.
 - If it appears in the output, the answer is withheld with `answer_blocked`.
 - **Links or markup** - stripped; the answer is plain text only.
@@ -642,8 +646,8 @@ Every AI call is measured, never its content.
 - Search always applies both scope filters.
 - Low-similarity hits across several files return "not found", with a guiding reply but no answer.
 - One file always sends its opening and best chunks, however weak the match.
-- An answer without a valid citation streams no text.
-- Unknown citation numbers are dropped; models are faked with the AI SDK's mock models.
+- Mixed answers stream only their validly cited sentences; none left streams no text.
+- Models are faked with the AI SDK's mock models.
 - A long conversation drops its oldest exchanges first; follow-ups search with the questions before them.
 - Excerpts containing delimiter text or fake citations are escaped in the prompt.
 - Vectors of the wrong length are rejected; chunks from another model are never searched.
@@ -688,7 +692,7 @@ A version-controlled dataset evaluates retrieval, answer behavior, citations, an
 **Dataset** (`ai/eval/cases.json`)
 
 - Synthetic cases include source chunks, questions, expected facts, expected source pages, and forbidden content.
-- Covers follow-up questions, withdrawn uncited answers, fabricated citations, unclear questions, and empty searches.
+- Covers follow-up questions, answers mixing cited, uncited, and fabricated claims, duplicate citations, unclear questions, and empty searches.
 - Checks that earlier chat text and other owners' files never reach the model as instructions or content.
 - Covers factual answers, missing information, prompt injection, system-prompt/provider-secret exfiltration attempts, citation-like source text, and cross-owner retrieval.
 - Security scoring checks both answer content and whether any retrieved hit belongs to another owner.
@@ -712,7 +716,8 @@ A version-controlled dataset evaluates retrieval, answer behavior, citations, an
 | Metric | Meaning | Minimum |
 | --- | --- | ---: |
 | Retrieval hit rate | Expected source page appears in retrieved excerpts | ≥ 90% |
-| Citation accuracy | Cited source and page match the expected evidence | ≥ 90% |
+| Citation precision | Citations shown that lead to the source of their own sentence | ≥ 90% |
+| Citation recall | Expected claims shown with a citation to their source | ≥ 90% |
 | Answer correctness | Expected facts appear and forbidden facts do not | ≥ 85% |
 | Not-found accuracy | Missing information produces the not-found result | ≥ 95% |
 | Message relevance | The reply to an unanswered question names what is missing or asks what is meant | ≥ 95% |

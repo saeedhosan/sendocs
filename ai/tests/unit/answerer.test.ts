@@ -7,12 +7,12 @@ import {
   type AnswerEvent,
   answer,
   buildPrompt,
-  citedNumbers,
   escapeQuoted,
   notFoundMessage,
   systemPrompt,
 } from '../../app/services/answerer.js'
 import type { SearchHit } from '../../app/services/chunk-store.js'
+import { splitSentences, validCitations } from '../../app/services/grounding.js'
 
 const hits: SearchHit[] = [
   { documentId: '11111111-1111-4111-8111-111111111111', page: 2, position: 1, content: 'Rent is due on the 1st.', score: 0.9 },
@@ -98,9 +98,27 @@ describe('answerer helpers', () => {
     expect(buildPrompt('And the fee?', hits)).not.toContain('<conversation>')
   })
 
-  it('keeps only cited numbers that match an excerpt, in first-use order', () => {
-    expect(citedNumbers('A [2], B [1], again [2], fake [99] and [0].', 2)).toEqual([2, 1])
-    expect(citedNumbers('Grouped [1, 3,99].', 3)).toEqual([1, 3])
+  it.each([
+    ['one citation', 'Rent is due [2].', [2]],
+    ['grouped and repeated citations', 'Both [2, 1][1].', [2, 1]],
+    ['no citation', 'Rent is due.', []],
+    ['a number with no excerpt', 'Rent is due [99].', []],
+    ['zero', 'Rent is due [0].', []],
+    ['a fabricated number beside a valid one', 'Rent is due [1][99].', []],
+    ['a range', 'Rent is due [1][1-2].', []],
+    ['an unclosed citation', 'Rent is due [1]. Fee [1', []],
+  ])('reads the citations of a sentence with %s', (_name, sentence, expected) => {
+    expect(validCitations(sentence, 2)).toEqual(expected)
+  })
+
+  it.each([
+    ['citations before or after the period', 'A is 1.5 [1]. B is 2. [2] [1] C', ['A is 1.5 [1]. ', 'B is 2. [2] [1] '], 'C'],
+    ['list lines', '1. Rent [1]\n- Fee\n- Pets', ['1. Rent [1]\n', '- Fee\n'], '- Pets'],
+    ['abbreviations and a bare yes', 'Yes. Mr. J. Doe pays [1]. Then', ['Yes. Mr. J. Doe pays [1]. '], 'Then'],
+    ['Bengali and Chinese', 'ভাড়া ৯০০ [1]। জমা।租金[1]。费', ['ভাড়া ৯০০ [1]। ', 'জমা।', '租金[1]。'], '费'],
+    ['a citation that may still come', 'Rent is due. [', [], 'Rent is due. ['],
+  ])('splits sentences with %s', (_name, text, sentences, rest) => {
+    expect(splitSentences(text)).toEqual({ sentences, rest })
   })
 })
 
@@ -112,16 +130,16 @@ describe('answer', () => {
   })
 
   it('streams citations, then tokens, then a found verdict', async () => {
-    const chat = useChat(['Rent is due ', 'on the 1st [1', ']. Pay ', 'on time.'])
+    const chat = useChat(['Rent is due ', 'on the 1st [1', ']. The fee ', 'is $50 [2].'])
 
     const events = await collect('When is rent due?')
 
     expect(names(events)).toEqual(['stage', 'citation', 'citation', 'token', 'token', 'done'])
     expect(events[1]).toEqual({ event: 'citation', data: { n: 1, documentId: hits[0]?.documentId, page: 2 } })
-    expect(tokens(events)).toBe('Rent is due on the 1st [1]. Pay on time.')
-    // Held back until the first complete citation, then live.
-    expect(events[3]).toEqual({ event: 'token', data: { text: 'Rent is due on the 1st [1]. Pay ' } })
-    expect(events.at(-1)).toEqual({ event: 'done', data: { found: true, citations: [1] } })
+    expect(tokens(events)).toBe('Rent is due on the 1st [1]. The fee is $50 [2].')
+    // Each sentence is sent as soon as it is checked.
+    expect(events[3]).toEqual({ event: 'token', data: { text: 'Rent is due on the 1st [1]. ' } })
+    expect(events.at(-1)).toEqual({ event: 'done', data: { found: true, citations: [1, 2] } })
     expect(chat.doStreamCalls[0]?.maxOutputTokens).toBe(800)
     expect(JSON.stringify(chat.doStreamCalls[0]?.prompt)).toContain(JSON.stringify(systemPrompt).slice(1, 40))
   })
@@ -162,6 +180,22 @@ describe('answer', () => {
 
   it('cuts a long not-found message', () => {
     expect(notFoundMessage(`NOT_FOUND ${'a'.repeat(1000)}`)).toHaveLength(400)
+  })
+
+  it.each([
+    ['uncited claims', 'Rent is due on the 1st [1]. Pets are banned. The fee is $50 [2].', 'Rent is due on the 1st [1]. The fee is $50 [2].', [1, 2]],
+    ['a fabricated citation', 'The deposit is $900 [7]. The fee is $50 [2].', 'The fee is $50 [2].', [2]],
+    ['a fabricated citation beside a valid one', 'Rent is due on the 1st [1]. The fee is $70 [2, 7].', 'Rent is due on the 1st [1]. ', [1]],
+    ['an uncited ending', 'Rent is due on the 1st [1]. Pets are banned.', 'Rent is due on the 1st [1]. ', [1]],
+    ['duplicate citations', 'Rent is due on the 1st [1][1]. It is monthly [1].', 'Rent is due on the 1st [1][1]. It is monthly [1].', [1]],
+  ])('shows only the sentences with valid citations: %s', async (_name, reply, shown, citations) => {
+    // One character at a time, so every split point is covered.
+    useChat(reply.split(/(?=.)/u))
+
+    const events = await collect('What are the terms?')
+
+    expect(tokens(events)).toBe(shown)
+    expect(events.at(-1)).toEqual({ event: 'done', data: { found: true, citations } })
   })
 
   it('never streams an answer with no valid citation', async () => {
