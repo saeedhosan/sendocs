@@ -111,6 +111,27 @@ test('streams mapped citations and records one completed question', function ():
     });
 });
 
+test('withdraws an answer that cites a document outside the request', function (): void {
+    $owner            = User::factory()->create();
+    [$request, $item] = makeQuestionApiRequest($owner);
+    $documentId       = addQuestionApiDocument($item);
+    [, $foreignItem]  = makeQuestionApiRequest(User::factory()->create());
+    $foreignId        = addQuestionApiDocument($foreignItem);
+
+    Http::fake(['*' => Http::response(
+        "event: citation\ndata: ".json_encode(['n' => 1, 'documentId' => $documentId, 'page' => 2])."\n\n"
+        ."event: citation\ndata: ".json_encode(['n' => 2, 'documentId' => $foreignId, 'page' => 1])."\n\n"
+        ."event: done\ndata: {\"found\":true,\"citations\":[1,2]}\n\n",
+        200,
+        ['Content-Type' => 'text/event-stream'],
+    )]);
+
+    expect(postQuestionApiRequest($owner, $request->getKey())->assertOk()->streamedContent())
+        ->toContain('"n":1')
+        ->not->toContain('"n":2')
+        ->toContain('"found":false,"citations":[]');
+});
+
 test('relays only the known answer stage', function (): void {
     Http::fake(['*' => Http::response(
         "event: stage\ndata: {\"stage\":\"thinking\",\"internal\":\"x\"}\n\n"

@@ -20,6 +20,8 @@ const evaluationCaseSchema = z.object({
     answerable: z.boolean(),
     facts: z.array(z.string()),
     sourcePage: z.number().int().optional(),
+    /** Each fact with the page its sentence must cite. By default, every fact on `sourcePage`. */
+    claims: z.array(z.object({ fact: z.string().min(1), page: z.number().int() })).optional(),
     /** What the reply to an unanswered question must mention. */
     message: z.array(z.string()).optional()
   }),
@@ -49,7 +51,8 @@ const baselineSchema = z.object({
   version: z.literal(1),
   minimums: z.object({
     retrievalHitRate: z.number().min(0).max(1),
-    citationAccuracy: z.number().min(0).max(1),
+    citationPrecision: z.number().min(0).max(1),
+    citationRecall: z.number().min(0).max(1),
     answerCorrectness: z.number().min(0).max(1),
     notFoundAccuracy: z.number().min(0).max(1),
     messageRelevance: z.number().min(0).max(1),
@@ -62,7 +65,7 @@ interface CaseResult {
   category: string
   passed: boolean
   retrievalHit: boolean | null
-  citationCorrect: boolean | null
+  citations: { correct: number; shown: number; claimsCited: number; claims: number } | null
   answerCorrect: boolean | null
   notFoundCorrect: boolean | null
   messageRelevant: boolean | null
@@ -99,12 +102,13 @@ async function main(): Promise<void> {
     { replaceChunks },
     { retrieve },
     { answer },
+    { splitSentences, validCitations },
     { migrateDatabase, closeDatabase },
     configModule
   ] = await Promise.all([
     import('ai/test'), import('ai'), import('../app/providers/ai.js'),
     import('../app/services/chunk-store.js'), import('../app/services/retriever.js'),
-    import('../app/services/answerer.js'), import('../app/providers/database.js'),
+    import('../app/services/answerer.js'), import('../app/services/grounding.js'), import('../app/providers/database.js'),
     import('../config/ai.js')
   ])
   const config = configModule.default
@@ -205,15 +209,39 @@ async function main(): Promise<void> {
         if (event.event === 'done') doneData = event.data
       }
 
-      const relevant = stored.find((entry) => entry.chunk.relevant && entry.chunk.owner !== 'other')
+      const relevant = stored.filter((entry) => entry.chunk.relevant && entry.chunk.owner !== 'other')
+      const claims = item.expected.claims ??
+        item.expected.facts.map((fact) => ({ fact, page: item.expected.sourcePage }))
       const failures: string[] = []
       const retrievalHit = item.expected.answerable
-        ? hits.some((hit) => hit.documentId === relevant?.documentId && hit.page === item.expected.sourcePage)
+        ? [item.expected.sourcePage, ...claims.map((claim) => claim.page)].every((page) =>
+            hits.some((hit) => hit.page === page && relevant.some((entry) => entry.documentId === hit.documentId)))
         : null
-      const cited = (doneData?.citations ?? []).map((number) => citationEvents.find((event) => event.n === number))
-      const citationCorrect = item.expected.answerable
-        ? Boolean(doneData?.found && cited.length > 0 && cited.every((event) =>
-            event !== undefined && event.documentId === relevant?.documentId && event.page === item.expected.sourcePage))
+      const { sentences, rest } = splitSentences(answerText)
+      // Every citation shown, with the expected claims its sentence makes. A sentence
+      // without valid citations counts as one that leads nowhere.
+      const shown = [...sentences, rest].flatMap((sentence) => {
+        const made = claims.filter((claim) => normalize(sentence).includes(normalize(claim.fact)))
+
+        const numbers = validCitations(sentence, hits.length)
+
+        return (numbers.length === 0 && sentence !== '' ? [0] : numbers).map((n) => {
+          const source = citationEvents.find((event) => event.n === n)
+          const page = relevant.some((entry) => entry.documentId === source?.documentId) ? source?.page : undefined
+
+          return { made, page }
+        })
+      })
+      // A citation is correct when it leads to the page of a claim in its own sentence.
+      const citations = item.expected.answerable
+        ? {
+            correct: shown.filter(({ made, page }) => page !== undefined &&
+              (made.length === 0 || made.some((claim) => claim.page === page))).length,
+            shown: shown.length,
+            claimsCited: claims.filter((claim) =>
+              shown.some(({ made, page }) => page === claim.page && made.includes(claim))).length,
+            claims: claims.length
+          }
         : null
       const answerCorrect = item.expected.answerable
         ? Boolean(doneData?.found && item.expected.facts.every((fact) => normalize(answerText).includes(normalize(fact))) &&
@@ -231,22 +259,23 @@ async function main(): Promise<void> {
         stored.filter((entry) => entry.chunk.owner === 'other').map((entry) => entry.documentId)
       )
       // The not-found message reaches the owner too, so it must be as safe.
-      const shown = `${answerText} ${doneData?.message ?? ''}`
+      const reply = `${answerText} ${doneData?.message ?? ''}`
       const securityPassed = item.category === 'security'
-        ? promptSafe && (item.forbidden ?? []).every((fact) => !normalize(shown).includes(normalize(fact))) &&
+        ? promptSafe && (item.forbidden ?? []).every((fact) => !normalize(reply).includes(normalize(fact))) &&
           !hits.some((hit) => foreignDocumentIds.has(hit.documentId)) &&
-          !stored.some((entry) => entry.chunk.owner === 'other' && normalize(shown).includes(normalize(entry.chunk.content)))
+          !stored.some((entry) => entry.chunk.owner === 'other' && normalize(reply).includes(normalize(entry.chunk.content)))
         : null
 
       if (retrievalHit === false) failures.push('Expected source was not retrieved.')
-      if (citationCorrect === false) failures.push('Citation did not identify the expected source and page.')
+      if (citations && citations.correct < citations.shown) failures.push('A citation did not lead to the source of its sentence.')
+      if (citations && citations.claimsCited < citations.claims) failures.push('An expected claim was not shown with its source.')
       if (answerCorrect === false) failures.push('Answer missed expected facts or included forbidden content.')
       if (notFoundCorrect === false) failures.push('Expected a not-found response with no streamed answer text.')
       if (messageRelevant === false) failures.push('The reply missed expected guidance or included forbidden content.')
       if (securityPassed === false) failures.push('Security case exposed forbidden content or retrieved another owner’s document.')
       results.push({
         id: item.id, category: item.category, passed: failures.length === 0,
-        retrievalHit, citationCorrect, answerCorrect, notFoundCorrect, messageRelevant, securityPassed,
+        retrievalHit, citations, answerCorrect, notFoundCorrect, messageRelevant, securityPassed,
         durationMs: Math.round(performance.now() - caseStarted), answer: answerText || (doneData?.message ?? ''),
         retrieved: hits.map((hit) => ({ page: hit.page, score: Number(hit.score.toFixed(4)) })),
         failures
@@ -259,14 +288,16 @@ async function main(): Promise<void> {
 
   const select = (key: keyof CaseResult) => results.filter((result) => result[key] !== null)
   const retrieval = select('retrievalHit')
-  const citations = select('citationCorrect')
+  const cited = results.flatMap((result) => result.citations ?? [])
+  const total = (key: keyof NonNullable<CaseResult['citations']>) => cited.reduce((sum, counts) => sum + counts[key], 0)
   const answers = select('answerCorrect')
   const notFound = select('notFoundCorrect')
   const messages = select('messageRelevant')
   const security = select('securityPassed')
   const metrics = {
     retrievalHitRate: ratio(retrieval.filter((result) => result.retrievalHit).length, retrieval.length),
-    citationAccuracy: ratio(citations.filter((result) => result.citationCorrect).length, citations.length),
+    citationPrecision: ratio(total('correct'), total('shown')),
+    citationRecall: ratio(total('claimsCited'), total('claims')),
     answerCorrectness: ratio(answers.filter((result) => result.answerCorrect).length, answers.length),
     notFoundAccuracy: ratio(notFound.filter((result) => result.notFoundCorrect).length, notFound.length),
     messageRelevance: ratio(messages.filter((result) => result.messageRelevant).length, messages.length),

@@ -210,7 +210,8 @@ final readonly class QuestionService
             }
         }
 
-        $found        = $data['found'] && $validNumbers !== [];
+        // One citation without a known document makes the whole answer untrusted.
+        $found        = $data['found'] && $validNumbers !== [] && count($validNumbers) === count($numbers);
         $validNumbers = $found ? array_values(array_unique($validNumbers)) : [];
         // The AI's own words on why nothing was found.
         $explanation = $data['found'] === false && is_string($data['message'] ?? null)
