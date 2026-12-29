@@ -29,6 +29,13 @@
       "when": 1798525676160,
       "tag": "0003_add_index_versions",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798528712082,
+      "tag": "0004_add_chunk_search_vector",
+      "breakpoints": true
     }
   ]
 }

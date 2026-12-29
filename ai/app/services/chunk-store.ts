@@ -395,6 +395,99 @@ export async function searchChunks(scope: ChunkScope, vectors: number[][], optio
   return !options.includeOpening || opening === undefined || hits.includes(opening) ? hits : [...hits.slice(0, limit - 1), opening]
 }
 
+export interface LexicalOptions {
+  documentIds: string[]
+  /** The index version to read, normally the active one. */
+  indexVersion: string
+  limit: number
+  /** The share of a question's words a chunk must hold; null keeps any match. */
+  minMatch: number | null
+}
+
+/** One word as tsquery input: quoted, so it is matched as it is. */
+function quoted(word: string): string {
+  return `'${word.replaceAll('\\', '\\\\').replaceAll("'", "''")}'`
+}
+
+/**
+ * The words of each question text, parsed by the same ai_search_vector
+ * function as the stored vectors: stop words such as "what" and "the" are
+ * dropped and the rest stemmed, while values such as INV-105, 2026-03-15,
+ * and 1,250 stay whole, so only the same value matches.
+ */
+async function questionWords(texts: string[]): Promise<string[][]> {
+  const rows = await db()
+    .select({ words: sql<string[]>`tsvector_to_array(ai_search_vector(text))` })
+    .from(
+      sql`unnest(array[${sql.join(
+        texts.map((text) => sql`${text}`),
+        sql`, `,
+      )}]::text[]) with ordinality as texts(text, n)`,
+    )
+    .orderBy(sql`n`)
+
+  return rows.map((row) => row.words).filter((words) => words.length > 0)
+}
+
+/**
+ * Rank one request's chunks by the words they share with the questions,
+ * with PostgreSQL full-text search, so an invoice number, a date, a name,
+ * or an amount is found even when its embedding is not close. The score is
+ * the share of one question's words that a chunk holds, the best over all
+ * question texts; equal shares go by full-text rank, then oldest document
+ * first, then in document order. The same scope, ready documents, and index
+ * version as searchChunks are enforced in the query. A question with no
+ * searchable word, such as "what is it?", finds nothing.
+ */
+export async function searchLexical(scope: ChunkScope, texts: string[], options: LexicalOptions): Promise<SearchHit[]> {
+  const searchable = texts.filter((text) => text.trim() !== '')
+
+  if (searchable.length === 0 || options.documentIds.length === 0 || options.limit < 1) {
+    return []
+  }
+
+  const questions = await questionWords(searchable)
+
+  if (questions.length === 0) {
+    return []
+  }
+
+  const vector = documentChunks.searchVector
+  // A word is a lookup in the chunk's sorted vector.
+  const holds = (word: string) => sql`(${vector} @@ ${quoted(word)}::tsquery)::int`
+  const anyQuestion = sql`${[...new Set(questions.flat())].map(quoted).join(' | ')}::tsquery`
+  const shares = questions.map((words) => sql`(${sql.join(words.map(holds), sql` + `)})::float8 / ${words.length}`)
+  const match = sql<number>`greatest(${sql.join(shares, sql`, `)})`
+
+  const ranked = db()
+    .select({
+      ...hitColumns,
+      createdAt: documentChunks.createdAt,
+      score: match.mapWith(Number).as('score'),
+      rank: sql<number>`ts_rank(${vector}, ${anyQuestion})`.mapWith(Number).as('rank'),
+    })
+    .from(documentChunks)
+    .where(
+      and(
+        eq(documentChunks.ownerId, scope.ownerId),
+        eq(documentChunks.requestId, scope.requestId),
+        inArray(documentChunks.documentId, options.documentIds),
+        eq(documentChunks.indexVersion, options.indexVersion),
+        sql`${vector} @@ ${anyQuestion}`,
+      ),
+    )
+    .as('ranked')
+
+  const rows = await db()
+    .select({ documentId: ranked.documentId, page: ranked.page, position: ranked.position, content: ranked.content, score: ranked.score })
+    .from(ranked)
+    .where(options.minMatch === null ? gt(ranked.score, 0) : and(gt(ranked.score, 0), gte(ranked.score, options.minMatch)))
+    .orderBy(desc(ranked.score), desc(ranked.rank), asc(ranked.createdAt), asc(ranked.documentId), asc(ranked.position))
+    .limit(options.limit)
+
+  return rows
+}
+
 /**
  * Not deleted: no row in ai_deletions for the document, request, or owner.
  */

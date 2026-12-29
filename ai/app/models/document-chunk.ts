@@ -1,4 +1,6 @@
+import { sql } from 'drizzle-orm'
 import {
+  customType,
   index,
   integer,
   pgTable,
@@ -10,6 +12,11 @@ import {
   uuid,
   varchar,
 } from 'drizzle-orm/pg-core'
+
+/** PostgreSQL's full-text search document type. */
+const tsvector = customType<{ data: string }>({
+  dataType: () => 'tsvector',
+})
 
 /**
  * One chunk of a document's text, with its embedding. Ids come from the API;
@@ -33,6 +40,14 @@ export const documentChunks = pgTable(
     embeddingModel: varchar('embedding_model', { length: 100 }).notNull(),
     embeddingDims: smallint('embedding_dims').notNull(),
     indexVersion: varchar('index_version', { length: 200 }).notNull(),
+    /**
+     * The chunk's words for full-text search, kept by PostgreSQL itself
+     * through the ai_search_vector function (migration 0004), which keeps
+     * values such as INV-105 and 2026-03-15 whole.
+     */
+    searchVector: tsvector('search_vector')
+      .notNull()
+      .generatedAlwaysAs(sql`ai_search_vector(content)`),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [

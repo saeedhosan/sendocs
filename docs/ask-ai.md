@@ -180,6 +180,7 @@ The two services never share a database. They talk only over HTTP.
 | `embedding_model` | `VARCHAR 100` | `NOT NULL`       | Model and version that made it.  |
 | `embedding_dims`  | `SMALLINT`    | `NOT NULL`       | Vector length, checked on write. |
 | `index_version`   | `VARCHAR 200` | `NOT NULL`       | Index version it belongs to.     |
+| `search_vector`   | `TSVECTOR`    | generated        | `content`'s words for full-text search. |
 | `created_at`      | `TIMESTAMPTZ` | `NOT NULL`       | Ingestion time.                  |
 
 **ai_index_versions**
@@ -366,7 +367,7 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 - **Models** - Builds the embedding and chat models from `config/ai.ts` with the AI SDK.
 - **Extractor** - `extract(stream, mimeType): Promise<Page[]>`
 - **Chunker** - `chunk(pages): Chunk[]`
-- **ChunkStore** - `replaceChunks(scope, documentId, generation, version, chunks)`, `searchChunks(scope, vector, options)`
+- **ChunkStore** - `replaceChunks(scope, documentId, generation, version, chunks)`, `searchChunks(scope, vector, options)`, `searchLexical(scope, texts, options)`
 - **IndexVersions** - `syncIndexVersions()`, `activateIndexVersion(id)`, `pruneIndexVersion(id)`: which version serves, which is built.
 - **Retriever** - `retrieve({ ownerId, requestId, documentIds, question, history })`: embed, then search.
 - **Conversation** - `recentTurns(history)`, `searchTexts(question, history)`
@@ -530,6 +531,21 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 - Embeddings stay `REAL[]` and are cast to `vector` while searching, so no data is copied or re-embedded.
 - There is no HNSW or IVFFlat index to tune. The owner and request index first narrows a search to one request, then every remaining chunk is compared, which is exact.
 - An approximate index would search all owners' chunks and filter afterwards, so it could miss matches. Add one only if search ever spans requests.
+
+**Full-text search**
+
+- PostgreSQL keeps each chunk's `search_vector` from its text with the `ai_search_vector` function; no extension is needed.
+- `searchLexical` finds one request's chunks that share words with the question, under the same owner, request, `documentIds`, and index version filters.
+- Values of letters and digits joined by `-`, `/`, `.`, or `,`, with at least one digit, stay whole and unstemmed: `INV-105`, `2026-03-15`, `03/15/2026`, `1,250`.
+- So `INV-105` never matches `INV-104`, and `2026-03-15` never matches another date; a bare `2026` does not match inside a date.
+- The rest of the text uses the `english` configuration: stop words such as "what" and "the" are dropped and other words are stemmed.
+- Questions are parsed by the same function.
+- A chunk scores by the share of one question's words it holds, the best over the question's search texts.
+- Equal shares go by full-text rank, then oldest document first, then in document order.
+- A question with no searchable word finds nothing.
+- There is no GIN index: the owner and request index narrows a search to one request first, as for vectors.
+- Changing `ai_search_vector` means a migration, since stored vectors and questions must be parsed the same way.
+- Not used for answers yet.
 
 **Answering**
 
