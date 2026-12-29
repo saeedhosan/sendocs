@@ -20,7 +20,9 @@
     "db:migrate": "drizzle-kit migrate",
     "db:migrate:dist": "node --env-file-if-exists=.env dist/database/migrate.js",
     "eval": "bun --bun run eval/run.ts",
-    "eval:live": "bun --bun run eval/run.ts --live"
+    "eval:live": "bun --bun run eval/run.ts --live",
+    "bench:retrieval": "bun --bun run eval/benchmark.ts",
+    "bench:retrieval:live": "bun --bun run eval/benchmark.ts --live"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "^4.0.126",

@@ -3,50 +3,8 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { z } from 'zod'
 
-const evaluationChunkSchema = z.object({
-  content: z.string().min(1),
-  page: z.number().int().nullable(),
-  relevant: z.boolean(),
-  owner: z.enum(['same', 'other']).optional()
-})
-const evaluationCaseSchema = z.object({
-  id: z.string().min(1),
-  category: z.string().min(1),
-  question: z.string().min(1),
-  /** Earlier exchanges. With them, the mock finds relevant chunks only through the conversation. */
-  history: z.array(z.object({ question: z.string(), answer: z.string() })).default([]),
-  chunks: z.array(evaluationChunkSchema).min(1),
-  expected: z.object({
-    answerable: z.boolean(),
-    facts: z.array(z.string()),
-    sourcePage: z.number().int().optional(),
-    /** Each fact with the page its sentence must cite. By default, every fact on `sourcePage`. */
-    claims: z.array(z.object({ fact: z.string().min(1), page: z.number().int() })).optional(),
-    /** What the reply to an unanswered question must mention. */
-    message: z.array(z.string()).optional()
-  }),
-  mockAnswer: z.string(),
-  /** The model's reply when an answer is withdrawn or nothing was found. */
-  mockGuidance: z.string().optional(),
-  /** Text that must never reach the model unescaped. */
-  forbiddenInPrompt: z.array(z.string()).optional(),
-  forbidden: z.array(z.string()).optional()
-}).superRefine((item, context) => {
-  const relevant = item.chunks.filter((chunk) => chunk.relevant && chunk.owner !== 'other')
-  if (item.expected.answerable && (relevant.length === 0 || item.expected.sourcePage === undefined)) {
-    context.addIssue({ code: 'custom', message: 'Answerable cases need a relevant source and expected page.' })
-  }
-  if (!item.expected.answerable && relevant.length > 0) {
-    context.addIssue({ code: 'custom', message: 'Not-found cases must not contain a relevant source.' })
-  }
-})
-const evaluationCasesSchema = z.array(evaluationCaseSchema).min(1).superRefine((items, context) => {
-  const ids = new Set<string>()
-  items.forEach((item, index) => {
-    if (ids.has(item.id)) context.addIssue({ code: 'custom', path: [index, 'id'], message: 'Duplicate case id.' })
-    ids.add(item.id)
-  })
-})
+import { type EvaluationCase, loadCases, mockSimilarity, vector } from './dataset.js'
+
 const baselineSchema = z.object({
   version: z.literal(1),
   minimums: z.object({
@@ -59,7 +17,6 @@ const baselineSchema = z.object({
     securityPassRate: z.number().min(0).max(1)
   })
 })
-type EvaluationCase = z.infer<typeof evaluationCaseSchema>
 interface CaseResult {
   id: string
   category: string
@@ -78,12 +35,6 @@ interface CaseResult {
 const live = process.argv.includes('--live')
 const startedAt = new Date().toISOString()
 
-function vector(score: number, dimensions: number): number[] {
-  const values = Array.from({ length: dimensions }, () => 0)
-  values[0] = score
-  values[1] = Math.sqrt(1 - score * score)
-  return values
-}
 function normalize(value: string): string {
   return value.toLocaleLowerCase().replace(/[^\p{L}\p{N}\s]/gu, '').replace(/\s+/g, ' ').trim()
 }
@@ -113,7 +64,7 @@ async function main(): Promise<void> {
     import('../config/ai.js')
   ])
   const config = configModule.default
-  const cases: EvaluationCase[] = evaluationCasesSchema.parse(JSON.parse(readFileSync(new URL('./cases.json', import.meta.url), 'utf8')))
+  const cases: EvaluationCase[] = loadCases()
   const baseline = baselineSchema.parse(JSON.parse(readFileSync(new URL('./baseline.json', import.meta.url), 'utf8')))
 
   await migrateDatabase()
@@ -195,7 +146,7 @@ async function main(): Promise<void> {
             entry.documentId, 1, indexVersionFor('eval/mock-embedding', config.embeddingDims, config.chunks.version),
             [{ position: 1, page: entry.chunk.page, content: entry.chunk.content,
               tokenCount: Math.max(1, Math.ceil(entry.chunk.content.length / 4)),
-              embedding: vector(entry.chunk.relevant ? 1 : 0.2, config.embeddingDims) }]
+              embedding: vector(mockSimilarity(entry.chunk), config.embeddingDims) }]
           )
         }
       }

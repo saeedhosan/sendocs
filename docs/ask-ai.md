@@ -809,6 +809,7 @@ A version-controlled dataset evaluates retrieval, answer behavior, citations, an
 - Covers follow-up questions, answers mixing cited, uncited, and fabricated claims, duplicate citations, unclear questions, and empty searches.
 - Checks that earlier chat text and other owners' files never reach the model as instructions or content.
 - Covers factual answers, missing information, prompt injection, system-prompt/provider-secret exfiltration attempts, citation-like source text, and cross-owner retrieval.
+- Covers exact-match, semantic, mixed, and no-result retrieval; a chunk's `similarity` sets the mock embedding's score, so a case can show an embedding missing an exact invoice number.
 - Security scoring checks both answer content and whether any retrieved hit belongs to another owner.
 - Cases are reviewed and changed deliberately; model output is never used to generate expected answers or update the baseline.
 
@@ -824,6 +825,24 @@ A version-controlled dataset evaluates retrieval, answer behavior, citations, an
 - `bun run eval:live` uses the configured real embedding and chat providers with the same dataset and scoring rules.
 - Run live evaluation deliberately when needed; it is not part of normal PR CI.
 - Live results measure actual model behavior and can vary between runs. Review failures and reports before accepting prompt, model, or retrieval changes.
+
+**Retrieval benchmark**
+
+- `bun run bench:retrieval` runs every case in hybrid and vector-only mode and times both on one request of 300 chunks, with and without `pgvector`.
+- It reports hit rate, mean reciprocal rank, and empty results for unanswerable questions over several files, per category, to `ai/eval/reports/benchmark.md`.
+- Mock results show what the code does with the cases' similarities; `bun run bench:retrieval:live` measures the configured embedding model and can incur provider costs.
+- Informational only: no gate and not part of CI.
+- Results on Dec 29, 2026 (mock, in-memory PGlite; a database server adds network time):
+
+| Measure | Vector only | Hybrid |
+| --- | ---: | ---: |
+| Retrieval hit rate, all answerable cases | 92.9% | 100% |
+| Mean reciprocal rank | 0.929 | 0.964 |
+| Exact-match hit rate | 0% | 100% |
+| Semantic and mixed hit rate | 100% | 100% |
+| Empty result for unanswerable questions over several files | 100% | 100% |
+| Median search, without `pgvector` | 95.8 ms | 96.7 ms |
+| Median search, with `pgvector` | 7.4 ms | 9.1 ms |
 
 **Metrics and gates**
 
