@@ -685,7 +685,7 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 - File text is sent to the provider only to embed and to answer.
 - The recent conversation about the file is sent with each new question about it.
 - Retention follows the provider's API terms, stated under the file list.
-- Logs never carry questions, answers, chunk text, or signed URLs.
+- Logs never carry questions, answers, chunk text, or signed URLs. Every logged error goes through `safeError` (`app/support/safe-error.ts`), which drops a failed query's values and a provider error's request and response bodies.
 
 ### AI Security
 
