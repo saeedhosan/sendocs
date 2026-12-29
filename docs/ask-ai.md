@@ -446,9 +446,6 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 - The API verifies the document belongs to the owner before it sends `ownerId` and a URL.
 - The job signs `downloadUrl` with the internal `s3` disk (`AWS_ENDPOINT`), never a browser endpoint.
 - The service fetches only that URL, over http(s), and refuses any redirect.
-- The URL must match a trusted origin in `AI_DOWNLOAD_ORIGINS` exactly (scheme, host, port); others are `download_refused`.
-- The default is `http://rustfs:9000`; production lists the storage origin the API signs against.
-- A user name or password in the URL is refused, even for a trusted origin.
 - Timeouts: 5 s to connect, 60 s total.
 - Size is checked while streaming against `maxBytes`, the plan's file-size limit (subscription.md).
 - Limits: 300 PDF pages, 2 million extracted characters, 50 MB uncompressed for DOCX and XLSX.
