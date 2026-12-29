@@ -5,6 +5,7 @@ import { MockEmbeddingModelV4 } from 'ai/test'
 import { sql } from 'drizzle-orm'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import config from '../../config/ai.js'
 import { models, useModels } from '../../app/providers/ai.js'
 import { db } from '../../app/providers/database.js'
 import { type ChunkScope, replaceChunks, searchChunks } from '../../app/services/chunk-store.js'
@@ -67,6 +68,21 @@ async function store(target: ChunkScope, scores: number[], into = version): Prom
       tokenCount: 2,
       embedding: vector(score),
     })),
+  )
+
+  return documentId
+}
+
+/** Store one document with one chunk per text and score, in order. */
+async function storeTexts(target: ChunkScope, chunks: [content: string, score: number][]): Promise<string> {
+  const documentId = randomUUID()
+
+  await replaceChunks(
+    target,
+    documentId,
+    1,
+    version,
+    chunks.map(([content, score], index) => ({ position: index + 1, page: index + 1, content, tokenCount: 2, embedding: vector(score) })),
   )
 
   return documentId
@@ -200,8 +216,11 @@ describe.each([
   })
 
   describe('retrieve', () => {
+    const defaults = { ...config.retrieval }
+
     afterEach(() => {
       useModels()
+      Object.assign(config.retrieval, defaults)
     })
     it('applies the 0.70 floor when several files are searched', async () => {
       const embedding = useEmbeddings()
@@ -254,6 +273,79 @@ describe.each([
 
       expect(hits).toHaveLength(8)
       expect(hits.at(-1)).toMatchObject({ position: 1, content: 'Score 0.1' })
+    })
+
+    it('finds an exact identifier below the similarity floor by its words', async () => {
+      useEmbeddings()
+      const target = scope()
+      const documentIds = [
+        await storeTexts(target, [['Invoice INV-104. Total due: $1,250.', 0.9]]),
+        await storeTexts(target, [['Invoice INV-105. Total due: $980.', 0.6]]),
+        await storeTexts(target, [['Payment is due within 30 days.', 0.5]]),
+      ]
+      const question = 'What is the total of INV-105?'
+
+      expect((await retrieve({ ...target, documentIds, question })).map((hit) => hit.content)).toEqual([
+        'Invoice INV-104. Total due: $1,250.',
+        'Invoice INV-105. Total due: $980.',
+      ])
+
+      config.retrieval.mode = 'vector'
+
+      expect((await retrieve({ ...target, documentIds, question })).map((hit) => hit.content)).toEqual(['Invoice INV-104. Total due: $1,250.'])
+    })
+
+    it('puts a chunk both searches found first', async () => {
+      useEmbeddings()
+      const target = scope()
+      const documentIds = [
+        await storeTexts(target, [['Rent is due on the first day of each month.', 0.8]]),
+        await storeTexts(target, [['The lease begins on January 1.', 0.85]]),
+      ]
+
+      const hits = await retrieve({ ...target, documentIds, question: 'When is rent due?' })
+
+      expect(hits.map((hit) => hit.content)).toEqual(['Rent is due on the first day of each month.', 'The lease begins on January 1.'])
+      expect(hits[0]?.score).toBeCloseTo(1 / 62 + 1 / 61)
+    })
+
+    it('drops a word match holding too few of the question’s words across files', async () => {
+      useEmbeddings()
+      const target = scope()
+      const documentIds = [await storeTexts(target, [['Tenant name: Alex. Monthly rent: $900.', 0.3]]), await store(target, [0.2])]
+
+      expect(await retrieve({ ...target, documentIds, question: 'What is the tenant’s passport number?' })).toEqual([])
+
+      config.retrieval.minLexicalMatch = 0.3
+
+      expect(await retrieve({ ...target, documentIds, question: 'What is the tenant’s passport number?' })).toHaveLength(1)
+    })
+
+    it('keeps the opening of one file when word matches fill the limit', async () => {
+      useEmbeddings()
+      const target = scope()
+      const later = Array.from({ length: 10 }, (_, index): [string, number] => [`Rent for month ${String(index + 1)}.`, 0.5])
+      const documentId = await storeTexts(target, [['Lease summary.', 0.1], ...later])
+
+      const hits = await retrieve({ ...target, documentIds: [documentId], question: 'What is the rent?' })
+
+      expect(hits).toHaveLength(8)
+      expect(hits.at(-1)).toMatchObject({ position: 1, content: 'Lease summary.' })
+    })
+
+    it('skips the word search when its weight is 0', async () => {
+      useEmbeddings()
+      const target = scope()
+      const documentIds = [
+        await storeTexts(target, [['Invoice INV-104.', 0.9]]),
+        await storeTexts(target, [['Invoice INV-105.', 0.6]]),
+      ]
+      config.retrieval.lexicalWeight = 0
+
+      const hits = await retrieve({ ...target, documentIds, question: 'INV-105?' })
+
+      expect(hits.map((hit) => hit.content)).toEqual(['Invoice INV-104.'])
+      expect(hits[0]?.score).toBeCloseTo(0.9)
     })
 
     it('makes no provider call when no document is ready', async () => {

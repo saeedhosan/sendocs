@@ -24,6 +24,16 @@ function oneOf<T extends string>(key: string, value: string, names: readonly T[]
   return value as T
 }
 
+function atLeast(key: string, value: number, min: number, integer = false): number {
+  if (value < min || (integer && !Number.isInteger(value))) {
+    throw new Error(`${key} must be ${integer ? 'a whole number' : 'a number'} of at least ${String(min)}, got "${String(value)}"`)
+  }
+
+  return value
+}
+
+const retrievalModes = ['hybrid', 'vector'] as const
+
 export default {
   /*
   |--------------------------------------------------------------------------
@@ -212,18 +222,32 @@ export default {
   | Retrieval
   |--------------------------------------------------------------------------
   |
-  | A question is answered from the most similar chunks of one request.
-  | The floor applies only when several files are searched; a question about
-  | one file always reaches the chat model. Hits scoring below the floor are dropped; when none are left, the
-  | answer is "not found" without calling the chat model. Scores differ
-  | by embedding model, so tune AI_MIN_SIMILARITY against real questions
-  | to balance relevance and recall.
+  | A question is answered from the best "limit" chunks of one request.
+  | "hybrid" mode merges two searches by reciprocal-rank fusion: vector
+  | similarity, and PostgreSQL full-text search, which finds exact words
+  | such as invoice numbers, dates, names, and amounts. "vector" uses
+  | similarity alone, as before. Each search keeps its best "candidates";
+  | a chunk then scores weight / (rrfK + rank) in each search it is in.
+  |
+  | The floors apply only when several files are searched; a question about
+  | one file always reaches the chat model. A vector hit must reach
+  | "minSimilarity" and a full-text hit must hold "minLexicalMatch" of the
+  | question's words; when neither search keeps a hit, the answer is "not
+  | found" without calling the chat model. Scores differ by embedding
+  | model, so tune AI_MIN_SIMILARITY against real questions to balance
+  | relevance and recall.
   |
   */
 
   retrieval: {
     limit: 8,
     minSimilarity: env('AI_MIN_SIMILARITY', 0.7),
+    mode: oneOf('AI_RETRIEVAL_MODE', env('AI_RETRIEVAL_MODE', 'hybrid'), retrievalModes),
+    candidates: atLeast('AI_RETRIEVAL_CANDIDATES', env('AI_RETRIEVAL_CANDIDATES', 20), 1, true),
+    vectorWeight: atLeast('AI_RETRIEVAL_VECTOR_WEIGHT', env('AI_RETRIEVAL_VECTOR_WEIGHT', 1), 0),
+    lexicalWeight: atLeast('AI_RETRIEVAL_LEXICAL_WEIGHT', env('AI_RETRIEVAL_LEXICAL_WEIGHT', 1), 0),
+    rrfK: atLeast('AI_RETRIEVAL_RRF_K', env('AI_RETRIEVAL_RRF_K', 60), 0),
+    minLexicalMatch: env('AI_MIN_LEXICAL_MATCH', 0.5),
   },
 
   /*

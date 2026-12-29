@@ -369,7 +369,7 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 - **Chunker** - `chunk(pages): Chunk[]`
 - **ChunkStore** - `replaceChunks(scope, documentId, generation, version, chunks)`, `searchChunks(scope, vector, options)`, `searchLexical(scope, texts, options)`
 - **IndexVersions** - `syncIndexVersions()`, `activateIndexVersion(id)`, `pruneIndexVersion(id)`: which version serves, which is built.
-- **Retriever** - `retrieve({ ownerId, requestId, documentIds, question, history })`: embed, then search.
+- **Retriever** - `retrieve({ ownerId, requestId, documentIds, question, history })`: embed, search by vector and by words, then fuse.
 - **Conversation** - `recentTurns(history)`, `searchTexts(question, history)`
 - **Answerer** - `answer(question, hits, signal, ..., history)`: builds the prompt, streams events.
 - **Grounding** - `splitSentences(text)`, `validCitations(sentence, excerpts)`: checks each sentence's citations.
@@ -514,14 +514,22 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 - The question is embedded with the model of the active index version.
 - A follow-up is embedded twice: alone, and after the two questions before it.
 - A chunk scores by the closer of the two, so "and in May?" still finds the right page.
-- Only chunks matching owner, request, and `documentIds` are ranked, by cosine similarity; the top 8 are kept.
+- Only chunks matching owner, request, and `documentIds` are ranked, by cosine similarity.
 - With the optional `pgvector` extension, PostgreSQL ranks them and returns only the best chunks.
 - Without it, the AI service loads those chunks and ranks them itself; results are the same.
 - Equal scores go oldest document first, then in document order.
+- Hybrid mode (the default) also ranks the same chunks by the question's words with full-text search.
+- So an invoice number, date, name, product code, or amount is found even when its embedding is not close.
+- Each search keeps its best 20 candidates; reciprocal-rank fusion merges them and the top 8 are kept.
+- A chunk scores `weight / (60 + rank)` in each search it is in, ranks from 1; equal sums keep vector order first.
+- Fusion uses ranks only, so similarity and word-match scores need no scaling against each other.
 - With one file, its first chunk and best matches always go to the chat model.
-- With several files, hits below a similarity floor are dropped; none left means "not found".
-- The floor is `AI_MIN_SIMILARITY` (default 0.70), tuned against real questions per embedding model.
+- With several files, vector hits below a similarity floor and word hits holding under half the question's words are dropped.
+- None left means "not found".
+- The similarity floor is `AI_MIN_SIMILARITY` (default 0.70), tuned against real questions per embedding model.
+- `AI_RETRIEVAL_MODE` (`hybrid` or `vector`), `AI_RETRIEVAL_CANDIDATES`, `AI_RETRIEVAL_VECTOR_WEIGHT`, `AI_RETRIEVAL_LEXICAL_WEIGHT`, `AI_RETRIEVAL_RRF_K`, and `AI_MIN_LEXICAL_MATCH` tune it; a weight of 0 leaves that search out.
 - Chunks from another index version or of another vector length are never ranked.
+- There is no reranking model yet; it would add a provider call and cost to every question.
 
 **Optional: pgvector**
 
@@ -542,7 +550,6 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 - A question with no searchable word finds nothing.
 - There is no GIN index: the owner and request index narrows a search to one request first, as for vectors.
 - Changing the configuration means a migration, since stored vectors and questions must be parsed the same way.
-- Not used for answers yet.
 
 **Answering**
 
@@ -601,6 +608,15 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 - Fits because search never crosses requests, so it ranks a few hundred rows at most.
 - Alternative: requiring `pgvector`, rejected because many hosts lack it.
 - Alternative: a hosted vector database, rejected because isolation and deletion would span two systems.
+
+**Hybrid Search with Built-in Full-Text Search**
+
+- Benefit: exact identifiers, dates, names, and amounts are found even when embeddings miss them.
+- Cost: one more indexed query per question and a stored `tsvector` per chunk.
+- Fits because PostgreSQL full-text search needs no extension and runs inside the same owner and request filters.
+- Alternative: vector search alone, kept as `AI_RETRIEVAL_MODE=vector`.
+- Alternative: weighted score blending, rejected because similarity and word-match scores are not on one scale.
+- Alternative: a separate search engine, rejected because isolation and deletion would span two systems.
 
 **Ingest on the First Question**
 
@@ -738,7 +754,7 @@ Every AI call is measured, never its content.
 - Extractor handles text PDFs and reports scans and photos as `scan`.
 - Scan reader keeps page numbers, enforces limits, and separates refusals from outages.
 - Search always applies both scope filters.
-- Low-similarity hits across several files return "not found", with a guiding reply but no answer.
+- Low-similarity hits and weak word matches across several files return "not found", with a guiding reply but no answer.
 - One file always sends its opening and best chunks, however weak the match.
 - Mixed answers stream only their validly cited sentences; none left streams no text.
 - Models are faked with the AI SDK's mock models.
@@ -770,6 +786,7 @@ Every AI call is measured, never its content.
 
 - `ChunkStore` with owner A set never returns owner B rows.
 - Search gives the same results with and without `pgvector`.
+- Hybrid search finds an exact identifier below the similarity floor and drops weak word matches across files.
 - A request without an owner id is rejected before any query runs.
 - An older `generation` never replaces newer chunks.
 - Delete endpoints remove the right rows and succeed when repeated.
