@@ -19,12 +19,6 @@ const tsvector = customType<{ data: string }>({
 })
 
 /**
- * The text search configuration the stored search vectors use. A question
- * must be parsed with the same one, so changing it needs a migration.
- */
-export const SEARCH_CONFIG = 'english'
-
-/**
  * One chunk of a document's text, with its embedding. Ids come from the API;
  * there are no foreign keys to the API's database. Every query must be scoped
  * to one owner and request; the AI service enforces that in one place. A
@@ -46,10 +40,14 @@ export const documentChunks = pgTable(
     embeddingModel: varchar('embedding_model', { length: 100 }).notNull(),
     embeddingDims: smallint('embedding_dims').notNull(),
     indexVersion: varchar('index_version', { length: 200 }).notNull(),
-    /** The chunk's words for full-text search, kept by PostgreSQL itself. */
+    /**
+     * The chunk's words for full-text search, kept by PostgreSQL itself
+     * through the ai_search_vector function (migration 0004), which keeps
+     * values such as INV-105 and 2026-03-15 whole.
+     */
     searchVector: tsvector('search_vector')
       .notNull()
-      .generatedAlwaysAs(sql`to_tsvector(${sql.raw(`'${SEARCH_CONFIG}'`)}::regconfig, content)`),
+      .generatedAlwaysAs(sql`ai_search_vector(content)`),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [

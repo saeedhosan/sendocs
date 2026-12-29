@@ -48,7 +48,7 @@ describe('searchLexical', () => {
 
     expect(hits.map((hit) => [hit.content, hit.score.toFixed(2)])).toEqual([
       ['Invoice INV-105. Total due: $980.', '1.00'],
-      ['Invoice INV-104. Total due: $1,250.', '0.67'],
+      ['Invoice INV-104. Total due: $1,250.', '0.50'],
     ])
     expect(hits[0]).toMatchObject({ documentId: documentIds[1], page: 1, position: 1 })
   })
@@ -59,6 +59,39 @@ describe('searchLexical', () => {
 
     expect((await searchLexical(target, ['Was 1,250 paid on 2026-03-15?'], options([documentId])))[0]?.position).toBe(1)
     expect((await searchLexical(target, ['How much went to Okafor?'], options([documentId]))).map((hit) => hit.position)).toEqual([1])
+  })
+
+  it('never matches part of a hyphenated identifier', async () => {
+    const target = scope()
+    const other = await store(target, ['Invoice INV-104. Total due: $1,250.'])
+    const listed = [other, await store(target, ['Order ORD-105 shipped.'])]
+
+    expect(await searchLexical(target, ['INV-105'], options(listed))).toEqual([])
+    expect(await searchLexical(target, ['What about INV-10?'], options(listed))).toEqual([])
+    expect(await searchLexical(target, ['inv 104'], options(listed))).toEqual([])
+    expect((await searchLexical(target, ['inv-104'], options(listed))).map((hit) => hit.documentId)).toEqual([other])
+  })
+
+  it('never matches part of a date or an amount', async () => {
+    const target = scope()
+    const documentId = await store(target, ['Paid $1,250 on 2026-03-15.', 'Paid $250 on 2026-04-15.', 'Due 03/15/2026.'])
+
+    expect(await searchLexical(target, ['2026-03-16'], options([documentId]))).toEqual([])
+    expect(await searchLexical(target, ['2026-05-15'], options([documentId]))).toEqual([])
+    expect((await searchLexical(target, ['2026-03-15'], options([documentId]))).map((hit) => hit.position)).toEqual([1])
+    expect((await searchLexical(target, ['03/15/2026'], options([documentId]))).map((hit) => hit.position)).toEqual([3])
+    expect((await searchLexical(target, ['1,250'], options([documentId]))).map((hit) => hit.position)).toEqual([1])
+    expect((await searchLexical(target, ['$250'], options([documentId]))).map((hit) => hit.position)).toEqual([2])
+  })
+
+  it('scores a near-miss identifier only by its other words', async () => {
+    const target = scope()
+    const documentId = await store(target, ['Invoice INV-104. Total due: $1,250.'])
+
+    const hits = await searchLexical(target, ['What is the total of INV-105?'], options([documentId]))
+
+    expect(hits).toHaveLength(1)
+    expect(hits[0]?.score).toBeCloseTo(1 / 2)
   })
 
   it('matches other forms of the same word', async () => {
