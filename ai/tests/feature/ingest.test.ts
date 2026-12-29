@@ -13,12 +13,16 @@ import { db } from '../../app/providers/database.js'
 import { deleteChunks } from '../../app/services/chunk-store.js'
 import { buildApp } from '../../bootstrap/app.js'
 import { png } from '../fixtures/images.js'
+import { type IngestFile, ingestFile } from '../support/ingest.js'
 
 const token = 'test-service-token'
 const vector = Array.from({ length: 1536 }, () => 0.01)
 
-function serve(body: ConstructorParameters<typeof Response>[0], init: ResponseInit = {}): void {
-  vi.stubGlobal('fetch', () => Promise.resolve(new Response(body, init)))
+let file: IngestFile = 'Some text.'
+
+/** The file the next ingest sends, as the API reads it from storage. */
+function serve(body: IngestFile): void {
+  file = body
 }
 
 function useEmbeddings(fail = false): MockEmbeddingModelV4 {
@@ -69,7 +73,6 @@ function payload(overrides: Record<string, unknown> = {}) {
     ownerId: randomUUID(),
     generation: 1,
     mimeType: 'text/plain',
-    downloadUrl: 'http://rustfs:9000/sendocs-private/file?X-Amz-Signature=abc',
     maxBytes: 1024,
     ...overrides,
   }
@@ -78,13 +81,14 @@ function payload(overrides: Record<string, unknown> = {}) {
 describe('POST /v1/ingest', () => {
   const app = buildApp()
 
-  const ingest = (body: unknown, headers: Record<string, string> = { authorization: `Bearer ${token}` }) =>
-    app.inject({ method: 'POST', url: '/v1/ingest', payload: body as object, headers })
+  const ingest = (body: Record<string, unknown>, headers: Record<string, string> = { authorization: `Bearer ${token}` }) =>
+    ingestFile(app, body, file, headers)
 
   const chunksOf = (documentId: string) =>
     db().select().from(documentChunks).where(eq(documentChunks.documentId, documentId))
 
   beforeEach(() => {
+    file = 'Some text.'
     useEmbeddings()
   })
 
@@ -255,19 +259,6 @@ describe('POST /v1/ingest', () => {
     expect(await chunksOf(body.documentId)).toHaveLength(0)
   })
 
-  it('stops reading as soon as the stream passes the size limit', async () => {
-    const stream = new ReadableStream({
-      pull(controller) {
-        controller.enqueue(new Uint8Array(512))
-      },
-    })
-    vi.stubGlobal('fetch', () => Promise.resolve(new Response(stream)))
-
-    const response = await ingest(payload())
-
-    expect(response.json()).toMatchObject({ status: 'unsupported' })
-  })
-
   it('reports an older generation as superseded and keeps the newer chunks', async () => {
     const body = payload({ generation: 2 })
     serve('Newer text.')
@@ -282,79 +273,63 @@ describe('POST /v1/ingest', () => {
     expect(rows[0]).toMatchObject({ generation: 2, content: 'Newer text.' })
   })
 
-  it('skips the download and embedding for an older generation', async () => {
+  it('skips reading and embedding the file for an older generation', async () => {
     const body = payload({ generation: 2 })
     serve('Newer text.')
     await ingest(body)
     const embedding = useEmbeddings()
-    const fetch = vi.fn(() => Promise.resolve(new Response('Older text.')))
-    vi.stubGlobal('fetch', fetch)
+    serve('Older text.')
 
     const response = await ingest({ ...body, generation: 1 })
 
     expect(response.json()).toMatchObject({ status: 'superseded' })
-    expect(fetch).not.toHaveBeenCalled()
     expect(embedding.doEmbedCalls).toHaveLength(0)
   })
 
   it.each(['document', 'request', 'owner'] as const)(
-    'aborts with no download or embedding when the %s was deleted',
+    'aborts with no embedding when the %s was deleted',
     async (scope) => {
       const body = payload()
       const id = { document: body.documentId, request: body.requestId, owner: body.ownerId }[scope]
       await deleteChunks(scope, id)
       const embedding = useEmbeddings()
-      const fetch = vi.fn(() => Promise.resolve(new Response('Some text.')))
-      vi.stubGlobal('fetch', fetch)
 
       const response = await ingest(body)
 
       expect(response.json()).toMatchObject({ status: 'superseded', chunks: 0 })
-      expect(fetch).not.toHaveBeenCalled()
       expect(embedding.doEmbedCalls).toHaveLength(0)
       expect(await chunksOf(body.documentId)).toHaveLength(0)
     },
   )
 
-  it('aborts before embedding when the document is deleted during the download', async () => {
+  it('stores nothing when the document is deleted while it is embedded', async () => {
     const body = payload()
-    const embedding = useEmbeddings()
-    vi.stubGlobal('fetch', async () => {
-      await deleteChunks('document', body.documentId)
+    const embedding = new MockEmbeddingModelV4({
+      modelId: 'mock-embedding',
+      doEmbed: async ({ values }) => {
+        await deleteChunks('document', body.documentId)
 
-      return new Response('Some text.')
+        return { embeddings: values.map(() => vector), warnings: [] }
+      },
     })
+    useModels({ ...models(), embedding, embeddingModelName: 'mock/mock-embedding' })
 
     const response = await ingest(body)
 
     expect(response.json()).toMatchObject({ status: 'superseded' })
-    expect(embedding.doEmbedCalls).toHaveLength(0)
     expect(await chunksOf(body.documentId)).toHaveLength(0)
   })
 
-  it('refuses a redirect from storage', async () => {
-    serve(null, { status: 302, headers: { location: 'http://169.254.169.254/' } })
+  it('refuses a body that is not a file with 415', async () => {
+    const response = await app.inject({
+      method: 'POST',
+      url: '/v1/ingest',
+      payload: { ...payload(), downloadUrl: 'http://169.254.169.254/latest/meta-data/' },
+      headers: { authorization: `Bearer ${token}` },
+    })
 
-    const response = await ingest(payload())
-
-    expect(response.statusCode).toBe(422)
-    expect(response.json()).toMatchObject({ error: { code: 'download_refused' } })
-  })
-
-  it('refuses a URL that is not http or https', async () => {
-    const response = await ingest(payload({ downloadUrl: 'file:///etc/passwd' }))
-
-    expect(response.statusCode).toBe(422)
-    expect(response.json()).toMatchObject({ error: { code: 'download_refused' } })
-  })
-
-  it('answers 502 when storage fails, so the API retries', async () => {
-    serve('missing', { status: 403 })
-
-    const response = await ingest(payload())
-
-    expect(response.statusCode).toBe(502)
-    expect(response.json()).toMatchObject({ error: { code: 'download_failed' } })
+    expect(response.statusCode).toBe(415)
+    expect(response.json()).toMatchObject({ error: { code: 'unsupported_media_type' } })
   })
 
   it('answers 503 when the embedding provider fails, and stores nothing', async () => {
