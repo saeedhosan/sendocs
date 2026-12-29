@@ -286,13 +286,52 @@ describe.each([
       const question = 'What is the total of INV-105?'
 
       expect((await retrieve({ ...target, documentIds, question })).map((hit) => hit.content)).toEqual([
-        'Invoice INV-104. Total due: $1,250.',
         'Invoice INV-105. Total due: $980.',
+        'Invoice INV-104. Total due: $1,250.',
       ])
 
       config.retrieval.mode = 'vector'
 
       expect((await retrieve({ ...target, documentIds, question })).map((hit) => hit.content)).toEqual(['Invoice INV-104. Total due: $1,250.'])
+    })
+
+    it('ranks the exact identifier above a closer near miss', async () => {
+      useEmbeddings()
+      const target = scope()
+      const documentIds = [
+        await storeTexts(target, [['Invoice INV-104 was paid in full.', 0.95]]),
+        await storeTexts(target, [['Invoice INV-105 was paid in full.', 0.75]]),
+        await storeTexts(target, [['Invoice INV-106 was paid in full.', 0.9]]),
+      ]
+
+      const hits = await retrieve({ ...target, documentIds, question: 'Was INV-105 paid?' })
+
+      expect(hits[0]?.content).toBe('Invoice INV-105 was paid in full.')
+    })
+
+    it('ranks the exact identifier first in one long file', async () => {
+      useEmbeddings()
+      const target = scope()
+      const documentId = await storeTexts(target, [
+        ['Statement for March.', 0.5],
+        ['Order ORD-2207 shipped on 2026-03-02.', 0.6],
+        ['Order ORD-2208 shipped on 2026-03-15.', 0.4],
+        ['Order ORD-2209 shipped on 2026-03-20.', 0.9],
+      ])
+
+      const hits = await retrieve({ ...target, documentIds: [documentId], question: 'When did ORD-2208 ship?' })
+
+      expect(hits[0]?.content).toBe('Order ORD-2208 shipped on 2026-03-15.')
+    })
+
+    it('keeps an exact identifier even below the word-match floor', async () => {
+      useEmbeddings()
+      const target = scope()
+      const documentIds = [await storeTexts(target, [['Ref INV-105.', 0.2]]), await store(target, [0.1])]
+
+      const hits = await retrieve({ ...target, documentIds, question: 'What were the delivery terms and the total for INV-105?' })
+
+      expect(hits.map((hit) => hit.content)).toEqual(['Ref INV-105.'])
     })
 
     it('puts a chunk both searches found first', async () => {

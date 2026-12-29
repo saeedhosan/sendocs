@@ -82,12 +82,21 @@ describe('config', () => {
     expect(tuned.retrieval).toMatchObject({ mode: 'vector', candidates: 40, vectorWeight: 1.5, lexicalWeight: 0, rrfK: 10, minLexicalMatch: 0.75 })
   })
 
+  it.each(['0', '1'])('accepts AI_MIN_LEXICAL_MATCH=%s', async (value) => {
+    vi.stubEnv('AI_MIN_LEXICAL_MATCH', value)
+    const { default: tuned } = await import('../../config/ai.js')
+
+    expect(tuned.retrieval.minLexicalMatch).toBe(Number(value))
+  })
+
   it.each([
     ['AI_RETRIEVAL_MODE', 'keyword'],
     ['AI_RETRIEVAL_CANDIDATES', '0'],
     ['AI_RETRIEVAL_CANDIDATES', '2.5'],
     ['AI_RETRIEVAL_LEXICAL_WEIGHT', '-1'],
     ['AI_RETRIEVAL_RRF_K', '-60'],
+    ['AI_MIN_LEXICAL_MATCH', '1.5'],
+    ['AI_MIN_LEXICAL_MATCH', '-0.1'],
   ])('rejects %s=%s', async (key, value) => {
     vi.stubEnv(key, value)
 

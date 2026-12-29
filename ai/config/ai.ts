@@ -32,6 +32,14 @@ function atLeast(key: string, value: number, min: number, integer = false): numb
   return value
 }
 
+function between(key: string, value: number, min: number, max: number): number {
+  if (value < min || value > max) {
+    throw new Error(`${key} must be between ${String(min)} and ${String(max)}, got "${String(value)}"`)
+  }
+
+  return value
+}
+
 const retrievalModes = ['hybrid', 'vector'] as const
 
 export default {
@@ -232,10 +240,11 @@ export default {
   | The floors apply only when several files are searched; a question about
   | one file always reaches the chat model. A vector hit must reach
   | "minSimilarity" and a full-text hit must hold "minLexicalMatch" of the
-  | question's words; when neither search keeps a hit, the answer is "not
-  | found" without calling the chat model. Scores differ by embedding
-  | model, so tune AI_MIN_SIMILARITY against real questions to balance
-  | relevance and recall.
+  | question's words (0 to 1), unless it holds one of the question's exact
+  | values, such as INV-105; those hits rank first. When neither search
+  | keeps a hit, the answer is "not found" without calling the chat model.
+  | Scores differ by embedding model, so tune AI_MIN_SIMILARITY against
+  | real questions to balance relevance and recall.
   |
   */
 
@@ -247,7 +256,7 @@ export default {
     vectorWeight: atLeast('AI_RETRIEVAL_VECTOR_WEIGHT', env('AI_RETRIEVAL_VECTOR_WEIGHT', 1), 0),
     lexicalWeight: atLeast('AI_RETRIEVAL_LEXICAL_WEIGHT', env('AI_RETRIEVAL_LEXICAL_WEIGHT', 1), 0),
     rrfK: atLeast('AI_RETRIEVAL_RRF_K', env('AI_RETRIEVAL_RRF_K', 60), 0),
-    minLexicalMatch: env('AI_MIN_LEXICAL_MATCH', 0.5),
+    minLexicalMatch: between('AI_MIN_LEXICAL_MATCH', env('AI_MIN_LEXICAL_MATCH', 0.5), 0, 1),
   },
 
   /*
