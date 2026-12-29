@@ -18,3 +18,20 @@ export const ingestRequest = z.strictObject({
 })
 
 export type IngestRequest = z.infer<typeof ingestRequest>
+
+/**
+ * Query of POST /v1/ingest when the API sends the file itself as an
+ * application/octet-stream body: the same fields, without "downloadUrl".
+ * Query values arrive as text, so the numbers are coerced.
+ */
+export const ingestFileQuery = z.strictObject({
+  documentId: z.uuid(),
+  requestId: z.uuid(),
+  ownerId: z.uuid(),
+  generation: z.coerce.number().int().min(1),
+  mimeType: z.string().min(1).max(255),
+  maxBytes: z.coerce.number().int().min(1),
+  indexVersion: z.string().min(1).max(200).optional(),
+})
+
+export type IngestFileQuery = z.infer<typeof ingestFileQuery>
