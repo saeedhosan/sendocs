@@ -84,7 +84,9 @@ test('relays a re-embed conflict with its own code', function (): void {
         'generation'   => 2,
         'checksum'     => str_repeat('b', 64),
         'indexVersion' => 'v2',
-    ]))->toThrow(fn (ApiException $exception) => expect($exception->errorCode)->toBe('index_retired'));
+    ]))->toThrow(function (ApiException $exception): void {
+        expect($exception->errorCode)->toBe('index_retired');
+    });
 });
 
 test('returns the answer response as a stream', function (): void {
