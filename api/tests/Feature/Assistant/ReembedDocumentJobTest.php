@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 use App\Assistant\Jobs\ReembedDocumentJob;
-use App\Assistant\Services\AiDocumentDownloadUrl;
+use App\Assistant\Services\AiDocumentFile;
 use App\Assistant\Services\AiIndexMigration;
 use App\Assistant\Services\AiServiceClient;
 use App\Exceptions\ApiException;
@@ -24,7 +24,7 @@ beforeEach(function (): void {
     ]);
 
     $disk = Mockery::mock();
-    $disk->shouldReceive('temporaryUrl')->andReturn('https://internal-storage.test/private/file.pdf?signature=fresh');
+    $disk->shouldReceive('readStream')->with('private/file.pdf')->andReturnUsing(fn () => memoryStream('%PDF-1.7 file bytes'));
     Storage::shouldReceive('disk')->andReturn($disk);
 });
 
@@ -81,7 +81,7 @@ function runReembedding(Document $document): void
 {
     (new ReembedDocumentJob($document->getKey(), TARGET_INDEX))->handle(
         app(AiServiceClient::class),
-        app(AiDocumentDownloadUrl::class),
+        app(AiDocumentFile::class),
     );
 }
 
@@ -91,9 +91,14 @@ function rowOf(Document $document): ?object
 }
 
 test('writes the current generation into the target index and leaves the ingestion alone', function (): void {
-    Http::fake(['http://ai:3001/v1/ingest' => Http::response([
-        'status' => 'ready', 'chunks' => 2, 'model' => 'openai/text-embedding-3-large', 'indexVersion' => TARGET_INDEX,
-    ])]);
+    $sentBody = null;
+    Http::fake(function (ClientRequest $request) use (&$sentBody) {
+        $sentBody = $request->body();
+
+        return Http::response([
+            'status' => 'ready', 'chunks' => 2, 'model' => 'openai/text-embedding-3-large', 'indexVersion' => TARGET_INDEX,
+        ]);
+    });
 
     $document = queuedReembedding();
 
@@ -107,10 +112,13 @@ test('writes the current generation into the target index and leaves the ingesti
         ->embedding_model->toBe('openai/text-embedding-3-small')
         ->index_version->toBe('openai/text-embedding-3-small@1536/p1');
 
-    Http::assertSent(fn (ClientRequest $request): bool => $request->url() === 'http://ai:3001/v1/ingest'
-        && $request['documentId']                                         === $document->getKey()
-        && $request['generation']                                         === 3
-        && $request['indexVersion']                                       === TARGET_INDEX);
+    Http::assertSent(fn (ClientRequest $request): bool => str_starts_with($request->url(), 'http://ai:3001/v1/ingest?')
+        && queryOf($request)['documentId']                    === $document->getKey()
+        && queryOf($request)['generation']                    === '3'
+        && queryOf($request)['indexVersion']                  === TARGET_INDEX
+        && array_key_exists('downloadUrl', queryOf($request)) === false);
+
+    expect($sentBody)->toBe('%PDF-1.7 file bytes');
 });
 
 test('hands a failed attempt back to the next run, and fails after the last attempt', function (int $previousAttempts, string $expected): void {

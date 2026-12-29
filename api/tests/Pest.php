@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use Illuminate\Http\Client\Request;
+
 require_once __DIR__.'/Support/helpers.php';
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -47,3 +49,34 @@ expect()->extend('toBeOne', fn () => $this->toBe(1));
 | global functions to help you to reduce the number of lines of code in your test files.
 |
 */
+
+/**
+ * A read stream holding the given bytes, like Storage::readStream().
+ *
+ * @return resource
+ */
+function memoryStream(string $contents)
+{
+    $stream = fopen('php://memory', 'r+b');
+
+    if ($stream === false) {
+        throw new RuntimeException('Could not open a memory stream.');
+    }
+
+    fwrite($stream, $contents);
+    rewind($stream);
+
+    return $stream;
+}
+
+/**
+ * The query fields of a request the HTTP client sent.
+ *
+ * @return array<string, mixed>
+ */
+function queryOf(Request $request): array
+{
+    parse_str((string) parse_url($request->url(), PHP_URL_QUERY), $query);
+
+    return $query;
+}

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Assistant\Jobs;
 
-use App\Assistant\Services\AiDocumentDownloadUrl;
+use App\Assistant\Services\AiDocumentFile;
 use App\Assistant\Services\AiIndexMigration;
 use App\Assistant\Services\AiServiceClient;
 use App\Exceptions\ApiException;
@@ -48,7 +48,7 @@ final class ReembedDocumentJob implements ShouldQueue
         $this->onQueue('ai');
     }
 
-    public function handle(AiServiceClient $client, AiDocumentDownloadUrl $downloadUrls): void
+    public function handle(AiServiceClient $client, AiDocumentFile $files): void
     {
         /** @var array{document: Document, owner: User, requestId: string, generation: int, attempt: int}|null $claim */
         $claim = DB::transaction(function (): ?array {
@@ -108,17 +108,19 @@ final class ReembedDocumentJob implements ShouldQueue
         $document = $claim['document'];
         $owner    = $claim['owner'];
 
+        $file = null;
+
         try {
+            $file   = $files->open($document);
             $result = $client->ingest([
                 'documentId'   => $this->documentId,
                 'requestId'    => $claim['requestId'],
                 'ownerId'      => (string) $owner->getKey(),
                 'generation'   => $claim['generation'],
                 'mimeType'     => $document->mime_type,
-                'downloadUrl'  => $downloadUrls->for($document),
                 'maxBytes'     => $owner->effectivePlan()->maxFileSizeBytes(),
                 'indexVersion' => $this->indexVersion,
-            ]);
+            ], $file);
 
             $status = $result['status'] ?? null;
 
@@ -166,6 +168,10 @@ final class ReembedDocumentJob implements ShouldQueue
             $this->release($claim['attempt']);
 
             throw $throwable;
+        } finally {
+            if (is_resource($file)) {
+                fclose($file);
+            }
         }
     }
 
