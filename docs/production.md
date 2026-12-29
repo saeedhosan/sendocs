@@ -17,7 +17,6 @@ docker compose up -d             # start production services
 - Set `WEB_BIND=0.0.0.0` to expose publicly; `API_BIND=0.0.0.0` only to reach the API directly.
 - The root `.env` is mounted read-write into the Laravel containers.
 - Set `S3_BROWSER_ENDPOINT` to the HTTPS S3 API endpoint that clients' browsers can reach.
-- Set `AI_DOWNLOAD_ORIGINS` to the storage origin the API signs against, and restrict the `ai` container's egress (Download Egress in [ask-ai.md](ask-ai.md#low-level-design)).
 
 ## Compose Variables
 

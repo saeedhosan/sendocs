@@ -46,20 +46,4 @@ export default {
   */
 
   origins: origins(env('AI_DOWNLOAD_ORIGINS', 'http://rustfs:9000')),
-
-  /*
-  |--------------------------------------------------------------------------
-  | Private Networks
-  |--------------------------------------------------------------------------
-  |
-  | Before each download the host is resolved, and every address it
-  | resolves to is checked. Private and loopback addresses (10/8,
-  | 172.16/12, 192.168/16, 100.64/10, 127/8, ::1, fc00::/7) are refused
-  | unless this is true, which a storage service on the same private
-  | network needs, like rustfs in compose. Link-local, cloud metadata,
-  | multicast, and reserved addresses are always refused.
-  |
-  */
-
-  allowPrivateNetworks: env('AI_DOWNLOAD_ALLOW_PRIVATE_NETWORKS', false),
 }
