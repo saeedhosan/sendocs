@@ -5,11 +5,11 @@ declare(strict_types=1);
 namespace App\Assistant\Services;
 
 use App\Exceptions\ApiException;
-use GuzzleHttp\Psr7\Utils;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
+use Psr\Http\Message\StreamInterface;
 use RuntimeException;
 
 /**
@@ -28,10 +28,9 @@ final class AiServiceClient
      * service, such as `index_retired`, is thrown with its own code.
      *
      * @param  array{documentId: string, requestId: string, ownerId: string, generation: int, mimeType: string, maxBytes: int, indexVersion?: string|null}  $fields
-     * @param  resource  $file
      * @return array<string, mixed>
      */
-    public function ingest(array $fields, $file): array
+    public function ingest(array $fields, StreamInterface $file): array
     {
         $query = array_filter($fields, fn (mixed $value): bool => $value !== null);
 
@@ -39,7 +38,7 @@ final class AiServiceClient
             fn (): Response => $this->request()
                 ->timeout(self::INGEST_TIMEOUT)
                 ->withQueryParameters($query)
-                ->withBody(Utils::streamFor($file), 'application/octet-stream')
+                ->withBody($file, 'application/octet-stream')
                 ->post('/v1/ingest'),
             relayConflicts: true,
         );

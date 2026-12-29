@@ -169,9 +169,7 @@ final class IngestDocumentJob implements ShouldQueue
 
             throw $throwable;
         } finally {
-            if (is_resource($file)) {
-                fclose($file);
-            }
+            $file?->close();
         }
     }
 

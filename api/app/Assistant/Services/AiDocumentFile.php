@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Assistant\Services;
 
 use App\Models\Document;
+use GuzzleHttp\Psr7\Utils;
 use Illuminate\Support\Facades\Storage;
+use Psr\Http\Message\StreamInterface;
 use RuntimeException;
 
 /**
@@ -15,12 +17,8 @@ use RuntimeException;
  */
 final class AiDocumentFile
 {
-    /**
-     * A read stream of the file; the caller closes it.
-     *
-     * @return resource
-     */
-    public function open(Document $document)
+    /** A read stream of the file; the caller closes it. */
+    public function open(Document $document): StreamInterface
     {
         $defaultDisk   = (string) config('filesystems.default');
         $defaultDriver = config("filesystems.disks.{$defaultDisk}.driver");
@@ -36,6 +34,6 @@ final class AiDocumentFile
             throw new RuntimeException('The document file could not be read from storage.');
         }
 
-        return $stream;
+        return Utils::streamFor($stream);
     }
 }
