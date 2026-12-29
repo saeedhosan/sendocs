@@ -8,41 +8,20 @@ import type { IngestRequest } from '../http/validators/ingest.js'
 import { type ChunkText, indexedCopy, isOutdated, replaceChunks, storedTexts } from '../services/chunk-store.js'
 import { writableIndexVersion } from '../services/index-versions.js'
 import { type IndexVersion, embeddingModelName } from '../support/index-version.js'
-import { download, FileTooLargeError } from '../services/downloader.js'
 import { extract } from '../services/extractor.js'
 import { readScan } from '../services/scan-reader.js'
 import { ApiError } from '../support/errors.js'
 import { countTokens } from '../support/tokens.js'
 import { recordUsage } from '../services/usage-recorder.js'
 
-/**
- * A file the API sent in the body ("file"), or, until the API moves over,
- * a signed URL to download it from ("downloadUrl").
- */
-export type IngestInput = IngestRequest | (Omit<IngestRequest, 'downloadUrl'> & { file: Uint8Array })
+/** The ingest fields and the file the API sent in the body. */
+export type IngestInput = IngestRequest & { file: Uint8Array }
 
 export interface IngestResult {
   status: 'ready' | 'unsupported' | 'superseded'
   chunks: number
   model: string
   indexVersion: string
-}
-
-async function fetchFile(input: IngestInput): Promise<Uint8Array | null> {
-  if ('file' in input) {
-    // Over the owner's plan limit: unsupported, as for a download.
-    return input.file.byteLength > input.maxBytes ? null : input.file
-  }
-
-  try {
-    return await download(input.downloadUrl, input.maxBytes)
-  } catch (error) {
-    if (error instanceof FileTooLargeError) {
-      return null
-    }
-
-    throw error
-  }
 }
 
 /** The file's pages, read by the chat model when they are only pictures. */
@@ -86,26 +65,29 @@ async function embed(values: string[], version: IndexVersion, input: IngestInput
   }
 }
 
-/** The chunks of the file itself: downloaded, extracted, and chunked. */
+/**
+ * The chunks of the file itself: extracted and chunked. A file over the
+ * owner's plan limit ("maxBytes") is unsupported, because retrying cannot
+ * help.
+ */
 async function readChunks(input: IngestInput, logger?: FastifyBaseLogger, correlationId?: string): Promise<ChunkText[] | null> {
-  const file = await fetchFile(input)
-  const pages = file === null ? null : await readPages(file, input, logger, correlationId)
+  const pages = input.file.byteLength > input.maxBytes ? null : await readPages(input.file, input, logger, correlationId)
 
   return pages === null ? null : chunk(pages)
 }
 
 /**
- * Download one document, extract its text (or read a scan with the chat
+ * Ingest one document the API sent, extract its text (or read a scan with the chat
  * model), chunk and embed it, and store the chunks for its generation in
  * an index version: the active one, or the one a migration names. A file
  * that cannot be read stores no chunks and reports unsupported. The ingest
  * stops as superseded when the document, request, or owner was deleted or
- * a newer generation is stored: checked before the download, before
+ * a newer generation is stored: checked before reading the file, before
  * reading a scan, before embedding, and again when saving.
  *
  * A migration is cheap and safe to repeat: a version that already holds
  * this generation is left as it is, and the chunk texts of another version
- * with the same preprocessing are re-embedded without the download.
+ * with the same preprocessing are re-embedded without reading the file.
  */
 export async function ingestDocument(input: IngestInput, logger?: FastifyBaseLogger, correlationId?: string): Promise<IngestResult> {
   const version = await writableIndexVersion(input.indexVersion)

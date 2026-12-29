@@ -8,6 +8,7 @@ import { documentChunks } from '../../../app/models/document-chunk.js'
 import { models, useModels } from '../../../app/providers/ai.js'
 import { db } from '../../../app/providers/database.js'
 import { buildApp } from '../../../bootstrap/app.js'
+import { type IngestFile, ingestFile } from '../../support/ingest.js'
 
 /**
  * Attacker scenarios against POST /v1/ingest: a caller without the token,
@@ -19,14 +20,13 @@ const token = 'test-service-token'
 const vector = Array.from({ length: 1536 }, () => 0.01)
 const auth = { authorization: `Bearer ${token}` }
 
+/** Every URL the service fetches; storage is never one of them. */
 let fetched: string[] = []
+let file: IngestFile = 'Some text.'
 
-function serve(body: ConstructorParameters<typeof Response>[0], init: ResponseInit = {}): void {
-  vi.stubGlobal('fetch', (input: string | URL | Request) => {
-    fetched.push(String(input instanceof Request ? input.url : input))
-
-    return Promise.resolve(new Response(body, init))
-  })
+/** The file the next ingest sends, as the API reads it from storage. */
+function serve(body: IngestFile): void {
+  file = body
 }
 
 function payload(overrides: Record<string, unknown> = {}) {
@@ -36,7 +36,6 @@ function payload(overrides: Record<string, unknown> = {}) {
     ownerId: randomUUID(),
     generation: 1,
     mimeType: 'text/plain',
-    downloadUrl: 'http://rustfs:9000/sendocs-private/file?X-Amz-Signature=abc',
     maxBytes: 1024,
     ...overrides,
   }
@@ -45,14 +44,19 @@ function payload(overrides: Record<string, unknown> = {}) {
 describe('ingest under attack', () => {
   const app = buildApp()
 
-  const ingest = (body: unknown, headers: Record<string, string> = auth) =>
-    app.inject({ method: 'POST', url: '/v1/ingest', payload: body as object, headers })
+  const ingest = (body: Record<string, unknown>, headers: Record<string, string> = auth) => ingestFile(app, body, file, headers)
 
   const chunksOf = (documentId: string) =>
     db().select().from(documentChunks).where(eq(documentChunks.documentId, documentId))
 
   beforeEach(() => {
     fetched = []
+    file = 'Some text.'
+    vi.stubGlobal('fetch', (input: string | URL | Request) => {
+      fetched.push(String(input instanceof Request ? input.url : input))
+
+      return Promise.resolve(new Response('not used'))
+    })
     const embedding = new MockEmbeddingModelV4({
       doEmbed: ({ values }) => Promise.resolve({ embeddings: values.map(() => vector), warnings: [] }),
     })
@@ -76,7 +80,7 @@ describe('ingest under attack', () => {
       ['a token prefix', { authorization: `Bearer ${token.slice(0, -1)}` }],
       ['basic auth', { authorization: `Basic ${btoa(`api:${token}`)}` }],
       ['a very long token', { authorization: `Bearer ${'a'.repeat(10_000)}` }],
-    ])('is refused with %s, before any download', async (_name, headers) => {
+    ])('is refused with %s, before the file is read', async (_name, headers) => {
       serve('secret')
 
       const response = await ingest(payload(), headers)
@@ -131,15 +135,44 @@ describe('ingest under attack', () => {
       ['a generation of zero', { generation: 0 }],
       ['a fractional generation', { generation: 1.5 }],
       ['a negative size limit', { maxBytes: -1 }],
-      ['a size limit as text', { maxBytes: '999999999' }],
+      ['a size limit that is not a number', { maxBytes: 'lots' }],
       ['an id as an object', { requestId: { $ne: null } }],
-    ])('rejects %s with 422 and no download', async (_name, overrides) => {
+      ['a download URL to fetch', { downloadUrl: 'http://169.254.169.254/latest/meta-data/' }],
+    ])('rejects %s with 422 and fetches nothing', async (_name, overrides) => {
       serve('text')
 
       const response = await ingest(payload(overrides))
 
       expect(response.statusCode).toBe(422)
       expect(response.json()).toMatchObject({ error: { code: 'validation_failed' } })
+      expect(fetched).toHaveLength(0)
+    })
+
+    it('rejects a field sent twice in the query', async () => {
+      const body = payload()
+      const fields = new URLSearchParams({ ...body, generation: '1', maxBytes: '1024' })
+      fields.append('ownerId', randomUUID())
+
+      const response = await app.inject({
+        method: 'POST',
+        url: `/v1/ingest?${fields.toString()}`,
+        body: 'Some text.',
+        headers: { ...auth, 'content-type': 'application/octet-stream' },
+      })
+
+      expect(response.statusCode).toBe(422)
+      expect(response.json()).toMatchObject({ error: { details: { ownerId: expect.any(String) as string } } })
+    })
+
+    it('refuses a JSON body, so no URL can be sent to fetch', async () => {
+      const response = await app.inject({
+        method: 'POST',
+        url: '/v1/ingest',
+        payload: { ...payload(), downloadUrl: 'http://169.254.169.254/latest/meta-data/' },
+        headers: auth,
+      })
+
+      expect(response.statusCode).toBe(415)
       expect(fetched).toHaveLength(0)
     })
 
@@ -156,63 +189,21 @@ describe('ingest under attack', () => {
     })
 
     it('rejects an oversized body in the envelope', async () => {
-      const response = await ingest(payload({ mimeType: 'x'.repeat(2 * 1024 * 1024) }))
+      serve(Buffer.alloc(50 * 1024 * 1024 + 1, 'a'))
+      const response = await ingest(payload())
 
       expect(response.statusCode).toBe(413)
       expect(response.json()).toMatchObject({ error: { code: 'payload_too_large' } })
     })
   })
 
-  describe('a hostile download URL', () => {
-    it.each([
-      ['file', 'file:///etc/passwd'],
-      ['data', 'data:text/plain,hello'],
-      ['ftp', 'ftp://rustfs/file'],
-      ['javascript', 'javascript:alert(1)'],
-      ['not a URL', 'rustfs:9000 /file'],
-    ])('refuses a %s URL without fetching', async (_name, downloadUrl) => {
-      serve('text')
-
-      const response = await ingest(payload({ downloadUrl }))
-
-      expect(response.statusCode).toBe(422)
-      expect(response.json()).toMatchObject({ error: { code: 'download_refused' } })
-      expect(fetched).toHaveLength(0)
-    })
-
-    it.each([301, 302, 303, 307, 308])('never follows a %s redirect to an internal host', async (status) => {
-      serve(null, { status, headers: { location: 'http://169.254.169.254/latest/meta-data/' } })
-
-      const response = await ingest(payload())
-
-      expect(response.statusCode).toBe(422)
-      expect(fetched).toEqual(['http://rustfs:9000/sendocs-private/file?X-Amz-Signature=abc'])
-    })
-  })
-
-  describe('a hostile storage response', () => {
-    it('stops a stream that lies about its length', async () => {
-      let sent = 0
-      const stream = new ReadableStream<Uint8Array>({
-        pull(controller) {
-          sent += 4096
-          controller.enqueue(new TextEncoder().encode('a '.repeat(2048)))
-        },
-      })
-      serve(stream, { headers: { 'content-length': '10' } })
+  describe('a hostile file', () => {
+    it("reports a file over the owner's plan limit as unsupported", async () => {
+      serve('a '.repeat(2048))
 
       const response = await ingest(payload())
 
       expect(response.json()).toMatchObject({ status: 'unsupported', chunks: 0 })
-      expect(sent).toBeLessThan(64 * 1024)
-    })
-
-    it('reports a declared oversized file as unsupported without reading it', async () => {
-      serve('small', { headers: { 'content-length': String(10 * 1024 * 1024) } })
-
-      const response = await ingest(payload())
-
-      expect(response.json()).toMatchObject({ status: 'unsupported' })
     })
 
     it('stores file text that looks like instructions as plain text only', async () => {
@@ -227,7 +218,10 @@ describe('ingest under attack', () => {
     })
 
     it('hides internal errors behind a generic message', async () => {
-      vi.stubGlobal('fetch', () => Promise.reject(new Error('connect ECONNREFUSED 10.0.0.5:5432 password=hunter2')))
+      const embedding = new MockEmbeddingModelV4({
+        doEmbed: () => Promise.reject(new Error('connect ECONNREFUSED 10.0.0.5:5432 password=hunter2')),
+      })
+      useModels({ ...models(), embedding, embeddingModelName: 'mock/mock-embedding' })
 
       const response = await ingest(payload())
 
