@@ -1,4 +1,6 @@
+import { sql } from 'drizzle-orm'
 import {
+  customType,
   index,
   integer,
   pgTable,
@@ -10,6 +12,17 @@ import {
   uuid,
   varchar,
 } from 'drizzle-orm/pg-core'
+
+/** PostgreSQL's full-text search document type. */
+const tsvector = customType<{ data: string }>({
+  dataType: () => 'tsvector',
+})
+
+/**
+ * The text search configuration the stored search vectors use. A question
+ * must be parsed with the same one, so changing it needs a migration.
+ */
+export const SEARCH_CONFIG = 'english'
 
 /**
  * One chunk of a document's text, with its embedding. Ids come from the API;
@@ -33,6 +46,10 @@ export const documentChunks = pgTable(
     embeddingModel: varchar('embedding_model', { length: 100 }).notNull(),
     embeddingDims: smallint('embedding_dims').notNull(),
     indexVersion: varchar('index_version', { length: 200 }).notNull(),
+    /** The chunk's words for full-text search, kept by PostgreSQL itself. */
+    searchVector: tsvector('search_vector')
+      .notNull()
+      .generatedAlwaysAs(sql`to_tsvector(${sql.raw(`'${SEARCH_CONFIG}'`)}::regconfig, content)`),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
