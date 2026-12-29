@@ -524,7 +524,7 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 - A chunk scores `weight / (60 + rank)` in each search it is in, ranks from 1; equal sums keep vector order first.
 - A chunk holding the question's exact values, such as `INV-105` or `2026-03-15`, goes first, so a near miss such as `INV-104` never outranks it.
 - Fusion uses ranks only, so similarity and word-match scores need no scaling against each other.
-- With one file, its first chunk and best matches always go to the chat model.
+- With one file, its first chunk and best matches always go to the chat model; with a vector weight of 0, only the best matches do.
 - With several files, vector hits below a similarity floor and word hits holding under half the question's words are dropped.
 - A word hit holding one of the question's exact values is kept whatever its share; `AI_MIN_LEXICAL_MATCH` must be between 0 and 1.
 - None left means "not found".

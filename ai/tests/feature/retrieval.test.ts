@@ -372,6 +372,19 @@ describe.each([
       expect(hits.at(-1)).toMatchObject({ position: 1, content: 'Lease summary.' })
     })
 
+    it('adds no opening chunk to one file when the vector weight is 0', async () => {
+      useEmbeddings()
+      const target = scope()
+      const later = Array.from({ length: 10 }, (_, index): [string, number] => [`Rent for month ${String(index + 1)}.`, 0.5])
+      const documentId = await storeTexts(target, [['Lease summary.', 0.9], ...later])
+      config.retrieval.vectorWeight = 0
+
+      const hits = await retrieve({ ...target, documentIds: [documentId], question: 'What is the rent?' })
+
+      expect(hits).toHaveLength(8)
+      expect(hits.every((hit) => hit.content.startsWith('Rent for month'))).toBe(true)
+    })
+
     it('skips the word search when its weight is 0', async () => {
       useEmbeddings()
       const target = scope()
