@@ -37,6 +37,8 @@ const runs = option('runs', 50)
 
 interface Quality {
   hitRate: number | null
+  /** Exact-match cases only: the asked-for identifier's chunk ranks first. */
+  exactTop1: number | null
   mrr: number | null
   emptyWhenUnanswerable: number | null
   meanMs: number
@@ -102,7 +104,7 @@ async function main(): Promise<void> {
   try {
     // Quality, case by case.
     const cases = loadCases()
-    const rows: { id: string; category: string; mode: Mode; hit: boolean | null; reciprocalRank: number | null; empty: boolean; ms: number }[] = []
+    const rows: { id: string; category: string; mode: Mode; hit: boolean | null; top1: boolean | null; reciprocalRank: number | null; empty: boolean; ms: number }[] = []
 
     if (live) useModels(configured)
     else useMock(() => vector(1, config.embeddingDims))
@@ -136,6 +138,7 @@ async function main(): Promise<void> {
           category: item.category,
           mode,
           hit: item.expected.answerable ? rank > 0 : null,
+          top1: item.category === 'exact-match' ? rank === 1 : null,
           reciprocalRank: item.expected.answerable ? (rank > 0 ? 1 / rank : 0) : null,
           empty: !item.expected.answerable && stored.length > 1 ? hits.length === 0 : false,
           ms: took,
@@ -148,7 +151,10 @@ async function main(): Promise<void> {
       const answerable = selected.filter((row) => row.hit !== null)
       const unanswerable = selected.filter((row) => row.hit === null && severalFiles.has(row.id))
 
+      const exact = selected.filter((row) => row.top1 !== null)
+
       return {
+        exactTop1: exact.length === 0 ? null : mean(exact.map((row) => (row.top1 ? 1 : 0))),
         hitRate: answerable.length === 0 ? null : mean(answerable.map((row) => (row.hit ? 1 : 0))),
         mrr: answerable.length === 0 ? null : mean(answerable.map((row) => row.reciprocalRank ?? 0)),
         emptyWhenUnanswerable: unanswerable.length === 0 ? null : mean(unanswerable.map((row) => (row.empty ? 1 : 0))),
@@ -217,7 +223,7 @@ async function main(): Promise<void> {
 
     const report = { version: 1, mode: live ? 'live' : 'mock', completedAt: new Date().toISOString(), chunks: perDocument * documentIds.length, runs, quality, byCategory, changed, latency }
     const qualityRow = (name: string, value: Record<Mode, Quality>) =>
-      `| ${name} | ${percent(value.vector.hitRate)} | ${percent(value.hybrid.hitRate)} | ${fixed(value.vector.mrr)} | ${fixed(value.hybrid.mrr)} | ${percent(value.vector.emptyWhenUnanswerable)} | ${percent(value.hybrid.emptyWhenUnanswerable)} |`
+      `| ${name} | ${percent(value.vector.hitRate)} | ${percent(value.hybrid.hitRate)} | ${percent(value.vector.exactTop1)} | ${percent(value.hybrid.exactTop1)} | ${fixed(value.vector.mrr)} | ${fixed(value.hybrid.mrr)} | ${percent(value.vector.emptyWhenUnanswerable)} | ${percent(value.hybrid.emptyWhenUnanswerable)} |`
     const markdown = [
       '# Sendocs retrieval benchmark',
       '',
@@ -226,8 +232,8 @@ async function main(): Promise<void> {
       '',
       '## Quality',
       '',
-      '| Cases | Hit rate, vector | Hit rate, hybrid | MRR, vector | MRR, hybrid | Empty when unanswerable, vector | Empty when unanswerable, hybrid |',
-      '| --- | ---: | ---: | ---: | ---: | ---: | ---: |',
+      '| Cases | Hit rate, vector | Hit rate, hybrid | Exact-match top-1, vector | Exact-match top-1, hybrid | MRR, vector | MRR, hybrid | Empty when unanswerable, vector | Empty when unanswerable, hybrid |',
+      '| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |',
       qualityRow('All', quality),
       ...byCategory.map((row) => qualityRow(row.category, row)),
       '',

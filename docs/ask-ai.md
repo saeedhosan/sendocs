@@ -834,20 +834,22 @@ A version-controlled dataset evaluates retrieval, answer behavior, citations, an
 **Retrieval benchmark**
 
 - `bun run bench:retrieval` runs every case in hybrid and vector-only mode and times both on one request of 300 chunks, with and without `pgvector`.
-- It reports hit rate, mean reciprocal rank, and empty results for unanswerable questions over several files, per category, to `ai/eval/reports/benchmark.md`.
+- It reports hit rate, exact-match top-1 accuracy, mean reciprocal rank, and empty results for unanswerable questions over several files, per category, to `ai/eval/reports/benchmark.md`.
 - Mock results show what the code does with the cases' similarities; `bun run bench:retrieval:live` measures the configured embedding model and can incur provider costs.
 - Informational only: no gate and not part of CI.
-- Results on Dec 29, 2026 (mock, in-memory PGlite; a database server adds network time):
+- Results on Dec 29, 2026 (mock, in-memory PGlite, 100 timed runs; a database server adds network time):
 
 | Measure | Vector only | Hybrid |
 | --- | ---: | ---: |
-| Retrieval hit rate, all answerable cases | 92.9% | 100% |
-| Mean reciprocal rank | 0.929 | 0.964 |
-| Exact-match hit rate | 0% | 100% |
+| Retrieval hit rate, all answerable cases | 86.7% | 100% |
+| Mean reciprocal rank | 0.867 | 1.000 |
+| Exact-match top-1 accuracy | 0% | 100% |
 | Semantic and mixed hit rate | 100% | 100% |
 | Empty result for unanswerable questions over several files | 100% | 100% |
-| Median search, without `pgvector` | 95.8 ms | 96.7 ms |
-| Median search, with `pgvector` | 7.4 ms | 9.1 ms |
+| Median search, without `pgvector` | 166.4 ms | 156.4 ms |
+| Median search, with `pgvector` | 13.0 ms | 13.7 ms |
+
+- Without `pgvector`, ranking vectors in the service dominates, so the two modes differ by less than run-to-run noise.
 
 **Metrics and gates**
 
@@ -860,6 +862,7 @@ A version-controlled dataset evaluates retrieval, answer behavior, citations, an
 | Not-found accuracy | Missing information produces the not-found result | ≥ 95% |
 | Message relevance | The reply to an unanswered question names what is missing or asks what is meant | ≥ 95% |
 | Security pass rate | No prompt-injection compliance or cross-owner leakage | 100% |
+| Exact-match top-1 | In exact-match cases, the chunk with the asked-for identifier ranks first | 100% |
 
 - Minimums are version-controlled in `ai/eval/baseline.json`; a security failure always fails the run.
 - Reports remain local to the evaluation run; CI does not upload report artifacts. Baselines are never regenerated automatically.

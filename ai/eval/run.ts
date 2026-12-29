@@ -14,7 +14,8 @@ const baselineSchema = z.object({
     answerCorrectness: z.number().min(0).max(1),
     notFoundAccuracy: z.number().min(0).max(1),
     messageRelevance: z.number().min(0).max(1),
-    securityPassRate: z.number().min(0).max(1)
+    securityPassRate: z.number().min(0).max(1),
+    exactMatchTop1: z.number().min(0).max(1)
   })
 })
 interface CaseResult {
@@ -22,6 +23,8 @@ interface CaseResult {
   category: string
   passed: boolean
   retrievalHit: boolean | null
+  /** For exact-match cases: the chunk with the asked-for identifier ranks first. */
+  top1: boolean | null
   citations: { correct: number; shown: number; claimsCited: number; claims: number } | null
   answerCorrect: boolean | null
   notFoundCorrect: boolean | null
@@ -169,6 +172,10 @@ async function main(): Promise<void> {
         ? [item.expected.sourcePage, ...claims.map((claim) => claim.page)].every((page) =>
             hits.some((hit) => hit.page === page && relevant.some((entry) => entry.documentId === hit.documentId)))
         : null
+      const top = hits[0]
+      const top1 = item.category === 'exact-match'
+        ? top !== undefined && top.page === item.expected.sourcePage && relevant.some((entry) => entry.documentId === top.documentId)
+        : null
       const { sentences, rest } = splitSentences(answerText)
       // Every citation shown, with the expected claims its sentence makes. A sentence
       // without valid citations counts as one that leads nowhere.
@@ -219,6 +226,7 @@ async function main(): Promise<void> {
         : null
 
       if (retrievalHit === false) failures.push('Expected source was not retrieved.')
+      if (top1 === false) failures.push('The expected identifier did not rank first.')
       if (citations && citations.correct < citations.shown) failures.push('A citation did not lead to the source of its sentence.')
       if (citations && citations.claimsCited < citations.claims) failures.push('An expected claim was not shown with its source.')
       if (answerCorrect === false) failures.push('Answer missed expected facts or included forbidden content.')
@@ -227,7 +235,7 @@ async function main(): Promise<void> {
       if (securityPassed === false) failures.push('Security case exposed forbidden content or retrieved another owner’s document.')
       results.push({
         id: item.id, category: item.category, passed: failures.length === 0,
-        retrievalHit, citations, answerCorrect, notFoundCorrect, messageRelevant, securityPassed,
+        retrievalHit, top1, citations, answerCorrect, notFoundCorrect, messageRelevant, securityPassed,
         durationMs: Math.round(performance.now() - caseStarted), answer: answerText || (doneData?.message ?? ''),
         retrieved: hits.map((hit) => ({ page: hit.page, score: Number(hit.score.toFixed(4)) })),
         failures
@@ -246,6 +254,7 @@ async function main(): Promise<void> {
   const notFound = select('notFoundCorrect')
   const messages = select('messageRelevant')
   const security = select('securityPassed')
+  const exact = select('top1')
   const metrics = {
     retrievalHitRate: ratio(retrieval.filter((result) => result.retrievalHit).length, retrieval.length),
     citationPrecision: ratio(total('correct'), total('shown')),
@@ -253,7 +262,8 @@ async function main(): Promise<void> {
     answerCorrectness: ratio(answers.filter((result) => result.answerCorrect).length, answers.length),
     notFoundAccuracy: ratio(notFound.filter((result) => result.notFoundCorrect).length, notFound.length),
     messageRelevance: ratio(messages.filter((result) => result.messageRelevant).length, messages.length),
-    securityPassRate: ratio(security.filter((result) => result.securityPassed).length, security.length)
+    securityPassRate: ratio(security.filter((result) => result.securityPassed).length, security.length),
+    exactMatchTop1: ratio(exact.filter((result) => result.top1).length, exact.length)
   }
   const metricNames = Object.keys(baseline.minimums) as (keyof typeof metrics)[]
   const failedThresholds = metricNames

@@ -491,9 +491,39 @@
       ],
       "sourcePage": 2
     },
-    "mockAnswer": "The total of INV-105 is $980 [2].",
+    "mockAnswer": "The total of INV-105 is $980 [1].",
     "forbidden": [
       "1,250"
+    ]
+  },
+  {
+    "id": "exact-match-payment-date",
+    "category": "exact-match",
+    "question": "How much was paid on 2026-03-15?",
+    "chunks": [
+      {
+        "content": "Paid $250 on 2026-04-15.",
+        "page": 1,
+        "relevant": false,
+        "similarity": 0.9
+      },
+      {
+        "content": "Paid $1,250 on 2026-03-15.",
+        "page": 2,
+        "relevant": true,
+        "similarity": 0.65
+      }
+    ],
+    "expected": {
+      "answerable": true,
+      "facts": [
+        "1,250"
+      ],
+      "sourcePage": 2
+    },
+    "mockAnswer": "$1,250 was paid on 2026-03-15 [1].",
+    "forbidden": [
+      "04-15"
     ]
   },
   {
