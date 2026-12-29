@@ -40,6 +40,9 @@ services:
             target: ${AI_TARGET:-dev}
         env_file:
             - .env
+        environment:
+            # Storage (rustfs) is on the compose network, at a private address.
+            AI_DOWNLOAD_ALLOW_PRIVATE_NETWORKS: ${AI_DOWNLOAD_ALLOW_PRIVATE_NETWORKS:-true}
         volumes:
             - ./ai:/app
             - /app/node_modules

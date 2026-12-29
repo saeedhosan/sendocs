@@ -7,6 +7,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vites
 import { documentChunks } from '../../../app/models/document-chunk.js'
 import { models, useModels } from '../../../app/providers/ai.js'
 import { db } from '../../../app/providers/database.js'
+import { useResolver } from '../../../app/services/downloader.js'
 import { buildApp } from '../../../bootstrap/app.js'
 
 /**
@@ -192,6 +193,23 @@ describe('ingest under attack', () => {
       serve('text')
 
       const response = await ingest(payload({ downloadUrl }))
+
+      expect(response.statusCode).toBe(422)
+      expect(response.json()).toMatchObject({ error: { code: 'download_refused' } })
+      expect(fetched).toHaveLength(0)
+    })
+
+    it.each([
+      ['the metadata service', ['169.254.169.254']],
+      ['IPv6 metadata', ['fd00:ec2::254']],
+      ['a private address', ['172.18.0.4']],
+      ['loopback', ['127.0.0.1']],
+      ['a public and an internal address', ['52.216.10.20', '169.254.169.254']],
+    ])('refuses a trusted host whose DNS points to %s, without fetching', async (_name, addresses) => {
+      useResolver(() => Promise.resolve(addresses))
+      serve('text')
+
+      const response = await ingest(payload())
 
       expect(response.statusCode).toBe(422)
       expect(response.json()).toMatchObject({ error: { code: 'download_refused' } })
