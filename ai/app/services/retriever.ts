@@ -7,7 +7,7 @@ import { ApiError } from '../support/errors.js'
 import { countTokens } from '../support/tokens.js'
 import { recordUsage } from './usage-recorder.js'
 import { type Turn, searchTexts } from './conversation.js'
-import { type ChunkScope, type SearchHit, searchChunks, searchLexical } from './chunk-store.js'
+import { type ChunkScope, type LexicalHit, type SearchHit, searchChunks, searchLexical } from './chunk-store.js'
 import { fuse } from './fusion.js'
 import { activeIndexVersion } from './index-versions.js'
 
@@ -28,7 +28,9 @@ export interface RetrieveInput extends ChunkScope {
  * In hybrid mode, the same chunks are also searched by their words, so an
  * exact invoice number, date, name, or amount is found even when its
  * embedding is not close, and both rankings are merged by reciprocal-rank
- * fusion (fusion.ts). Every search keeps the owner, request, document, and
+ * fusion (fusion.ts). A chunk holding the question's exact values, such as
+ * INV-105, goes before chunks that do not, so a near miss such as INV-104
+ * never outranks it. Every search keeps the owner, request, document, and
  * index version filters.
  *
  * With one document, the owner already chose where to look, so its opening
@@ -78,12 +80,15 @@ export async function retrieve(input: RetrieveInput, logger?: FastifyBaseLogger)
     : []
   const hits = hybrid
     ? keepOpening(
-        fuse(
-          [
-            { hits: vectorHits, weight: retrieval.vectorWeight },
-            { hits: lexicalHits, weight: retrieval.lexicalWeight },
-          ],
-          retrieval.rrfK,
+        exactFirst(
+          fuse(
+            [
+              { hits: vectorHits, weight: retrieval.vectorWeight },
+              { hits: lexicalHits, weight: retrieval.lexicalWeight },
+            ],
+            retrieval.rrfK,
+          ),
+          lexicalHits,
         ),
         retrieval.limit,
         oneDocument ? vectorHits.find((hit) => hit.position === 1) : undefined,
@@ -106,6 +111,17 @@ export async function retrieve(input: RetrieveInput, logger?: FastifyBaseLogger)
   )
 
   return hits
+}
+
+/**
+ * Fused hits with those holding more of the question's exact values first;
+ * otherwise in fused order.
+ */
+function exactFirst(hits: SearchHit[], lexicalHits: LexicalHit[]): SearchHit[] {
+  const held = new Map(lexicalHits.map((hit) => [`${hit.documentId}:${String(hit.position)}`, hit.identifiers]))
+  const identifiers = (hit: SearchHit) => held.get(`${hit.documentId}:${String(hit.position)}`) ?? 0
+
+  return hits.toSorted((a, b) => identifiers(b) - identifiers(a))
 }
 
 /**

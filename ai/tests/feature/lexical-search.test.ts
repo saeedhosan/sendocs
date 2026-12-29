@@ -84,6 +84,28 @@ describe('searchLexical', () => {
     expect((await searchLexical(target, ['$250'], options([documentId]))).map((hit) => hit.position)).toEqual([2])
   })
 
+  it('ranks a chunk holding the exact identifier above one holding more words', async () => {
+    const target = scope()
+    const nearMiss = await store(target, ['Invoice INV-104: total due, paid late.'])
+    const exact = await store(target, ['Ref INV-105.'])
+
+    const hits = await searchLexical(target, ['Was the total for INV-105 paid late?'], options([nearMiss, exact]))
+
+    expect(hits.map((hit) => [hit.documentId, hit.identifiers])).toEqual([
+      [exact, 1],
+      [nearMiss, 0],
+    ])
+  })
+
+  it('keeps a chunk holding the exact identifier below the match floor', async () => {
+    const target = scope()
+    const documentId = await store(target, ['Ref INV-105.'])
+
+    const hits = await searchLexical(target, ['What were the delivery terms and total for INV-105?'], options([documentId], { minMatch: 0.5 }))
+
+    expect(hits).toHaveLength(1)
+  })
+
   it('scores a near-miss identifier only by its other words', async () => {
     const target = scope()
     const documentId = await store(target, ['Invoice INV-104. Total due: $1,250.'])

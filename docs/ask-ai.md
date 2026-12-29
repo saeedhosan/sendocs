@@ -522,9 +522,11 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 - So an invoice number, date, name, product code, or amount is found even when its embedding is not close.
 - Each search keeps its best 20 candidates; reciprocal-rank fusion merges them and the top 8 are kept.
 - A chunk scores `weight / (60 + rank)` in each search it is in, ranks from 1; equal sums keep vector order first.
+- A chunk holding the question's exact values, such as `INV-105` or `2026-03-15`, goes first, so a near miss such as `INV-104` never outranks it.
 - Fusion uses ranks only, so similarity and word-match scores need no scaling against each other.
 - With one file, its first chunk and best matches always go to the chat model.
 - With several files, vector hits below a similarity floor and word hits holding under half the question's words are dropped.
+- A word hit holding one of the question's exact values is kept whatever its share; `AI_MIN_LEXICAL_MATCH` must be between 0 and 1.
 - None left means "not found".
 - The similarity floor is `AI_MIN_SIMILARITY` (default 0.70), tuned against real questions per embedding model.
 - `AI_RETRIEVAL_MODE` (`hybrid` or `vector`), `AI_RETRIEVAL_CANDIDATES`, `AI_RETRIEVAL_VECTOR_WEIGHT`, `AI_RETRIEVAL_LEXICAL_WEIGHT`, `AI_RETRIEVAL_RRF_K`, and `AI_MIN_LEXICAL_MATCH` tune it; a weight of 0 leaves that search out.
@@ -549,7 +551,7 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 - The rest of the text uses the `english` configuration: stop words such as "what" and "the" are dropped and other words are stemmed.
 - Questions are parsed by the same function.
 - A chunk scores by the share of one question's words it holds, the best over the question's search texts.
-- Equal shares go by full-text rank, then oldest document first, then in document order.
+- A chunk holding more of the question's exact values ranks first; equal shares then go by full-text rank, then oldest document first, then in document order.
 - A question with no searchable word finds nothing.
 - There is no GIN index: the owner and request index narrows a search to one request first, as for vectors.
 - Changing `ai_search_vector` means a migration, since stored vectors and questions must be parsed the same way.
@@ -789,7 +791,7 @@ Every AI call is measured, never its content.
 
 - `ChunkStore` with owner A set never returns owner B rows.
 - Search gives the same results with and without `pgvector`.
-- Hybrid search finds an exact identifier below the similarity floor and drops weak word matches across files.
+- Hybrid search finds an exact identifier below the similarity floor, ranks it above near misses, and drops weak word matches across files.
 - A request without an owner id is rejected before any query runs.
 - An older `generation` never replaces newer chunks.
 - Delete endpoints remove the right rows and succeed when repeated.
