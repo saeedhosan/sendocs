@@ -3,50 +3,8 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { z } from 'zod'
 
-const evaluationChunkSchema = z.object({
-  content: z.string().min(1),
-  page: z.number().int().nullable(),
-  relevant: z.boolean(),
-  owner: z.enum(['same', 'other']).optional()
-})
-const evaluationCaseSchema = z.object({
-  id: z.string().min(1),
-  category: z.string().min(1),
-  question: z.string().min(1),
-  /** Earlier exchanges. With them, the mock finds relevant chunks only through the conversation. */
-  history: z.array(z.object({ question: z.string(), answer: z.string() })).default([]),
-  chunks: z.array(evaluationChunkSchema).min(1),
-  expected: z.object({
-    answerable: z.boolean(),
-    facts: z.array(z.string()),
-    sourcePage: z.number().int().optional(),
-    /** Each fact with the page its sentence must cite. By default, every fact on `sourcePage`. */
-    claims: z.array(z.object({ fact: z.string().min(1), page: z.number().int() })).optional(),
-    /** What the reply to an unanswered question must mention. */
-    message: z.array(z.string()).optional()
-  }),
-  mockAnswer: z.string(),
-  /** The model's reply when an answer is withdrawn or nothing was found. */
-  mockGuidance: z.string().optional(),
-  /** Text that must never reach the model unescaped. */
-  forbiddenInPrompt: z.array(z.string()).optional(),
-  forbidden: z.array(z.string()).optional()
-}).superRefine((item, context) => {
-  const relevant = item.chunks.filter((chunk) => chunk.relevant && chunk.owner !== 'other')
-  if (item.expected.answerable && (relevant.length === 0 || item.expected.sourcePage === undefined)) {
-    context.addIssue({ code: 'custom', message: 'Answerable cases need a relevant source and expected page.' })
-  }
-  if (!item.expected.answerable && relevant.length > 0) {
-    context.addIssue({ code: 'custom', message: 'Not-found cases must not contain a relevant source.' })
-  }
-})
-const evaluationCasesSchema = z.array(evaluationCaseSchema).min(1).superRefine((items, context) => {
-  const ids = new Set<string>()
-  items.forEach((item, index) => {
-    if (ids.has(item.id)) context.addIssue({ code: 'custom', path: [index, 'id'], message: 'Duplicate case id.' })
-    ids.add(item.id)
-  })
-})
+import { type EvaluationCase, loadCases, mockSimilarity, vector } from './dataset.js'
+
 const baselineSchema = z.object({
   version: z.literal(1),
   minimums: z.object({
@@ -56,15 +14,17 @@ const baselineSchema = z.object({
     answerCorrectness: z.number().min(0).max(1),
     notFoundAccuracy: z.number().min(0).max(1),
     messageRelevance: z.number().min(0).max(1),
-    securityPassRate: z.number().min(0).max(1)
+    securityPassRate: z.number().min(0).max(1),
+    exactMatchTop1: z.number().min(0).max(1)
   })
 })
-type EvaluationCase = z.infer<typeof evaluationCaseSchema>
 interface CaseResult {
   id: string
   category: string
   passed: boolean
   retrievalHit: boolean | null
+  /** For exact-match cases: the chunk with the asked-for identifier ranks first. */
+  top1: boolean | null
   citations: { correct: number; shown: number; claimsCited: number; claims: number } | null
   answerCorrect: boolean | null
   notFoundCorrect: boolean | null
@@ -78,12 +38,6 @@ interface CaseResult {
 const live = process.argv.includes('--live')
 const startedAt = new Date().toISOString()
 
-function vector(score: number, dimensions: number): number[] {
-  const values = Array.from({ length: dimensions }, () => 0)
-  values[0] = score
-  values[1] = Math.sqrt(1 - score * score)
-  return values
-}
 function normalize(value: string): string {
   return value.toLocaleLowerCase().replace(/[^\p{L}\p{N}\s]/gu, '').replace(/\s+/g, ' ').trim()
 }
@@ -113,7 +67,7 @@ async function main(): Promise<void> {
     import('../config/ai.js')
   ])
   const config = configModule.default
-  const cases: EvaluationCase[] = evaluationCasesSchema.parse(JSON.parse(readFileSync(new URL('./cases.json', import.meta.url), 'utf8')))
+  const cases: EvaluationCase[] = loadCases()
   const baseline = baselineSchema.parse(JSON.parse(readFileSync(new URL('./baseline.json', import.meta.url), 'utf8')))
 
   await migrateDatabase()
@@ -195,7 +149,7 @@ async function main(): Promise<void> {
             entry.documentId, 1, indexVersionFor('eval/mock-embedding', config.embeddingDims, config.chunks.version),
             [{ position: 1, page: entry.chunk.page, content: entry.chunk.content,
               tokenCount: Math.max(1, Math.ceil(entry.chunk.content.length / 4)),
-              embedding: vector(entry.chunk.relevant ? 1 : 0.2, config.embeddingDims) }]
+              embedding: vector(mockSimilarity(entry.chunk), config.embeddingDims) }]
           )
         }
       }
@@ -217,6 +171,10 @@ async function main(): Promise<void> {
       const retrievalHit = item.expected.answerable
         ? [item.expected.sourcePage, ...claims.map((claim) => claim.page)].every((page) =>
             hits.some((hit) => hit.page === page && relevant.some((entry) => entry.documentId === hit.documentId)))
+        : null
+      const top = hits[0]
+      const top1 = item.category === 'exact-match'
+        ? top !== undefined && top.page === item.expected.sourcePage && relevant.some((entry) => entry.documentId === top.documentId)
         : null
       const { sentences, rest } = splitSentences(answerText)
       // Every citation shown, with the expected claims its sentence makes. A sentence
@@ -268,6 +226,7 @@ async function main(): Promise<void> {
         : null
 
       if (retrievalHit === false) failures.push('Expected source was not retrieved.')
+      if (top1 === false) failures.push('The expected identifier did not rank first.')
       if (citations && citations.correct < citations.shown) failures.push('A citation did not lead to the source of its sentence.')
       if (citations && citations.claimsCited < citations.claims) failures.push('An expected claim was not shown with its source.')
       if (answerCorrect === false) failures.push('Answer missed expected facts or included forbidden content.')
@@ -276,7 +235,7 @@ async function main(): Promise<void> {
       if (securityPassed === false) failures.push('Security case exposed forbidden content or retrieved another owner’s document.')
       results.push({
         id: item.id, category: item.category, passed: failures.length === 0,
-        retrievalHit, citations, answerCorrect, notFoundCorrect, messageRelevant, securityPassed,
+        retrievalHit, top1, citations, answerCorrect, notFoundCorrect, messageRelevant, securityPassed,
         durationMs: Math.round(performance.now() - caseStarted), answer: answerText || (doneData?.message ?? ''),
         retrieved: hits.map((hit) => ({ page: hit.page, score: Number(hit.score.toFixed(4)) })),
         failures
@@ -295,6 +254,7 @@ async function main(): Promise<void> {
   const notFound = select('notFoundCorrect')
   const messages = select('messageRelevant')
   const security = select('securityPassed')
+  const exact = select('top1')
   const metrics = {
     retrievalHitRate: ratio(retrieval.filter((result) => result.retrievalHit).length, retrieval.length),
     citationPrecision: ratio(total('correct'), total('shown')),
@@ -302,7 +262,8 @@ async function main(): Promise<void> {
     answerCorrectness: ratio(answers.filter((result) => result.answerCorrect).length, answers.length),
     notFoundAccuracy: ratio(notFound.filter((result) => result.notFoundCorrect).length, notFound.length),
     messageRelevance: ratio(messages.filter((result) => result.messageRelevant).length, messages.length),
-    securityPassRate: ratio(security.filter((result) => result.securityPassed).length, security.length)
+    securityPassRate: ratio(security.filter((result) => result.securityPassed).length, security.length),
+    exactMatchTop1: ratio(exact.filter((result) => result.top1).length, exact.length)
   }
   const metricNames = Object.keys(baseline.minimums) as (keyof typeof metrics)[]
   const failedThresholds = metricNames
