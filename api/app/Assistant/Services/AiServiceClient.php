@@ -9,6 +9,7 @@ use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
+use Psr\Http\Message\StreamInterface;
 use RuntimeException;
 
 /**
@@ -20,17 +21,27 @@ final class AiServiceClient
     private const int INGEST_TIMEOUT = 240;
 
     /**
-     * Ingest one document and return its processing result. With
-     * `indexVersion`, the document is written to that index version for a
-     * migration; a `409` from the service, such as `index_retired`, is
-     * thrown with its own code.
+     * Ingest one document and return its processing result. The file is
+     * sent as the request body and the other fields as the query, so the
+     * AI service fetches nothing. With `indexVersion`, the document is
+     * written to that index version for a migration; a `409` from the
+     * service, such as `index_retired`, is thrown with its own code.
      *
-     * @param  array{documentId: string, requestId: string, ownerId: string, generation: int, mimeType: string, downloadUrl: string, maxBytes: int, indexVersion?: string}  $payload
+     * @param  array{documentId: string, requestId: string, ownerId: string, generation: int, mimeType: string, maxBytes: int, indexVersion?: string|null}  $fields
      * @return array<string, mixed>
      */
-    public function ingest(array $payload): array
+    public function ingest(array $fields, StreamInterface $file): array
     {
-        $response = $this->send(fn (): Response => $this->request()->timeout(self::INGEST_TIMEOUT)->post('/v1/ingest', $payload), relayConflicts: true);
+        $query = array_filter($fields, fn (mixed $value): bool => $value !== null);
+
+        $response = $this->send(
+            fn (): Response => $this->request()
+                ->timeout(self::INGEST_TIMEOUT)
+                ->withQueryParameters($query)
+                ->withBody($file, 'application/octet-stream')
+                ->post('/v1/ingest'),
+            relayConflicts: true,
+        );
 
         return $this->json($response);
     }

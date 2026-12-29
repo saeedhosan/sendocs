@@ -327,7 +327,7 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 
 | Endpoint                    | Payload                                                                                   | Response                                                        |
 | --------------------------- | ----------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
-| `POST /v1/ingest`           | `documentId`, `requestId`, `ownerId`, `generation`, `mimeType`, `downloadUrl`, `maxBytes`, `indexVersion?` | `{ status: ready \| unsupported \| superseded, chunks, model, indexVersion }` |
+| `POST /v1/ingest`           | the file as the body; query: `documentId`, `requestId`, `ownerId`, `generation`, `mimeType`, `maxBytes`, `indexVersion?` | `{ status: ready \| unsupported \| superseded, chunks, model, indexVersion }` |
 | `POST /v1/answer`           | `requestId`, `ownerId`, `documentIds`, `question`, `history`                              | `text/event-stream`, citations by `documentId`                  |
 | `DELETE /v1/documents/{id}` | none                                                                                      | `204`, idempotent                                               |
 | `DELETE /v1/requests/{id}`  | none                                                                                      | `204`, idempotent                                               |
@@ -337,14 +337,14 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 | `POST /v1/index/prune`      | `indexVersion`                                                                            | `204`; `409 index_in_use` unless retired                        |
 | `GET /health`               | none                                                                                      | `200`                                                           |
 
-- Ingest takes the file itself as an `application/octet-stream` body, with the other fields (no `downloadUrl`) in the query.
+- Ingest takes the file itself as an `application/octet-stream` body, with the other fields in the query; any other body is `415`.
 - That body is refused with `413 payload_too_large` above `AI_INGEST_MAX_BYTES` (the largest plan's limit, subscription.md); a file over `maxBytes` is `unsupported`.
-- A JSON body with `downloadUrl` is still accepted until the API sends every file itself.
+- The service never fetches a URL, so it needs no storage access or egress to storage.
 - `documentIds` lists only explicitly enabled documents in the request whose ingestion status is `ready`, resolved by the API.
 - `superseded` means the document, request, or owner was deleted, or a newer generation is stored; the API leaves the ingestion row alone.
 - Without `indexVersion` an ingest writes the active index; a migration names the version it builds, and a retired one is refused with `409 index_retired`.
-- Errors use the shared envelope: `401 unauthenticated`, `422 validation_failed` or `download_refused`.
-- `502 download_failed` and `503 ai_unavailable` are retried by the job.
+- Errors use the shared envelope: `401 unauthenticated`, `413 payload_too_large`, `415 unsupported_media_type`, `422 validation_failed`.
+- `503 ai_unavailable` is retried by the job.
 
 ### Core Components
 
@@ -418,7 +418,7 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 - The scheduler calls the matching AI service `DELETE` endpoint every minute until it returns `204`.
 - Deletes are idempotent, so retries and duplicates are safe.
 - Each delete records its id in `ai_deletions`, then removes chunks; owner deletes also remove usage events.
-- Ingest checks for a delete or newer generation before download, before embedding, and before saving.
+- Ingest checks for a delete or newer generation before reading the file, before embedding, and before saving.
 - Saving takes shared request and owner locks; a delete takes them exclusive, so no chunk outlives it.
 - Search only uses `documentIds` from the API, so unenabled documents and pending deletes are never searched.
 
@@ -443,14 +443,13 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 - Each job attempt makes at most one paid read; usage is recorded as `read_document`.
 - A PDF with some text keeps only that text; its scanned pages are not read.
 
-**File Download and Parsing**
+**File Transfer and Parsing**
 
 - Only the API calls the service, with `AI_SERVICE_TOKEN`; any other caller gets `401`.
-- The API verifies the document belongs to the owner before it sends `ownerId` and a URL.
-- The job signs `downloadUrl` with the internal `s3` disk (`AWS_ENDPOINT`), never a browser endpoint.
-- The service fetches only that URL, over http(s), and refuses any redirect.
-- Timeouts: 5 s to connect, 60 s total.
-- Size is checked while streaming against `maxBytes`, the plan's file-size limit (subscription.md).
+- The API verifies the document belongs to the owner before it sends `ownerId` and the file.
+- The job reads the file through the internal `s3` disk (`AWS_ENDPOINT`) and streams it in the ingest call, so the AI service needs no storage access.
+- The service makes no request to storage or any other file URL, so a leaked token cannot point it at an internal host.
+- A file over `maxBytes`, the plan's file-size limit (subscription.md), is `unsupported`.
 - Limits: 300 PDF pages, 2 million extracted characters, 50 MB uncompressed for DOCX and XLSX.
 - PDF, DOCX, and XLSX are parsed in a restricted child process; the file arrives on stdin.
 - It inherits no env (only `PATH`, `HOME`, `TMPDIR`) and runs in its own temp dir, deleted after.
@@ -476,7 +475,7 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 - **Dispatch:** it queues `ReembedDocumentJob`s, at most 100 in flight, each with a 15-minute lease.
 - **Write:** the job sends the ingestion's current generation with `indexVersion`; it never changes the ingestion row.
 - A version already holding that generation is left as it is, so retries and repeats are free.
-- With the same `chunks.version`, the stored chunk text is re-embedded without downloading or reading the file again.
+- With the same `chunks.version`, the stored chunk text is re-embedded without reading the file again; the API still sends it.
 - **Retry:** a failed job or an expired lease goes back to `pending`; after 3 attempts the row is `failed`.
 - Re-embedding counts toward the daily budgets; when they are spent, rows wait as `pending` without using an attempt.
 - `ai:index:migrate --retry-failed` tries failed rows again; `ai:index:status` shows the versions and counts.

@@ -104,7 +104,7 @@ async function outdated(
 
 /**
  * Whether an ingest for this generation is already pointless: run before
- * the download and the embedding, so a deleted or replaced document
+ * reading the file and the embedding, so a deleted or replaced document
  * costs no provider call. replaceChunks checks again under its lock.
  */
 export function isOutdated(scope: ChunkScope, documentId: string, generation: number): Promise<boolean> {
@@ -131,7 +131,7 @@ export async function indexedCopy(
 /**
  * The chunk texts of one generation of a document, from another index
  * version made with the same preprocessing, so a migration re-embeds them
- * without downloading or reading the file again. Undefined when no such
+ * without reading the file again. Undefined when no such
  * copy is stored.
  */
 export async function storedTexts(

@@ -14,6 +14,7 @@ import { deleteChunks } from '../../app/services/chunk-store.js'
 import { retrieve } from '../../app/services/retriever.js'
 import { indexVersionFor } from '../../app/support/index-version.js'
 import { buildApp } from '../../bootstrap/app.js'
+import { ingestFile } from '../support/ingest.js'
 
 const auth = { authorization: 'Bearer test-service-token' }
 const dims = 1536
@@ -57,7 +58,6 @@ function payload(overrides: Record<string, unknown> = {}) {
     ownerId: randomUUID(),
     generation: 1,
     mimeType: 'text/plain',
-    downloadUrl: 'http://rustfs:9000/sendocs-private/file?X-Amz-Signature=abc',
     maxBytes: 1024,
     ...overrides,
   }
@@ -72,12 +72,20 @@ const versionsOf = (documentId: string) =>
 
 describe('index migrations', () => {
   const app = buildApp()
-  const fetch = vi.fn(() => Promise.resolve(new Response('The rent is due on the first day of each month.')))
+  const rent = 'The rent is due on the first day of each month.'
 
   const call = (method: 'GET' | 'POST', url: string, body?: object) =>
     app.inject({ method, url, headers: auth, ...(body === undefined ? {} : { payload: body }) })
 
-  const ingest = (body: object) => call('POST', '/v1/ingest', body)
+  const ingest = (body: Record<string, unknown>, file = rent) => ingestFile(app, body, file)
+
+  /** The chunk texts one index version holds for a document. */
+  const textsOf = (documentId: string, indexVersion: string) =>
+    db()
+      .select({ content: documentChunks.content, indexVersion: documentChunks.indexVersion })
+      .from(documentChunks)
+      .where(eq(documentChunks.documentId, documentId))
+      .then((rows) => rows.filter((row) => row.indexVersion === indexVersion).map((row) => row.content))
 
   /** A document ingested into the active index; returns its payload. */
   async function ingested(overrides: Record<string, unknown> = {}) {
@@ -94,8 +102,6 @@ describe('index migrations', () => {
     await db().delete(documentChunks)
     await db().delete(indexedDocuments)
     await db().delete(indexVersions)
-    vi.stubGlobal('fetch', fetch)
-    fetch.mockClear()
     embeddings.failNew = false
     // The old model stays reachable while the new one is being built.
     useEmbeddingModel(oldVersion.id, { model: embeddings.old, options: {}, providerName: 'mock', modelId: 'old-embedding' })
@@ -142,11 +148,10 @@ describe('index migrations', () => {
     expect(await retrieve(question)).toHaveLength(2)
 
     // Partial migration: one file done, so the switch is refused.
-    fetch.mockClear()
-    const migrated = await ingest({ ...first, indexVersion: newVersion.id })
+    const migrated = await ingest({ ...first, indexVersion: newVersion.id }, 'Not read.')
     expect(migrated.json()).toEqual({ status: 'ready', chunks: 1, model: 'mock/new-embedding', indexVersion: newVersion.id })
-    // Re-embedded from the stored text: no download.
-    expect(fetch).not.toHaveBeenCalled()
+    // Re-embedded from the stored text: the file sent is not read.
+    expect(await textsOf(first.documentId, newVersion.id)).toEqual([rent])
 
     const refused = await call('POST', '/v1/index/activate', { indexVersion: newVersion.id })
     expect(refused.statusCode).toBe(409)
@@ -228,13 +233,12 @@ describe('index migrations', () => {
 
     try {
       useEmbeddingModel(rechunked.id, { model: embeddings.old, options: {}, providerName: 'mock', modelId: 'old-embedding' })
-      fetch.mockClear()
 
-      const response = await ingest({ ...body, indexVersion: rechunked.id })
+      const response = await ingest({ ...body, indexVersion: rechunked.id }, 'The rent is due on the fifth.')
 
       expect(response.json()).toMatchObject({ status: 'ready', indexVersion: rechunked.id })
-      // Old chunks were made by other rules, so the file is downloaded again.
-      expect(fetch).toHaveBeenCalledTimes(1)
+      // Old chunks were made by other rules, so the file sent is read again.
+      expect(await textsOf(body.documentId, rechunked.id)).toEqual(['The rent is due on the fifth.'])
     } finally {
       config.chunks.version = 1
     }

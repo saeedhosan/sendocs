@@ -7,6 +7,7 @@ import { models, useModels } from '../../app/providers/ai.js'
 import { db } from '../../app/providers/database.js'
 import { checkBudget } from '../../app/services/budget.js'
 import { buildApp } from '../../bootstrap/app.js'
+import { ingestFile } from '../support/ingest.js'
 
 const spend = (ownerId: string, dollars: number, createdAt = new Date()) =>
   db().insert(usageEvents).values({
@@ -64,7 +65,11 @@ describe('daily AI budget', () => {
 
     const responses = await Promise.all([
       post('/v1/answer', { documentIds: [randomUUID()], question: 'Rent?' }),
-      post('/v1/ingest', { documentId: randomUUID(), generation: 1, mimeType: 'text/plain', downloadUrl: 'http://storage.test/file', maxBytes: 1024 }),
+      ingestFile(
+        app,
+        { ownerId, requestId: randomUUID(), documentId: randomUUID(), generation: 1, mimeType: 'text/plain', maxBytes: 1024 },
+        'Rent is due on the first.',
+      ),
     ])
 
     for (const response of responses) {

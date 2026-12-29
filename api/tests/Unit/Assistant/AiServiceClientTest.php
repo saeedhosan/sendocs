@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Assistant\Services\AiServiceClient;
 use App\Exceptions\ApiException;
+use GuzzleHttp\Psr7\Utils;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
@@ -15,30 +16,39 @@ beforeEach(function (): void {
     ]);
 });
 
-test('sends the service token and ingest payload and returns the result', function (): void {
+test('sends the file as the body and the other fields as the query', function (): void {
     Http::fake([
         '*' => Http::response(['status' => 'ready', 'chunks' => 4, 'model' => 'embedding-model']),
     ]);
 
-    $payload = [
-        'documentId'  => '00000000-0000-4000-8000-000000000001',
-        'requestId'   => '00000000-0000-4000-8000-000000000002',
-        'ownerId'     => '00000000-0000-4000-8000-000000000003',
-        'generation'  => 1,
-        'mimeType'    => 'application/pdf',
-        'downloadUrl' => 'https://storage.example.test/document',
-        'maxBytes'    => 10485760,
+    $fields = [
+        'documentId'   => '00000000-0000-4000-8000-000000000001',
+        'requestId'    => '00000000-0000-4000-8000-000000000002',
+        'ownerId'      => '00000000-0000-4000-8000-000000000003',
+        'generation'   => 1,
+        'mimeType'     => 'application/pdf',
+        'maxBytes'     => 10485760,
+        'indexVersion' => null,
     ];
 
-    expect(app(AiServiceClient::class)->ingest($payload))->toBe([
+    expect(app(AiServiceClient::class)->ingest($fields, Utils::streamFor('%PDF-1.7 file bytes')))->toBe([
         'status' => 'ready',
         'chunks' => 4,
         'model'  => 'embedding-model',
     ]);
 
-    Http::assertSent(fn (Request $request): bool => $request->url() === 'http://ai:3001/v1/ingest'
+    Http::assertSent(fn (Request $request): bool => str_starts_with($request->url(), 'http://ai:3001/v1/ingest?')
         && $request->hasHeader('Authorization', 'Bearer test-service-token')
-        && $request->data() === $payload);
+        && $request->hasHeader('Content-Type', 'application/octet-stream')
+        && $request->body()  === '%PDF-1.7 file bytes'
+        && queryOf($request) === [
+            'documentId' => '00000000-0000-4000-8000-000000000001',
+            'requestId'  => '00000000-0000-4000-8000-000000000002',
+            'ownerId'    => '00000000-0000-4000-8000-000000000003',
+            'generation' => '1',
+            'mimeType'   => 'application/pdf',
+            'maxBytes'   => '10485760',
+        ]);
 });
 
 test('returns the answer response as a stream', function (): void {
@@ -108,14 +118,13 @@ test('maps an invalid ingest response to the public unavailable error', function
     Http::fake(['*' => Http::response('not-json')]);
 
     expect(fn () => app(AiServiceClient::class)->ingest([
-        'documentId'  => '00000000-0000-4000-8000-000000000001',
-        'requestId'   => '00000000-0000-4000-8000-000000000002',
-        'ownerId'     => '00000000-0000-4000-8000-000000000003',
-        'generation'  => 1,
-        'mimeType'    => 'application/pdf',
-        'downloadUrl' => 'https://storage.example.test/document',
-        'maxBytes'    => 10485760,
-    ]))->toThrow(ApiException::class, 'The AI service is temporarily unavailable.');
+        'documentId' => '00000000-0000-4000-8000-000000000001',
+        'requestId'  => '00000000-0000-4000-8000-000000000002',
+        'ownerId'    => '00000000-0000-4000-8000-000000000003',
+        'generation' => 1,
+        'mimeType'   => 'application/pdf',
+        'maxBytes'   => 10485760,
+    ], Utils::streamFor('file')))->toThrow(ApiException::class, 'The AI service is temporarily unavailable.');
 });
 
 test('requires deletion endpoints to return no content', function (): void {
