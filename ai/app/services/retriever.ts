@@ -91,7 +91,8 @@ export async function retrieve(input: RetrieveInput, logger?: FastifyBaseLogger)
           lexicalHits,
         ),
         retrieval.limit,
-        oneDocument ? vectorHits.find((hit) => hit.position === 1) : undefined,
+        // The opening comes from the vector search, so only while it counts.
+        oneDocument && retrieval.vectorWeight > 0 ? vectorHits.find((hit) => hit.position === 1) : undefined,
       )
     : vectorHits
 
