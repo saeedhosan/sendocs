@@ -141,7 +141,7 @@
           "primaryKey": false,
           "notNull": true,
           "generated": {
-            "as": "to_tsvector('english'::regconfig, content)",
+            "as": "ai_search_vector(content)",
             "type": "stored"
           }
         },

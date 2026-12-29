@@ -542,14 +542,17 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 
 **Full-text search**
 
-- PostgreSQL keeps each chunk's `search_vector` from its text, with the `english` text search configuration; no extension is needed.
+- PostgreSQL keeps each chunk's `search_vector` from its text with the `ai_search_vector` function; no extension is needed.
 - `searchLexical` finds one request's chunks that share words with the question, under the same owner, request, `documentIds`, and index version filters.
-- Stop words such as "what" and "the" are dropped and other words are stemmed; numbers, codes, dates, and names stay whole.
+- Values of letters and digits joined by `-`, `/`, `.`, or `,`, with at least one digit, stay whole and unstemmed: `INV-105`, `2026-03-15`, `03/15/2026`, `1,250`.
+- So `INV-105` never matches `INV-104`, and `2026-03-15` never matches another date; a bare `2026` does not match inside a date.
+- The rest of the text uses the `english` configuration: stop words such as "what" and "the" are dropped and other words are stemmed.
+- Questions are parsed by the same function.
 - A chunk scores by the share of one question's words it holds, the best over the question's search texts.
 - Equal shares go by full-text rank, then oldest document first, then in document order.
 - A question with no searchable word finds nothing.
 - There is no GIN index: the owner and request index narrows a search to one request first, as for vectors.
-- Changing the configuration means a migration, since stored vectors and questions must be parsed the same way.
+- Changing `ai_search_vector` means a migration, since stored vectors and questions must be parsed the same way.
 
 **Answering**
 

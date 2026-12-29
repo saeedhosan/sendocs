@@ -3,7 +3,7 @@ import { type SQL, and, asc, count, desc, eq, gt, gte, inArray, ne, notExists, o
 import { alias } from 'drizzle-orm/pg-core'
 
 import { type DeletionScope, deletions } from '../models/deletion.js'
-import { SEARCH_CONFIG, documentChunks } from '../models/document-chunk.js'
+import { documentChunks } from '../models/document-chunk.js'
 import { indexVersions } from '../models/index-version.js'
 import { indexedDocuments } from '../models/indexed-document.js'
 import { usageEvents } from '../models/usage-event.js'
@@ -410,14 +410,14 @@ function quoted(word: string): string {
 }
 
 /**
- * The words of each question text, parsed with the same text search
- * configuration as the stored vectors: stop words such as "what" and
- * "the" are dropped and the rest stemmed, while numbers, codes, and names
- * stay whole.
+ * The words of each question text, parsed by the same ai_search_vector
+ * function as the stored vectors: stop words such as "what" and "the" are
+ * dropped and the rest stemmed, while values such as INV-105, 2026-03-15,
+ * and 1,250 stay whole, so only the same value matches.
  */
 async function questionWords(texts: string[]): Promise<string[][]> {
   const rows = await db()
-    .select({ words: sql<string[]>`tsvector_to_array(to_tsvector(${SEARCH_CONFIG}::regconfig, text))` })
+    .select({ words: sql<string[]>`tsvector_to_array(ai_search_vector(text))` })
     .from(
       sql`unnest(array[${sql.join(
         texts.map((text) => sql`${text}`),
