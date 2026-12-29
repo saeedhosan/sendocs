@@ -36,6 +36,13 @@
       "when": 1798528712082,
       "tag": "0004_add_chunk_search_vector",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798573647089,
+      "tag": "0005_add_indexed_document_checksum",
+      "breakpoints": true
     }
   ]
 }

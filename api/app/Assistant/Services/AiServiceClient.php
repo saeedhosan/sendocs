@@ -23,11 +23,12 @@ final class AiServiceClient
     /**
      * Ingest one document and return its processing result. The file is
      * sent as the request body and the other fields as the query, so the
-     * AI service fetches nothing. With `indexVersion`, the document is
-     * written to that index version for a migration; a `409` from the
-     * service, such as `index_retired`, is thrown with its own code.
+     * AI service fetches nothing; `checksum` is the file's SHA-256. With
+     * `indexVersion`, the document is written to that index version for a
+     * migration; a `409` from the service, such as `index_retired`, is
+     * thrown with its own code.
      *
-     * @param  array{documentId: string, requestId: string, ownerId: string, generation: int, mimeType: string, maxBytes: int, indexVersion?: string|null}  $fields
+     * @param  array{documentId: string, requestId: string, ownerId: string, generation: int, checksum: string, mimeType: string, maxBytes: int, indexVersion?: string|null}  $fields
      * @return array<string, mixed>
      */
     public function ingest(array $fields, StreamInterface $file): array
@@ -40,6 +41,26 @@ final class AiServiceClient
                 ->withQueryParameters($query)
                 ->withBody($file, 'application/octet-stream')
                 ->post('/v1/ingest'),
+            relayConflicts: true,
+        );
+
+        return $this->json($response);
+    }
+
+    /**
+     * Write one document into a migration's index version without its
+     * file: the AI service re-embeds the text it holds from the file with
+     * this checksum, or answers `file_needed`, and the caller then sends
+     * the file with `ingest()`. A `409`, such as `index_retired`, is
+     * thrown with its own code.
+     *
+     * @param  array{documentId: string, requestId: string, ownerId: string, generation: int, checksum: string, indexVersion: string}  $fields
+     * @return array<string, mixed>
+     */
+    public function reembed(array $fields): array
+    {
+        $response = $this->send(
+            fn (): Response => $this->request()->post('/v1/reembed', $fields),
             relayConflicts: true,
         );
 

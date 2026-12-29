@@ -129,26 +129,26 @@ export async function indexedCopy(
 }
 
 /**
- * The chunk texts of one generation of a document, from another index
- * version made with the same preprocessing, so a migration re-embeds them
- * without reading the file again. Undefined when no such
- * copy is stored.
+ * The chunk texts of a document's file, from another index version made
+ * with the same preprocessing, so a re-embed stores them without the file.
+ * Only a copy made from the same file, by its checksum, is used. Undefined
+ * when no such copy is stored; the API then sends the file.
  */
 export async function storedTexts(
   scope: ChunkScope,
   documentId: string,
-  generation: number,
+  checksum: string,
   target: IndexVersion,
 ): Promise<ChunkText[] | undefined> {
   const [source] = await db()
-    .select({ version: indexedDocuments.indexVersion })
+    .select({ version: indexedDocuments.indexVersion, generation: indexedDocuments.generation })
     .from(indexedDocuments)
     .innerJoin(indexVersions, eq(indexVersions.id, indexedDocuments.indexVersion))
     .where(
       and(
         indexedScope(scope, documentId),
         ne(indexedDocuments.indexVersion, target.id),
-        eq(indexedDocuments.generation, generation),
+        eq(indexedDocuments.checksum, checksum),
         gt(indexedDocuments.chunks, 0),
         eq(indexVersions.preprocessing, target.preprocessing),
       ),
@@ -168,7 +168,7 @@ export async function storedTexts(
       tokenCount: documentChunks.tokenCount,
     })
     .from(documentChunks)
-    .where(and(scoped(scope, documentId, source.version), eq(documentChunks.generation, generation)))
+    .where(and(scoped(scope, documentId, source.version), eq(documentChunks.generation, source.generation)))
     .orderBy(asc(documentChunks.position))
 }
 
@@ -179,7 +179,8 @@ export async function storedTexts(
  * and a deleted document, request, or owner gets nothing saved. Other
  * versions keep their copy. A version is registered as "building" on its
  * first write; a retired one is refused. Every vector must have the
- * version's length.
+ * version's length. The checksum of the file is kept with the copy, so a
+ * later re-embed can reuse its texts.
  */
 export async function replaceChunks(
   scope: ChunkScope,
@@ -187,6 +188,7 @@ export async function replaceChunks(
   generation: number,
   version: IndexVersion,
   chunks: ChunkInput[],
+  checksum: string | null = null,
 ): Promise<ReplaceResult> {
   const { dims } = version
 
@@ -243,10 +245,10 @@ export async function replaceChunks(
 
     await tx
       .insert(indexedDocuments)
-      .values({ indexVersion: version.id, documentId, ownerId: scope.ownerId, requestId: scope.requestId, generation, chunks: chunks.length })
+      .values({ indexVersion: version.id, documentId, ownerId: scope.ownerId, requestId: scope.requestId, generation, checksum, chunks: chunks.length })
       .onConflictDoUpdate({
         target: [indexedDocuments.indexVersion, indexedDocuments.documentId],
-        set: { generation, chunks: chunks.length, updatedAt: new Date() },
+        set: { generation, checksum, chunks: chunks.length, updatedAt: new Date() },
       })
 
     return 'replaced'

@@ -129,6 +129,7 @@ final class IngestDocumentJob implements ShouldQueue
                 'requestId'  => $claim['requestId'],
                 'ownerId'    => (string) $owner->getKey(),
                 'generation' => $claim['generation'],
+                'checksum'   => $document->sha256,
                 'mimeType'   => $document->mime_type,
                 'maxBytes'   => $owner->effectivePlan()->maxFileSizeBytes(),
             ], $file);

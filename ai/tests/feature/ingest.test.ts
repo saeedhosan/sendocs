@@ -7,6 +7,7 @@ import { eq } from 'drizzle-orm'
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { documentChunks } from '../../app/models/document-chunk.js'
+import { indexedDocuments } from '../../app/models/indexed-document.js'
 import { usageEvents } from '../../app/models/usage-event.js'
 import { models, useModels } from '../../app/providers/ai.js'
 import { db } from '../../app/providers/database.js'
@@ -121,6 +122,21 @@ describe('POST /v1/ingest', () => {
     expect(response.json()).toMatchObject({
       error: { code: 'validation_failed', details: { ownerId: expect.any(String) as string } },
     })
+  })
+
+  it("rejects a checksum that is not the file's SHA-256 in hex", async () => {
+    const response = await ingest(payload({ checksum: 'ABC' }))
+
+    expect(response.statusCode).toBe(422)
+    expect(response.json()).toMatchObject({ error: { details: { checksum: expect.any(String) as string } } })
+  })
+
+  it('stores the checksum with the copy', async () => {
+    const body = payload()
+    await ingest(body)
+
+    const [stored] = await db().select({ checksum: indexedDocuments.checksum }).from(indexedDocuments).where(eq(indexedDocuments.documentId, body.documentId))
+    expect(stored?.checksum).toMatch(/^[0-9a-f]{64}$/)
   })
 
   it('rejects ids that are not UUIDs', async () => {

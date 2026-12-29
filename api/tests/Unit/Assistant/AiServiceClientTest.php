@@ -26,6 +26,7 @@ test('sends the file as the body and the other fields as the query', function ()
         'requestId'    => '00000000-0000-4000-8000-000000000002',
         'ownerId'      => '00000000-0000-4000-8000-000000000003',
         'generation'   => 1,
+        'checksum'     => str_repeat('a', 64),
         'mimeType'     => 'application/pdf',
         'maxBytes'     => 10485760,
         'indexVersion' => null,
@@ -46,9 +47,44 @@ test('sends the file as the body and the other fields as the query', function ()
             'requestId'  => '00000000-0000-4000-8000-000000000002',
             'ownerId'    => '00000000-0000-4000-8000-000000000003',
             'generation' => '1',
+            'checksum'   => str_repeat('a', 64),
             'mimeType'   => 'application/pdf',
             'maxBytes'   => '10485760',
         ]);
+});
+
+test('sends a re-embed as JSON without the file', function (): void {
+    Http::fake(['*' => Http::response(['status' => 'file_needed', 'chunks' => 0, 'model' => 'm', 'indexVersion' => 'v2'])]);
+
+    $fields = [
+        'documentId'   => '00000000-0000-4000-8000-000000000001',
+        'requestId'    => '00000000-0000-4000-8000-000000000002',
+        'ownerId'      => '00000000-0000-4000-8000-000000000003',
+        'generation'   => 2,
+        'checksum'     => str_repeat('b', 64),
+        'indexVersion' => 'v2',
+    ];
+
+    expect(app(AiServiceClient::class)->reembed($fields))->toMatchArray(['status' => 'file_needed']);
+
+    Http::assertSent(fn (Request $request): bool => $request->url() === 'http://ai:3001/v1/reembed'
+        && $request->method()                                       === 'POST'
+        && $request->hasHeader('Authorization', 'Bearer test-service-token')
+        && $request->isJson()
+        && $request->data() === $fields);
+});
+
+test('relays a re-embed conflict with its own code', function (): void {
+    Http::fake(['*' => Http::response(['error' => ['code' => 'index_retired', 'message' => 'Retired.']], 409)]);
+
+    expect(fn () => app(AiServiceClient::class)->reembed([
+        'documentId'   => '00000000-0000-4000-8000-000000000001',
+        'requestId'    => '00000000-0000-4000-8000-000000000002',
+        'ownerId'      => '00000000-0000-4000-8000-000000000003',
+        'generation'   => 2,
+        'checksum'     => str_repeat('b', 64),
+        'indexVersion' => 'v2',
+    ]))->toThrow(fn (ApiException $exception) => expect($exception->errorCode)->toBe('index_retired'));
 });
 
 test('returns the answer response as a stream', function (): void {
@@ -122,6 +158,7 @@ test('maps an invalid ingest response to the public unavailable error', function
         'requestId'  => '00000000-0000-4000-8000-000000000002',
         'ownerId'    => '00000000-0000-4000-8000-000000000003',
         'generation' => 1,
+        'checksum'   => str_repeat('a', 64),
         'mimeType'   => 'application/pdf',
         'maxBytes'   => 10485760,
     ], Utils::streamFor('file')))->toThrow(ApiException::class, 'The AI service is temporarily unavailable.');
