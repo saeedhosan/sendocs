@@ -5,6 +5,7 @@ import { deleteDocument, deleteOwner, deleteRequest } from '../app/http/controll
 import { activateIndex, pruneIndex, showIndex } from '../app/http/controllers/index-controller.js'
 import { ingest } from '../app/http/controllers/ingest-controller.js'
 import { verifyServiceToken } from '../app/http/middleware/service-token.js'
+import appConfig from '../config/app.js'
 
 /**
  * Routes the API calls. Every one checks the service token first.
@@ -13,6 +14,15 @@ export function v1Routes(app: FastifyInstance): void {
   void app.register(
     (v1) => {
       v1.addHook('onRequest', verifyServiceToken)
+
+      // A file the API sends to /ingest; buffered, up to the largest plan's limit.
+      v1.addContentTypeParser(
+        'application/octet-stream',
+        { parseAs: 'buffer', bodyLimit: appConfig.ingestMaxBytes },
+        (_request, body, done) => {
+          done(null, body)
+        },
+      )
 
       v1.post('/ingest', ingest)
       v1.post('/answer', answer)

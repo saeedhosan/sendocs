@@ -15,7 +15,11 @@ import { ApiError } from '../support/errors.js'
 import { countTokens } from '../support/tokens.js'
 import { recordUsage } from '../services/usage-recorder.js'
 
-export type IngestInput = IngestRequest
+/**
+ * A file the API sent in the body ("file"), or, until the API moves over,
+ * a signed URL to download it from ("downloadUrl").
+ */
+export type IngestInput = IngestRequest | (Omit<IngestRequest, 'downloadUrl'> & { file: Uint8Array })
 
 export interface IngestResult {
   status: 'ready' | 'unsupported' | 'superseded'
@@ -25,6 +29,11 @@ export interface IngestResult {
 }
 
 async function fetchFile(input: IngestInput): Promise<Uint8Array | null> {
+  if ('file' in input) {
+    // Over the owner's plan limit: unsupported, as for a download.
+    return input.file.byteLength > input.maxBytes ? null : input.file
+  }
+
   try {
     return await download(input.downloadUrl, input.maxBytes)
   } catch (error) {
