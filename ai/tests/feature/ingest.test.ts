@@ -133,7 +133,7 @@ describe('POST /v1/ingest', () => {
     const rows = await chunksOf(body.documentId)
 
     expect(response.statusCode).toBe(200)
-    expect(response.json()).toEqual({ status: 'ready', chunks: 1, model: 'mock/mock-embedding' })
+    expect(response.json()).toEqual({ status: 'ready', chunks: 1, model: 'mock/mock-embedding', indexVersion: 'mock/mock-embedding@1536/p1' })
     expect(rows).toHaveLength(1)
     expect(rows[0]).toMatchObject({
       ownerId: body.ownerId,

@@ -34,7 +34,9 @@ export default {
   | "defaultForEmbeddings" embeds the files and questions; it must offer
   | embeddings, which Anthropic, xAI, Groq, and DeepSeek do not. Only the
   | embeddings must come from one model, so a cheaper chat model is fine.
-  | Changing the embedding provider re-embeds the existing chunks.
+  | Changing the embedding provider, model, or dimensions starts an index
+  | migration: the current index keeps serving search while the API
+  | re-embeds every file into the new one, then switches over (ask-ai.md).
   |
   */
 
@@ -173,11 +175,16 @@ export default {
   | the end of the one before, so an answer found across a boundary is
   | still in one chunk. Tokens are estimated by app/support/tokens.ts.
   |
+  | "version" names how text is extracted and chunked. Bump it whenever
+  | that output changes, such as a new size or parser, so the files are
+  | migrated to a new index instead of mixing old and new chunks.
+  |
   */
 
   chunks: {
     size: 800,
     overlap: 100,
+    version: 1,
   },
 
   /*

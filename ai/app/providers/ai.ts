@@ -8,6 +8,7 @@ import { createXai } from '@ai-sdk/xai'
 import type { EmbeddingModel, LanguageModel, Provider, embed, streamText } from 'ai'
 
 import config from '../../config/ai.js'
+import { type IndexVersion, indexVersionFor } from '../support/index-version.js'
 
 type EmbeddingOptions = NonNullable<Parameters<typeof embed>[0]['providerOptions']>
 type ChatOptions = NonNullable<Parameters<typeof streamText>[0]['providerOptions']>
@@ -38,7 +39,17 @@ export interface Models {
   embeddingOptions: EmbeddingOptions
 }
 
+/** An embedding model with the options and names every call records. */
+export interface EmbeddingTarget {
+  model: EmbeddingModel
+  options: EmbeddingOptions
+  providerName: string
+  modelId: string
+}
+
 let current: Models | undefined
+
+const embeddingOverrides = new Map<string, EmbeddingTarget>()
 
 /**
  * The AI SDK provider for a configured provider, chosen by its driver.
@@ -77,6 +88,12 @@ function optionsKey(name: string, { driver }: ProviderConfig): string {
   return driver === 'openai-compatible' ? name : driver
 }
 
+function embeddingOptions(name: string, settings: ProviderConfig, dimensions: number): EmbeddingOptions {
+  return {
+    [optionsKey(name, settings)]: settings.driver === 'gemini' ? { outputDimensionality: dimensions } : { dimensions },
+  }
+}
+
 function build(): Models {
   const chatName = config.default
   const embeddingName = config.defaultForEmbeddings
@@ -97,10 +114,7 @@ function build(): Models {
     embeddingProviderName: embeddingName,
     embeddingModelId: embedding.models.embedding,
     chatOptions: chat.driver === 'openai' ? { openai: { store: chat.store ?? false } } : {},
-    embeddingOptions: {
-      [optionsKey(embeddingName, embedding)]:
-        embedding.driver === 'gemini' ? { outputDimensionality: dimensions } : { dimensions },
-    },
+    embeddingOptions: embeddingOptions(embeddingName, embedding, dimensions),
   }
 }
 
@@ -119,4 +133,60 @@ export function models(): Models {
  */
 export function useModels(models?: Models): void {
   current = models
+}
+
+/**
+ * The index version the current settings write to: the embedding model,
+ * AI_EMBEDDING_DIMS, and the chunking version. When it differs from the
+ * active version, the API migrates the files to it.
+ */
+export function configuredIndexVersion(): IndexVersion {
+  return indexVersionFor(models().embeddingModelName, config.embeddingDims, config.chunks.version)
+}
+
+/**
+ * The embedding model that made an index version's vectors, so questions
+ * and re-embedded files match it. The configured version uses models();
+ * another, such as the active one during a migration, is built from its
+ * provider's settings in config/ai.ts, which must still have a key.
+ */
+export function embeddingFor(version: IndexVersion): EmbeddingTarget {
+  const override = embeddingOverrides.get(version.id)
+
+  if (override !== undefined) {
+    return override
+  }
+
+  if (version.id === configuredIndexVersion().id) {
+    const { embedding, embeddingOptions: options, embeddingProviderName, embeddingModelId } = models()
+
+    return { model: embedding, options, providerName: embeddingProviderName, modelId: embeddingModelId }
+  }
+
+  const settings = (config.providers as Record<string, ProviderConfig | undefined>)[version.provider]
+
+  if (settings === undefined) {
+    throw new Error(`AI provider "${version.provider}" is not configured`)
+  }
+
+  return {
+    model: provider(version.provider, settings).embeddingModel(version.model),
+    options: embeddingOptions(version.provider, settings, version.dims),
+    providerName: version.provider,
+    modelId: version.model,
+  }
+}
+
+/**
+ * Use another embedding model for one index version, such as a mock in
+ * tests. Pass no model to remove it; pass no id to remove them all.
+ */
+export function useEmbeddingModel(id?: string, target?: EmbeddingTarget): void {
+  if (id === undefined) {
+    embeddingOverrides.clear()
+  } else if (target === undefined) {
+    embeddingOverrides.delete(id)
+  } else {
+    embeddingOverrides.set(id, target)
+  }
 }

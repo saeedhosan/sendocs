@@ -98,8 +98,9 @@ async function main(): Promise<void> {
   const [
     { MockEmbeddingModelV4, MockLanguageModelV4 },
     { simulateReadableStream, embedMany },
-    { models, useModels },
+    { models, useModels, configuredIndexVersion },
     { replaceChunks },
+    { indexVersionFor },
     { retrieve },
     { answer },
     { splitSentences, validCitations },
@@ -107,7 +108,7 @@ async function main(): Promise<void> {
     configModule
   ] = await Promise.all([
     import('ai/test'), import('ai'), import('../app/providers/ai.js'),
-    import('../app/services/chunk-store.js'), import('../app/services/retriever.js'),
+    import('../app/services/chunk-store.js'), import('../app/support/index-version.js'), import('../app/services/retriever.js'),
     import('../app/services/answerer.js'), import('../app/services/grounding.js'), import('../app/providers/database.js'),
     import('../config/ai.js')
   ])
@@ -139,7 +140,7 @@ async function main(): Promise<void> {
           if (!embedding) throw new Error(`Missing embedding for ${item.id} chunk ${String(index)}.`)
           await replaceChunks(
             { ownerId: entry.chunk.owner === 'other' ? otherOwnerId : ownerId, requestId },
-            entry.documentId, 1, configuredModels.embeddingModelName,
+            entry.documentId, 1, configuredIndexVersion(),
             [{ position: 1, page: entry.chunk.page, content: entry.chunk.content,
               tokenCount: Math.max(1, Math.ceil(entry.chunk.content.length / 4)), embedding }]
           )
@@ -191,7 +192,7 @@ async function main(): Promise<void> {
         for (const entry of stored) {
           await replaceChunks(
             { ownerId: entry.chunk.owner === 'other' ? otherOwnerId : ownerId, requestId },
-            entry.documentId, 1, 'eval/mock-embedding',
+            entry.documentId, 1, indexVersionFor('eval/mock-embedding', config.embeddingDims, config.chunks.version),
             [{ position: 1, page: entry.chunk.page, content: entry.chunk.content,
               tokenCount: Math.max(1, Math.ceil(entry.chunk.content.length / 4)),
               embedding: vector(entry.chunk.relevant ? 1 : 0.2, config.embeddingDims) }]

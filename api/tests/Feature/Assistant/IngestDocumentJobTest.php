@@ -54,9 +54,10 @@ test('ingests only an enabled document using a fresh signed URL and stores its r
 
     Http::fake([
         'http://ai:3001/v1/ingest' => Http::response([
-            'status' => 'ready',
-            'chunks' => 2,
-            'model'  => 'test-embedding-model',
+            'status'       => 'ready',
+            'chunks'       => 2,
+            'model'        => 'test-embedding-model',
+            'indexVersion' => 'test/test-embedding-model@1536/p1',
         ]),
     ]);
 
@@ -71,7 +72,8 @@ test('ingests only an enabled document using a fresh signed URL and stores its r
         ->and($ingestion->attempts)->toBe(1)
         ->and($ingestion->generation)->toBe(1)
         ->and($ingestion->lease_until)->toBeNull()
-        ->and($ingestion->embedding_model)->toBe('test-embedding-model');
+        ->and($ingestion->embedding_model)->toBe('test-embedding-model')
+        ->and($ingestion->index_version)->toBe('test/test-embedding-model@1536/p1');
 
     $requestId = $request->getKey();
 

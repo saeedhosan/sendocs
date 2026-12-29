@@ -3,7 +3,8 @@ import { z } from 'zod'
 /**
  * Body of POST /v1/ingest. The owner and request ids come from the API,
  * which resolved them from the session; a call without them is rejected
- * before any query runs. Unknown fields are rejected.
+ * before any query runs. Unknown fields are rejected. "indexVersion" is
+ * sent only by an index migration; without it the active index is written.
  */
 export const ingestRequest = z.strictObject({
   documentId: z.uuid(),
@@ -13,6 +14,7 @@ export const ingestRequest = z.strictObject({
   mimeType: z.string().min(1).max(255),
   downloadUrl: z.string().min(1).max(4096),
   maxBytes: z.int().min(1),
+  indexVersion: z.string().min(1).max(200).optional(),
 })
 
 export type IngestRequest = z.infer<typeof ingestRequest>

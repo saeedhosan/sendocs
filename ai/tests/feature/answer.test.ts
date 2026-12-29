@@ -6,6 +6,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import { models, useModels } from '../../app/providers/ai.js'
 import { type ChunkScope, replaceChunks } from '../../app/services/chunk-store.js'
+import { indexVersionFor } from '../../app/support/index-version.js'
 import { buildApp } from '../../bootstrap/app.js'
 
 const auth = { authorization: 'Bearer test-service-token' }
@@ -49,7 +50,7 @@ function useModelsReplying(deltas: string[], failEmbedding = false): void {
 async function store(scope: ChunkScope, content: string): Promise<string> {
   const documentId = randomUUID()
 
-  await replaceChunks(scope, documentId, 1, 'mock/mock-embedding', [
+  await replaceChunks(scope, documentId, 1, indexVersionFor('mock/mock-embedding', 1536, 1), [
     { position: 1, page: 3, content, tokenCount: 5, embedding: vector },
   ])
 

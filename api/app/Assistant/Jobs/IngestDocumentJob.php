@@ -149,6 +149,7 @@ final class IngestDocumentJob implements ShouldQueue
                     'status'          => $status,
                     'error_code'      => is_string($result['errorCode'] ?? null) ? $result['errorCode'] : null,
                     'embedding_model' => is_string($result['model'] ?? null) ? $result['model'] : null,
+                    'index_version'   => is_string($result['indexVersion'] ?? null) ? $result['indexVersion'] : null,
                     'lease_until'     => null,
                     'updated_at'      => now(),
                 ]);

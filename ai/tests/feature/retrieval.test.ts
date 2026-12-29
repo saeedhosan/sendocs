@@ -10,6 +10,7 @@ import { db } from '../../app/providers/database.js'
 import { type ChunkScope, replaceChunks, searchChunks } from '../../app/services/chunk-store.js'
 import { retrieve } from '../../app/services/retriever.js'
 import { ApiError } from '../../app/support/errors.js'
+import { indexVersionFor } from '../../app/support/index-version.js'
 
 vi.mock('ai', async (original) => {
   const ai = await original<typeof import('ai')>()
@@ -19,6 +20,7 @@ vi.mock('ai', async (original) => {
 
 const dims = 1536
 const model = 'mock/mock-embedding'
+const version = indexVersionFor(model, dims, 1)
 
 /** A unit vector whose cosine similarity to the question vector is `score`. */
 function vector(score: number): number[] {
@@ -50,14 +52,14 @@ function scope(ownerId: string = randomUUID()): ChunkScope {
 }
 
 /** Store one document whose chunks have the given scores, in order. */
-async function store(target: ChunkScope, scores: number[], embeddingModel = model): Promise<string> {
+async function store(target: ChunkScope, scores: number[], into = version): Promise<string> {
   const documentId = randomUUID()
 
   await replaceChunks(
     target,
     documentId,
     1,
-    embeddingModel,
+    into,
     scores.map((score, index) => ({
       position: index + 1,
       page: index + 1,
@@ -72,7 +74,7 @@ async function store(target: ChunkScope, scores: number[], embeddingModel = mode
 
 const options = (documentIds: string[], overrides: Partial<{ limit: number; minSimilarity: number }> = {}) => ({
   documentIds,
-  model,
+  indexVersion: version.id,
   limit: 8,
   minSimilarity: 0.3,
   ...overrides,
@@ -145,9 +147,23 @@ describe.each([
 
     it('skips chunks made by another embedding model', async () => {
       const target = scope()
-      const old = await store(target, [0.99], 'other/old-model')
+      const old = await store(target, [0.99], indexVersionFor(`other/${randomUUID()}`, dims, 1))
 
       expect(await searchChunks(target, [question], options([old]))).toEqual([])
+    })
+
+    it('never mixes index versions of the same model', async () => {
+      const target = scope()
+      const documentId = await store(target, [0.5])
+
+      // The same document, re-chunked by a newer preprocessing version.
+      await replaceChunks(target, documentId, 1, indexVersionFor(model, dims, pgvector ? 3 : 2), [
+        { position: 1, page: 1, content: 'Rechunked', tokenCount: 1, embedding: vector(0.99) },
+      ])
+
+      const hits = await searchChunks(target, [question], options([documentId]))
+
+      expect(hits.map((hit) => hit.content)).toEqual(['Score 0.5'])
     })
 
     it('ranks in the database only when pgvector is on', async () => {

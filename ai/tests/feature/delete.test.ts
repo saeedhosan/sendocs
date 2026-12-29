@@ -8,17 +8,19 @@ import { documentChunks } from '../../app/models/document-chunk.js'
 import { usageEvents } from '../../app/models/usage-event.js'
 import { db } from '../../app/providers/database.js'
 import { type ChunkScope, replaceChunks } from '../../app/services/chunk-store.js'
+import { indexVersionFor } from '../../app/support/index-version.js'
 import { buildApp } from '../../bootstrap/app.js'
 
 const auth = { authorization: 'Bearer test-service-token' }
 const vector = Array.from({ length: 1536 }, () => 0.01)
+const testModel = indexVersionFor('test/test-model', 1536, 1)
 
 function scope(ownerId: string = randomUUID()): ChunkScope {
   return { ownerId, requestId: randomUUID() }
 }
 
 async function store(target: ChunkScope, documentId = randomUUID(), generation = 1): Promise<string> {
-  await replaceChunks(target, documentId, generation, 'test-model', [
+  await replaceChunks(target, documentId, generation, testModel, [
     { position: 1, page: null, content: 'Secret text', tokenCount: 2, embedding: vector },
   ])
 
@@ -143,7 +145,7 @@ describe('DELETE /v1/{documents,requests,owners}/{id}', () => {
     const documentId = randomUUID()
 
     await destroy(path(target, documentId))
-    const result = await replaceChunks(target, documentId, 2, 'test-model', [
+    const result = await replaceChunks(target, documentId, 2, testModel, [
       { position: 1, page: null, content: 'Late text', tokenCount: 2, embedding: vector },
     ])
 

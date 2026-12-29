@@ -20,21 +20,60 @@ final class AiServiceClient
     private const int INGEST_TIMEOUT = 240;
 
     /**
-     * Ingest one document and return its processing result.
+     * Ingest one document and return its processing result. With
+     * `indexVersion`, the document is written to that index version for a
+     * migration; a `409` from the service, such as `index_retired`, is
+     * thrown with its own code.
      *
-     * @param  array{documentId: string, requestId: string, ownerId: string, generation: int, mimeType: string, downloadUrl: string, maxBytes: int}  $payload
+     * @param  array{documentId: string, requestId: string, ownerId: string, generation: int, mimeType: string, downloadUrl: string, maxBytes: int, indexVersion?: string}  $payload
      * @return array<string, mixed>
      */
     public function ingest(array $payload): array
     {
-        $response = $this->send(fn (): Response => $this->request()->timeout(self::INGEST_TIMEOUT)->post('/v1/ingest', $payload));
-        $result   = $response->json();
+        $response = $this->send(fn (): Response => $this->request()->timeout(self::INGEST_TIMEOUT)->post('/v1/ingest', $payload), relayConflicts: true);
 
-        if (! is_array($result)) {
+        return $this->json($response);
+    }
+
+    /**
+     * The active and target embedding index versions and the service's own
+     * count of documents the target still lacks.
+     *
+     * @return array{active: array{id: string}, target: array{id: string}, migrating: bool, documents: array{active: int, target: int, missing: int}}
+     */
+    public function index(): array
+    {
+        $result = $this->json($this->send(fn (): Response => $this->request()->get('/v1/index')));
+
+        if (! is_array($result['active'] ?? null) || ! is_string($result['active']['id'] ?? null)
+                                                  || ! is_array($result['target'] ?? null) || ! is_string($result['target']['id'] ?? null)) {
             throw $this->unavailable();
         }
 
+        /** @var array{active: array{id: string}, target: array{id: string}, migrating: bool, documents: array{active: int, target: int, missing: int}} $result */
         return $result;
+    }
+
+    /**
+     * Switch search to an index version. Throws `409 index_incomplete`
+     * while the service still lacks documents in it.
+     */
+    public function activateIndex(string $indexVersion): void
+    {
+        $this->send(fn (): Response => $this->request()->post('/v1/index/activate', ['indexVersion' => $indexVersion]), relayConflicts: true);
+    }
+
+    /**
+     * Delete a retired index version and its chunks. Throws `409
+     * index_in_use` for the active or building version.
+     */
+    public function pruneIndex(string $indexVersion): void
+    {
+        $response = $this->send(fn (): Response => $this->request()->post('/v1/index/prune', ['indexVersion' => $indexVersion]), relayConflicts: true);
+
+        if ($response->status() !== 204) {
+            throw $this->unavailable();
+        }
     }
 
     /**
@@ -100,11 +139,28 @@ final class AiServiceClient
     }
 
     /**
+     * @return array<string, mixed>
+     */
+    private function json(Response $response): array
+    {
+        $result = $response->json();
+
+        if (! is_array($result)) {
+            throw $this->unavailable();
+        }
+
+        /** @var array<string, mixed> $result */
+        return $result;
+    }
+
+    /**
      * Convert transport and upstream failures to one safe public API error.
+     * With `$relayConflicts`, a `409` keeps the service's own error code,
+     * for internal callers that act on it; it never reaches a browser.
      *
      * @param  callable(): Response  $call
      */
-    private function send(callable $call): Response
+    private function send(callable $call, bool $relayConflicts = false): Response
     {
         try {
             $response = $call();
@@ -119,6 +175,19 @@ final class AiServiceClient
                 'ai_budget_exceeded',
                 'Ask AI has reached its limit for today. It resets at midnight UTC.',
                 429,
+            );
+        }
+
+        if ($relayConflicts && $response->status() === 409) {
+            $code    = $response->json('error.code');
+            $message = $response->json('error.message');
+            $details = $response->json('error.details');
+
+            throw new ApiException(
+                is_string($code) ? $code : 'conflict',
+                is_string($message) ? $message : 'The AI service refused the change.',
+                409,
+                is_array($details) ? $details : [],
             );
         }
 
