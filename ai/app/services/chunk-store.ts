@@ -1,11 +1,15 @@
 import { cosineSimilarity } from 'ai'
-import { type SQL, and, desc, eq, gt, inArray, sql } from 'drizzle-orm'
+import { type SQL, and, asc, count, desc, eq, gt, gte, inArray, ne, notExists, or, sql } from 'drizzle-orm'
+import { alias } from 'drizzle-orm/pg-core'
 
-import config from '../../config/ai.js'
 import { type DeletionScope, deletions } from '../models/deletion.js'
 import { documentChunks } from '../models/document-chunk.js'
+import { indexVersions } from '../models/index-version.js'
+import { indexedDocuments } from '../models/indexed-document.js'
 import { usageEvents } from '../models/usage-event.js'
 import { type Database, db } from '../providers/database.js'
+import { ApiError } from '../support/errors.js'
+import { type IndexVersion, embeddingModelName } from '../support/index-version.js'
 
 /**
  * The owner and request every chunk query is limited to. Like a tenant
@@ -27,14 +31,24 @@ export interface ChunkInput {
 
 export type ReplaceResult = 'replaced' | 'superseded'
 
-type Transaction = Parameters<Parameters<Database['transaction']>[0]>[0]
+/** A chunk's text and place, without its vector. */
+export type ChunkText = Omit<ChunkInput, 'embedding'>
+
+export type Transaction = Parameters<Parameters<Database['transaction']>[0]>[0]
+
+/**
+ * The lock every write to an index holds shared and a switch of the
+ * active index takes exclusive, so no write lands in a version while it
+ * is retired.
+ */
+export const INDEX_LOCK = 'ai_index_versions'
 
 /**
  * Take a transaction lock on one id. Ingest holds its request and owner
  * locks shared, so ingests run side by side, while a delete of that
  * request or owner takes them exclusive and waits for running ingests.
  */
-async function lock(tx: Transaction, id: string, shared = false): Promise<void> {
+export async function lock(tx: Transaction, id: string, shared = false): Promise<void> {
   if (shared) {
     await tx.execute(sql`select pg_advisory_xact_lock_shared(hashtextextended(${id}, 0))`)
   } else {
@@ -42,17 +56,26 @@ async function lock(tx: Transaction, id: string, shared = false): Promise<void> 
   }
 }
 
-function scoped(scope: ChunkScope, documentId: string) {
+function scoped(scope: ChunkScope, documentId: string, version: string) {
   return and(
     eq(documentChunks.ownerId, scope.ownerId),
     eq(documentChunks.requestId, scope.requestId),
     eq(documentChunks.documentId, documentId),
+    eq(documentChunks.indexVersion, version),
+  )
+}
+
+function indexedScope(scope: ChunkScope, documentId: string) {
+  return and(
+    eq(indexedDocuments.ownerId, scope.ownerId),
+    eq(indexedDocuments.requestId, scope.requestId),
+    eq(indexedDocuments.documentId, documentId),
   )
 }
 
 /**
  * True when the document, its request, or its owner was deleted, or a
- * newer generation of the document is already stored.
+ * newer generation of the document is already stored in any index.
  */
 async function outdated(
   query: Database | Transaction,
@@ -71,9 +94,9 @@ async function outdated(
   }
 
   const newer = await query
-    .select({ id: documentChunks.id })
-    .from(documentChunks)
-    .where(and(scoped(scope, documentId), gt(documentChunks.generation, generation)))
+    .select({ generation: indexedDocuments.generation })
+    .from(indexedDocuments)
+    .where(and(indexedScope(scope, documentId), gt(indexedDocuments.generation, generation)))
     .limit(1)
 
   return newer.length > 0
@@ -89,20 +112,83 @@ export function isOutdated(scope: ChunkScope, documentId: string, generation: nu
 }
 
 /**
- * Replace a document's chunks with those of one ingest generation. A lock
- * per document serializes writers, and a newer stored generation wins, so
- * an old job never overwrites a newer result, and a deleted document,
- * request, or owner gets nothing saved. Every vector must have the
- * configured length.
+ * The generation and chunk count of a document in one index version, if
+ * it is stored there.
+ */
+export async function indexedCopy(
+  scope: ChunkScope,
+  documentId: string,
+  version: string,
+): Promise<{ generation: number; chunks: number } | undefined> {
+  const [row] = await db()
+    .select({ generation: indexedDocuments.generation, chunks: indexedDocuments.chunks })
+    .from(indexedDocuments)
+    .where(and(indexedScope(scope, documentId), eq(indexedDocuments.indexVersion, version)))
+
+  return row
+}
+
+/**
+ * The chunk texts of one generation of a document, from another index
+ * version made with the same preprocessing, so a migration re-embeds them
+ * without downloading or reading the file again. Undefined when no such
+ * copy is stored.
+ */
+export async function storedTexts(
+  scope: ChunkScope,
+  documentId: string,
+  generation: number,
+  target: IndexVersion,
+): Promise<ChunkText[] | undefined> {
+  const [source] = await db()
+    .select({ version: indexedDocuments.indexVersion })
+    .from(indexedDocuments)
+    .innerJoin(indexVersions, eq(indexVersions.id, indexedDocuments.indexVersion))
+    .where(
+      and(
+        indexedScope(scope, documentId),
+        ne(indexedDocuments.indexVersion, target.id),
+        eq(indexedDocuments.generation, generation),
+        gt(indexedDocuments.chunks, 0),
+        eq(indexVersions.preprocessing, target.preprocessing),
+      ),
+    )
+    .orderBy(asc(indexedDocuments.indexVersion))
+    .limit(1)
+
+  if (source === undefined) {
+    return undefined
+  }
+
+  return db()
+    .select({
+      position: documentChunks.position,
+      page: documentChunks.page,
+      content: documentChunks.content,
+      tokenCount: documentChunks.tokenCount,
+    })
+    .from(documentChunks)
+    .where(and(scoped(scope, documentId, source.version), eq(documentChunks.generation, generation)))
+    .orderBy(asc(documentChunks.position))
+}
+
+/**
+ * Replace a document's chunks in one index version with those of one
+ * ingest generation. A lock per document serializes writers, and a newer
+ * stored generation wins, so an old job never overwrites a newer result,
+ * and a deleted document, request, or owner gets nothing saved. Other
+ * versions keep their copy. A version is registered as "building" on its
+ * first write; a retired one is refused. Every vector must have the
+ * version's length.
  */
 export async function replaceChunks(
   scope: ChunkScope,
   documentId: string,
   generation: number,
-  model: string,
+  version: IndexVersion,
   chunks: ChunkInput[],
 ): Promise<ReplaceResult> {
-  const dims = config.embeddingDims
+  const { dims } = version
 
   for (const chunk of chunks) {
     if (chunk.embedding.length !== dims) {
@@ -111,15 +197,34 @@ export async function replaceChunks(
   }
 
   return db().transaction(async (tx) => {
+    await lock(tx, INDEX_LOCK, true)
     await lock(tx, scope.ownerId, true)
     await lock(tx, scope.requestId, true)
     await lock(tx, documentId)
+
+    await tx
+      .insert(indexVersions)
+      .values({
+        id: version.id,
+        provider: version.provider,
+        model: version.model,
+        dims: version.dims,
+        preprocessing: version.preprocessing,
+        state: 'building',
+      })
+      .onConflictDoNothing()
+
+    const [stored] = await tx.select({ state: indexVersions.state }).from(indexVersions).where(eq(indexVersions.id, version.id))
+
+    if (stored?.state === 'retired') {
+      throw new ApiError('index_retired', 'This index version is retired.', 409)
+    }
 
     if (await outdated(tx, scope, documentId, generation)) {
       return 'superseded'
     }
 
-    await tx.delete(documentChunks).where(scoped(scope, documentId))
+    await tx.delete(documentChunks).where(scoped(scope, documentId, version.id))
 
     if (chunks.length > 0) {
       await tx.insert(documentChunks).values(
@@ -129,11 +234,20 @@ export async function replaceChunks(
           ownerId: scope.ownerId,
           requestId: scope.requestId,
           generation,
-          embeddingModel: model,
+          embeddingModel: embeddingModelName(version),
           embeddingDims: dims,
+          indexVersion: version.id,
         })),
       )
     }
+
+    await tx
+      .insert(indexedDocuments)
+      .values({ indexVersion: version.id, documentId, ownerId: scope.ownerId, requestId: scope.requestId, generation, chunks: chunks.length })
+      .onConflictDoUpdate({
+        target: [indexedDocuments.indexVersion, indexedDocuments.documentId],
+        set: { generation, chunks: chunks.length, updatedAt: new Date() },
+      })
 
     return 'replaced'
   })
@@ -145,10 +259,17 @@ const deleteColumns = {
   owner: documentChunks.ownerId,
 }
 
+const deleteIndexedColumns = {
+  document: indexedDocuments.documentId,
+  request: indexedDocuments.requestId,
+  owner: indexedDocuments.ownerId,
+}
+
 /**
- * Delete every chunk of a document, request, or owner, and remember the
- * id so an ingest still running for it saves nothing. Deleting an owner
- * also deletes their usage events. Safe to repeat.
+ * Delete every chunk of a document, request, or owner in every index
+ * version, and remember the id so an ingest still running for it saves
+ * nothing. Deleting an owner also deletes their usage events. Safe to
+ * repeat.
  */
 export async function deleteChunks(scope: DeletionScope, id: string): Promise<void> {
   await db().transaction(async (tx) => {
@@ -156,6 +277,7 @@ export async function deleteChunks(scope: DeletionScope, id: string): Promise<vo
 
     await tx.insert(deletions).values({ id, scope }).onConflictDoNothing()
     await tx.delete(documentChunks).where(eq(deleteColumns[scope], id))
+    await tx.delete(indexedDocuments).where(eq(deleteIndexedColumns[scope], id))
 
     if (scope === 'owner') {
       await tx.delete(usageEvents).where(eq(usageEvents.ownerId, id))
@@ -173,7 +295,8 @@ export interface SearchHit {
 
 export interface SearchOptions {
   documentIds: string[]
-  model: string
+  /** The index version to read, normally the active one. */
+  indexVersion: string
   limit: number
   /** Null keeps every chunk, however weak its match. */
   minSimilarity: number | null
@@ -232,8 +355,9 @@ async function rankInService(where: SQL | undefined, vectors: number[][]): Promi
 /**
  * Rank one request's chunks by cosine similarity to the question vectors;
  * a chunk scores by its closest one.
- * Only the given documents (the API's ready list) and chunks from the
- * current embedding model are read; hits below the floor, if any, are dropped.
+ * Only the given documents (the API's ready list) and chunks of one index
+ * version, with the question's vector length, are read; hits below the
+ * floor, if any, are dropped.
  */
 export async function searchChunks(scope: ChunkScope, vectors: number[][], options: SearchOptions): Promise<SearchHit[]> {
   const dims = vectors[0]?.length
@@ -246,7 +370,7 @@ export async function searchChunks(scope: ChunkScope, vectors: number[][], optio
     eq(documentChunks.ownerId, scope.ownerId),
     eq(documentChunks.requestId, scope.requestId),
     inArray(documentChunks.documentId, options.documentIds),
-    eq(documentChunks.embeddingModel, options.model),
+    eq(documentChunks.indexVersion, options.indexVersion),
     eq(documentChunks.embeddingDims, dims),
   )
 
@@ -269,4 +393,72 @@ export async function searchChunks(scope: ChunkScope, vectors: number[][], optio
   const hits = ranked.filter((hit) => minSimilarity === null || hit.score >= minSimilarity).slice(0, limit)
 
   return !options.includeOpening || opening === undefined || hits.includes(opening) ? hits : [...hits.slice(0, limit - 1), opening]
+}
+
+/**
+ * Not deleted: no row in ai_deletions for the document, request, or owner.
+ */
+function notDeleted() {
+  return notExists(
+    db()
+      .select({ id: deletions.id })
+      .from(deletions)
+      .where(
+        or(
+          eq(deletions.id, indexedDocuments.documentId),
+          eq(deletions.id, indexedDocuments.requestId),
+          eq(deletions.id, indexedDocuments.ownerId),
+        ),
+      ),
+  )
+}
+
+/**
+ * How many documents with chunks in one version, not deleted, are missing
+ * from another or stored there at an older generation. Zero means the
+ * other version covers everything the first one can answer from.
+ */
+export async function countMissing(query: Database | Transaction, from: string, to: string): Promise<number> {
+  const target = alias(indexedDocuments, 'target')
+
+  const [row] = await query
+    .select({ missing: count() })
+    .from(indexedDocuments)
+    .where(
+      and(
+        eq(indexedDocuments.indexVersion, from),
+        gt(indexedDocuments.chunks, 0),
+        notDeleted(),
+        notExists(
+          query
+            .select({ documentId: target.documentId })
+            .from(target)
+            .where(
+              and(
+                eq(target.indexVersion, to),
+                eq(target.documentId, indexedDocuments.documentId),
+                gte(target.generation, indexedDocuments.generation),
+              ),
+            ),
+        ),
+      ),
+    )
+
+  return row?.missing ?? 0
+}
+
+/** How many documents with chunks one index version holds, not deleted. */
+export async function countIndexed(version: string): Promise<number> {
+  const [row] = await db()
+    .select({ documents: count() })
+    .from(indexedDocuments)
+    .where(and(eq(indexedDocuments.indexVersion, version), gt(indexedDocuments.chunks, 0), notDeleted()))
+
+  return row?.documents ?? 0
+}
+
+/** Delete every chunk of one index version, as when it is pruned. */
+export async function deleteIndexChunks(tx: Transaction, version: string): Promise<void> {
+  await tx.delete(documentChunks).where(eq(documentChunks.indexVersion, version))
+  await tx.delete(indexedDocuments).where(eq(indexedDocuments.indexVersion, version))
 }

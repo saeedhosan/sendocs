@@ -21,6 +21,7 @@ issue #188
 - One saved conversation per file, which the AI uses to understand follow-up questions.
 - A clear "not found" reply instead of a guess.
 - Deleting chunks with their document or request.
+- Migrating the stored vectors when the embedding model, dimensions, or chunking change.
 - The internal AI service and how the API calls it.
 
 **Out of Scope**
@@ -95,8 +96,8 @@ Owner Downloads a Cited File Through Its Signed URL
 
 The two services never share a database. They talk only over HTTP.
 
-- **Laravel database** - `document_ingestions`, `assistant_questions`, `assistant_messages`, `ai_deletion_outbox`.
-- **AI database** (`sendocs_ai`) - `document_chunks`, `ai_usage_events`, `ai_deletions`.
+- **Laravel database** - `document_ingestions`, `document_reembeddings`, `assistant_questions`, `assistant_messages`, `ai_deletion_outbox`.
+- **AI database** (`sendocs_ai`) - `document_chunks`, `ai_index_versions`, `ai_indexed_documents`, `ai_usage_events`, `ai_deletions`.
 
 ### Laravel Database
 
@@ -111,7 +112,21 @@ The two services never share a database. They talk only over HTTP.
 | `generation`      | `INTEGER`     | `NOT NULL`, default 0              | Bumped on every dispatch; sent with each ingest call.               |
 | `lease_until`     | `TIMESTAMPTZ` | nullable                           | When the running job's claim expires.                               |
 | `embedding_model` | `VARCHAR 100` | nullable                           | Model the `ready` chunks were made with.                            |
+| `index_version`   | `VARCHAR 200` | nullable                           | Index version the ingest wrote; null for rows from before versions. |
 | `updated_at`      | `TIMESTAMPTZ` | `NOT NULL`                         | Last change.                                                        |
+
+**document_reembeddings**
+
+| Column          | Type          | Key / Constraint                   | Purpose                                                        |
+| --------------- | ------------- | ---------------------------------- | -------------------------------------------------------------- |
+| `document_id`   | `UUID`        | `PK`, `FK > documents.id`, cascade | The document being moved.                                      |
+| `index_version` | `VARCHAR 200` | `PK`                               | The index version it is written to.                            |
+| `status`        | `VARCHAR 20`  | `NOT NULL`                         | `pending`, `queued`, `processing`, `done`, `failed`.           |
+| `attempts`      | `SMALLINT`    | `NOT NULL`                         | Job attempts.                                                  |
+| `generation`    | `INTEGER`     | nullable                           | Ingestion generation the last attempt wrote.                   |
+| `lease_until`   | `TIMESTAMPTZ` | nullable                           | When a queued or running job's claim expires.                  |
+| `error_code`    | `VARCHAR 50`  | nullable                           | Why the last attempt failed.                                   |
+| `updated_at`    | `TIMESTAMPTZ` | `NOT NULL`                         | Last change.                                                   |
 
 **assistant_questions**
 
@@ -164,7 +179,33 @@ The two services never share a database. They talk only over HTTP.
 | `embedding`       | `REAL[]`      | `NOT NULL`       | Embedding vector.                |
 | `embedding_model` | `VARCHAR 100` | `NOT NULL`       | Model and version that made it.  |
 | `embedding_dims`  | `SMALLINT`    | `NOT NULL`       | Vector length, checked on write. |
+| `index_version`   | `VARCHAR 200` | `NOT NULL`       | Index version it belongs to.     |
 | `created_at`      | `TIMESTAMPTZ` | `NOT NULL`       | Ingestion time.                  |
+
+**ai_index_versions**
+
+| Column          | Type          | Key / Constraint  | Purpose                                                   |
+| --------------- | ------------- | ----------------- | --------------------------------------------------------- |
+| `id`            | `VARCHAR 200` | `PK`              | Such as `openai/text-embedding-3-small@1536/p1`.          |
+| `provider`      | `VARCHAR 50`  | `NOT NULL`        | Embedding provider.                                       |
+| `model`         | `VARCHAR 100` | `NOT NULL`        | Embedding model.                                          |
+| `dims`          | `SMALLINT`    | `NOT NULL`        | Vector length.                                            |
+| `preprocessing` | `SMALLINT`    | `NOT NULL`        | Extraction and chunking version.                          |
+| `state`         | `VARCHAR 20`  | `NOT NULL`, check | `building`, `active`, `retired`; at most one `active`.    |
+| `created_at`    | `TIMESTAMPTZ` | `NOT NULL`        | When it was first configured.                             |
+| `activated_at`  | `TIMESTAMPTZ` | nullable          | When it last became active.                               |
+
+**ai_indexed_documents**
+
+| Column          | Type          | Key / Constraint | Purpose                                           |
+| --------------- | ------------- | ---------------- | ------------------------------------------------- |
+| `index_version` | `VARCHAR 200` | `PK`             | The version.                                      |
+| `document_id`   | `UUID`        | `PK`             | A document stored in it, from the API.            |
+| `request_id`    | `UUID`        | `NOT NULL`       | Its request.                                      |
+| `owner_id`      | `UUID`        | `NOT NULL`       | Its owner.                                        |
+| `generation`    | `INTEGER`     | `NOT NULL`       | Ingest generation stored in this version.         |
+| `chunks`        | `INTEGER`     | `NOT NULL`       | Chunk count; 0 for an unsupported file.           |
+| `updated_at`    | `TIMESTAMPTZ` | `NOT NULL`       | Last write.                                       |
 
 **ai_usage_events**
 
@@ -197,7 +238,10 @@ The two services never share a database. They talk only over HTTP.
 - `assistant_questions (owner_id, created_at)` - monthly quota count
 - `assistant_messages (document_id, id)` - one file's conversation, newest first
 - `ai_deletion_outbox (next_attempt_at)` - scheduler retries
-- `document_chunks (document_id, position)` unique - one chunk set per document
+- `document_reembeddings (index_version, status)` - migration progress and dispatch
+- `document_chunks (index_version, document_id, position)` unique - one chunk set per document and version
+- `ai_index_versions (state)` unique where `active` - one active index
+- `ai_indexed_documents (owner_id, request_id)` and `(document_id)` - deletes
 - `document_chunks (owner_id, request_id)` - scoped search
 - `ai_usage_events (owner_id, created_at)` - per-owner usage and deletion
 - `ai_usage_events (created_at)` - purging
@@ -282,15 +326,19 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 
 | Endpoint                    | Payload                                                                                   | Response                                                        |
 | --------------------------- | ----------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
-| `POST /v1/ingest`           | `documentId`, `requestId`, `ownerId`, `generation`, `mimeType`, `downloadUrl`, `maxBytes` | `{ status: ready \| unsupported \| superseded, chunks, model }` |
+| `POST /v1/ingest`           | `documentId`, `requestId`, `ownerId`, `generation`, `mimeType`, `downloadUrl`, `maxBytes`, `indexVersion?` | `{ status: ready \| unsupported \| superseded, chunks, model, indexVersion }` |
 | `POST /v1/answer`           | `requestId`, `ownerId`, `documentIds`, `question`, `history`                              | `text/event-stream`, citations by `documentId`                  |
 | `DELETE /v1/documents/{id}` | none                                                                                      | `204`, idempotent                                               |
 | `DELETE /v1/requests/{id}`  | none                                                                                      | `204`, idempotent                                               |
 | `DELETE /v1/owners/{id}`    | none                                                                                      | `204`, chunks and usage events                                  |
+| `GET /v1/index`             | none                                                                                      | `{ active, target, migrating, documents: { active, target, missing } }` |
+| `POST /v1/index/activate`   | `indexVersion`                                                                            | `{ active, target }`; `409 index_incomplete` until complete     |
+| `POST /v1/index/prune`      | `indexVersion`                                                                            | `204`; `409 index_in_use` unless retired                        |
 | `GET /health`               | none                                                                                      | `200`                                                           |
 
 - `documentIds` lists only explicitly enabled documents in the request whose ingestion status is `ready`, resolved by the API.
 - `superseded` means the document, request, or owner was deleted, or a newer generation is stored; the API leaves the ingestion row alone.
+- Without `indexVersion` an ingest writes the active index; a migration names the version it builds, and a retired one is refused with `409 index_retired`.
 - Errors use the shared envelope: `401 unauthenticated`, `422 validation_failed` or `download_refused`.
 - `502 download_failed` and `503 ai_unavailable` are retried by the job.
 
@@ -309,6 +357,8 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 - **AiServiceClient** - `ingest(...)`, `answer(...)`, and the three `delete` calls.
 - **AiDeletionOutbox** - Records deletes and retries them every minute until `204`.
 - **IngestDocumentJob** - Runs on the `ai` queue; `failed()` marks the ingestion `failed`.
+- **AiIndexMigration** - Plans, dispatches, and retries re-embedding, then asks the AI service to switch.
+- **ReembedDocumentJob** - Writes one ready document into the version being built.
 - **CitationMapper** - Maps `documentId` to item label and file name.
 
 **AI Service (TypeScript)**
@@ -316,7 +366,8 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 - **Models** - Builds the embedding and chat models from `config/ai.ts` with the AI SDK.
 - **Extractor** - `extract(stream, mimeType): Promise<Page[]>`
 - **Chunker** - `chunk(pages): Chunk[]`
-- **ChunkStore** - `replaceChunks(scope, documentId, generation, model, chunks)`, `searchChunks(scope, vector, options)`
+- **ChunkStore** - `replaceChunks(scope, documentId, generation, version, chunks)`, `searchChunks(scope, vector, options)`
+- **IndexVersions** - `syncIndexVersions()`, `activateIndexVersion(id)`, `pruneIndexVersion(id)`: which version serves, which is built.
 - **Retriever** - `retrieve({ ownerId, requestId, documentIds, question, history })`: embed, then search.
 - **Conversation** - `recentTurns(history)`, `searchTexts(question, history)`
 - **Answerer** - `answer(question, hits, signal, ..., history)`: builds the prompt, streams events.
@@ -335,6 +386,7 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 - Keys are per provider, such as `OPENAI_API_KEY` and `GEMINI_API_KEY`.
 - `AI_CHAT_MODEL` and `AI_EMBEDDING_MODEL` override each provider's small default models.
 - `AI_EMBEDDING_DIMS` (default 1536) is the vector length requested from the provider.
+- Changing the embedding provider, model, or dimensions, or `chunks.version`, starts an index migration.
 - OpenAI `store` is off, so answers built from client files are not kept by OpenAI.
 
 **Ingestion**
@@ -407,13 +459,31 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 - On timeout, crash, or bad output the file is `unsupported`; the service keeps running.
 - The `ai` container runs non-root with memory and CPU limits in `compose.yaml`.
 
-**Embedding Model Change**
+**Index Versions and Migrations**
 
-- A vector whose length differs from `AI_EMBEDDING_DIMS` is rejected on write.
-- Search reads only chunks made by the current `AI_EMBEDDING_MODEL`.
-- Every minute the scheduler marks `ready` rows from another model `stale`.
-- It then dispatches `stale` rows 100 at a time.
-- The file's row shows it is being prepared until re-embedding is done.
+- An index version is the embedding provider, model, vector length, and `chunks.version` (bumped when extraction or chunking changes).
+- Every chunk belongs to one version; search reads only the active version, so vectors of two versions are never ranked together.
+- A vector whose length differs from its version's is rejected on write.
+- The configured version is the target. On a new install it becomes active at once.
+- When the target differs from the active version, it is `building`: the active one keeps serving search and normal ingests, with its own model.
+- So the old model's provider key must stay configured until the switch.
+- **Plan:** every minute `ai:index:migrate` adds a `pending` `document_reembeddings` row for each `ready` document the target lacks.
+- A finished row whose ingestion has a newer generation is planned again.
+- **Dispatch:** it queues `ReembedDocumentJob`s, at most 100 in flight, each with a 15-minute lease.
+- **Write:** the job sends the ingestion's current generation with `indexVersion`; it never changes the ingestion row.
+- A version already holding that generation is left as it is, so retries and repeats are free.
+- With the same `chunks.version`, the stored chunk text is re-embedded without downloading or reading the file again.
+- **Retry:** a failed job or an expired lease goes back to `pending`; after 3 attempts the row is `failed`.
+- Re-embedding counts toward the daily budgets; when they are spent, rows wait as `pending` without using an attempt.
+- `ai:index:migrate --retry-failed` tries failed rows again; `ai:index:status` shows the versions and counts.
+- **Switch:** once every ready document is `done` and no ingest is writing, the API calls `POST /v1/index/activate`.
+- The AI service checks, under a lock every write holds shared, that the target holds every document with chunks in the active version at the same or a newer generation, ignoring deleted ones.
+- If so it retires the active version and activates the target in one transaction; otherwise `409 index_incomplete` and search stays on the old version.
+- A write to the retired version is refused, so an ingest that was running retries into the new one.
+- **Switch back:** retired versions keep their chunks. Configuring the old settings again makes it the target; unchanged files are already there, so only files changed since are re-embedded.
+- `ai:index:prune {version}` deletes a retired version's chunks once a switch back is no longer wanted.
+- A settings change mid-migration retires the unfinished version; its unfinished rows are dropped.
+- With the target active, a ready row from before versions (`index_version` null) is checked once, which also repairs files whose chunks a past model change left unsearchable.
 
 **Asking**
 
@@ -440,7 +510,7 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 
 **Retrieval**
 
-- The question is embedded with the current embedding model.
+- The question is embedded with the model of the active index version.
 - A follow-up is embedded twice: alone, and after the two questions before it.
 - A chunk scores by the closer of the two, so "and in May?" still finds the right page.
 - Only chunks matching owner, request, and `documentIds` are ranked, by cosine similarity; the top 8 are kept.
@@ -450,7 +520,7 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 - With one file, its first chunk and best matches always go to the chat model.
 - With several files, hits below a similarity floor are dropped; none left means "not found".
 - The floor is `AI_MIN_SIMILARITY` (default 0.70), tuned against real questions per embedding model.
-- Chunks from another embedding model or of another vector length are never ranked.
+- Chunks from another index version or of another vector length are never ranked.
 
 **Optional: pgvector**
 
@@ -661,7 +731,7 @@ Every AI call is measured, never its content.
 - Models are faked with the AI SDK's mock models.
 - A long conversation drops its oldest exchanges first; follow-ups search with the questions before them.
 - Excerpts containing delimiter text or fake citations are escaped in the prompt.
-- Vectors of the wrong length are rejected; chunks from another model are never searched.
+- Vectors of the wrong length are rejected; chunks from another index version are never searched.
 - Download refuses other hosts and redirects; oversized and zip-bomb files hit their limits.
 
 **Feature Tests (Pest)**
@@ -681,6 +751,7 @@ Every AI call is measured, never its content.
 - Answered, not-found, and interrupted questions are saved, encrypted, and returned to their owner only.
 - History holds only this file's completed exchanges; deleting the file, request, or account deletes them.
 - Clearing removes one file's conversation and leaves the quota count.
+- Index migration plans ready documents only, resumes without redoing finished ones, retries, fails after 3 attempts, and switches only when complete.
 
 **Feature Tests (Vitest, AI database)**
 
@@ -689,6 +760,7 @@ Every AI call is measured, never its content.
 - A request without an owner id is rejected before any query runs.
 - An older `generation` never replaces newer chunks.
 - Delete endpoints remove the right rows and succeed when repeated.
+- An index migration keeps the old index serving, refuses an incomplete switch, switches atomically, and switches back without re-embedding.
 
 **End-to-End Tests (Playwright)**
 

@@ -144,3 +144,49 @@ test('rejects an answer response that is not an event stream', function (): void
         'question'    => 'What is the invoice total?',
     ]))->toThrow(ApiException::class, 'The AI service is temporarily unavailable.');
 });
+
+test('reads the index versions and switches and prunes them', function (): void {
+    Http::fake([
+        'http://ai:3001/v1/index' => Http::response([
+            'active'    => ['id' => 'old@1536/p1'],
+            'target'    => ['id' => 'new@1536/p1'],
+            'migrating' => true,
+            'documents' => ['active' => 2, 'target' => 1, 'missing' => 1],
+        ]),
+        'http://ai:3001/v1/index/activate' => Http::response(['active' => ['id' => 'new@1536/p1']]),
+        'http://ai:3001/v1/index/prune'    => Http::response(null, 204),
+    ]);
+
+    $client = app(AiServiceClient::class);
+
+    expect($client->index())->toMatchArray(['active' => ['id' => 'old@1536/p1'], 'migrating' => true]);
+
+    $client->activateIndex('new@1536/p1');
+    $client->pruneIndex('old@1536/p1');
+
+    Http::assertSent(fn (Request $request): bool => $request->url() === 'http://ai:3001/v1/index/activate'
+        && $request->data()                                         === ['indexVersion' => 'new@1536/p1']
+        && $request->hasHeader('Authorization', 'Bearer test-service-token'));
+    Http::assertSent(fn (Request $request): bool => $request->url() === 'http://ai:3001/v1/index/prune');
+});
+
+test('keeps the service code of a refused switch', function (): void {
+    Http::fake(['*' => Http::response([
+        'error' => ['code' => 'index_incomplete', 'message' => 'Not yet.', 'details' => ['missing' => 4]],
+    ], 409)]);
+
+    try {
+        app(AiServiceClient::class)->activateIndex('new@1536/p1');
+        $this->fail('Expected the switch to be refused.');
+    } catch (ApiException $apiException) {
+        expect($apiException->errorCode)->toBe('index_incomplete')
+            ->and($apiException->status)->toBe(409)
+            ->and($apiException->details)->toBe(['missing' => 4]);
+    }
+});
+
+test('treats an index response without versions as unavailable', function (): void {
+    Http::fake(['*' => Http::response(['active' => null])]);
+
+    expect(fn () => app(AiServiceClient::class)->index())->toThrow(ApiException::class, 'temporarily unavailable');
+});

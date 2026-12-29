@@ -10,9 +10,11 @@ import postgres from 'postgres'
 import config from '../../config/database.js'
 import { deletions } from '../models/deletion.js'
 import { documentChunks } from '../models/document-chunk.js'
+import { indexVersions } from '../models/index-version.js'
+import { indexedDocuments } from '../models/indexed-document.js'
 import { usageEvents } from '../models/usage-event.js'
 
-const schema = { deletions, documentChunks, usageEvents }
+const schema = { deletions, documentChunks, indexVersions, indexedDocuments, usageEvents }
 
 export type Database = PgDatabase<PgQueryResultHKT, typeof schema>
 

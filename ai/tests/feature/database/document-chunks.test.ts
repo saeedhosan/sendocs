@@ -21,6 +21,7 @@ function chunk(overrides: Partial<NewDocumentChunk> = {}): NewDocumentChunk {
     embedding: [0.1, 0.2, 0.3],
     embeddingModel: 'test-embedding',
     embeddingDims: 3,
+    indexVersion: 'test/test-embedding@3/p1',
     ...overrides,
   }
 }

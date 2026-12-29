@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify'
 
 import { answer } from '../app/http/controllers/answer-controller.js'
 import { deleteDocument, deleteOwner, deleteRequest } from '../app/http/controllers/delete-controller.js'
+import { activateIndex, pruneIndex, showIndex } from '../app/http/controllers/index-controller.js'
 import { ingest } from '../app/http/controllers/ingest-controller.js'
 import { verifyServiceToken } from '../app/http/middleware/service-token.js'
 
@@ -18,6 +19,9 @@ export function v1Routes(app: FastifyInstance): void {
       v1.delete('/documents/:id', deleteDocument)
       v1.delete('/requests/:id', deleteRequest)
       v1.delete('/owners/:id', deleteOwner)
+      v1.get('/index', showIndex)
+      v1.post('/index/activate', activateIndex)
+      v1.post('/index/prune', pruneIndex)
 
       return Promise.resolve()
     },

@@ -14,7 +14,8 @@ import {
 /**
  * One chunk of a document's text, with its embedding. Ids come from the API;
  * there are no foreign keys to the API's database. Every query must be scoped
- * to one owner and request; the AI service enforces that in one place.
+ * to one owner and request; the AI service enforces that in one place. A
+ * document has one copy per index version it is stored in.
  */
 export const documentChunks = pgTable(
   'document_chunks',
@@ -31,10 +32,15 @@ export const documentChunks = pgTable(
     embedding: real('embedding').array().notNull(),
     embeddingModel: varchar('embedding_model', { length: 100 }).notNull(),
     embeddingDims: smallint('embedding_dims').notNull(),
+    indexVersion: varchar('index_version', { length: 200 }).notNull(),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
-    uniqueIndex('document_chunks_document_id_position_unique').on(table.documentId, table.position),
+    uniqueIndex('document_chunks_index_version_document_id_position_unique').on(
+      table.indexVersion,
+      table.documentId,
+      table.position,
+    ),
     index('document_chunks_owner_id_request_id_index').on(table.ownerId, table.requestId),
   ],
 )
