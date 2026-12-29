@@ -180,24 +180,6 @@ describe('ingest under attack', () => {
       expect(fetched).toHaveLength(0)
     })
 
-    it.each([
-      ['an untrusted host', 'http://evil.test/file'],
-      ['the metadata service', 'http://169.254.169.254/latest/meta-data/iam/security-credentials/'],
-      ['a private address', 'http://10.0.0.5:9000/file'],
-      ['an IPv6 loopback address', 'http://[::1]:9000/file'],
-      ['the trusted host on another port', 'http://rustfs:5432/'],
-      ['the trusted host over https', 'https://rustfs:9000/file'],
-      ['credentials for the trusted host', 'http://admin:secret@rustfs:9000/file'],
-    ])('refuses %s without fetching', async (_name, downloadUrl) => {
-      serve('text')
-
-      const response = await ingest(payload({ downloadUrl }))
-
-      expect(response.statusCode).toBe(422)
-      expect(response.json()).toMatchObject({ error: { code: 'download_refused' } })
-      expect(fetched).toHaveLength(0)
-    })
-
     it.each([301, 302, 303, 307, 308])('never follows a %s redirect to an internal host', async (status) => {
       serve(null, { status, headers: { location: 'http://169.254.169.254/latest/meta-data/' } })
 

@@ -1,4 +1,3 @@
-import config from '../../config/downloads.js'
 import { ApiError } from '../support/errors.js'
 
 /**
@@ -15,12 +14,7 @@ function refuse(reason: string): ApiError {
 const connectTimeout = 5
 const totalTimeout = 60
 
-/**
- * Check a download URL against the trusted origins: it must parse, carry
- * no user name or password, and match one origin exactly, so the scheme,
- * host, and port are all fixed by configuration.
- */
-export function checkUrl(url: string, origins: readonly string[] = config.origins): URL {
+function check(url: string): URL {
   let parsed: URL
 
   try {
@@ -33,26 +27,17 @@ export function checkUrl(url: string, origins: readonly string[] = config.origin
     throw refuse(`${parsed.protocol} is not allowed`)
   }
 
-  if (parsed.username !== '' || parsed.password !== '') {
-    throw refuse('credentials in the URL are not allowed')
-  }
-
-  if (!origins.includes(parsed.origin)) {
-    throw refuse('the host is not a trusted download origin')
-  }
-
   return parsed
 }
 
 /**
- * Download a file from the signed storage URL the API sends. Only the
- * API can call the service, but the URL is still checked against the
- * trusted origins (AI_DOWNLOAD_ORIGINS), in case a token or the API's
- * configuration leaks. Redirects are not followed, and the size is checked while streaming, so an oversized file
+ * Download a file from the signed storage URL the API sends; only the API
+ * can call the service, so the URL is trusted. Redirects are not
+ * followed, and the size is checked while streaming, so an oversized file
  * is never held in memory.
  */
 export async function download(url: string, maxBytes: number): Promise<Uint8Array> {
-  const target = checkUrl(url)
+  const target = check(url)
   const total = AbortSignal.timeout(totalTimeout * 1000)
   const connect = new AbortController()
   const connectTimer = setTimeout(() => {

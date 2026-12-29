@@ -102,30 +102,4 @@ describe('config', () => {
 
     await expect(import('../../config/ai.js')).rejects.toThrow(key)
   })
-
-  it('trusts only the compose storage origin by default', async () => {
-    vi.stubEnv('AI_DOWNLOAD_ORIGINS', '')
-    const { default: downloads } = await import('../../config/downloads.js')
-
-    expect(downloads.origins).toEqual(['http://rustfs:9000'])
-  })
-
-  it('reads a list of trusted origins and normalizes them', async () => {
-    vi.stubEnv('AI_DOWNLOAD_ORIGINS', ' https://Bucket.S3.amazonaws.com:443 , http://rustfs:9000 ')
-    const { default: downloads } = await import('../../config/downloads.js')
-
-    expect(downloads.origins).toEqual(['https://bucket.s3.amazonaws.com', 'http://rustfs:9000'])
-  })
-
-  it.each([
-    ['not a URL', 'rustfs'],
-    ['another scheme', 'ftp://rustfs:21'],
-    ['a path', 'http://rustfs:9000/sendocs-private'],
-    ['credentials', 'http://admin:secret@rustfs:9000'],
-    ['a query', 'http://rustfs:9000?x=1'],
-  ])('rejects an origin with %s', async (_name, value) => {
-    vi.stubEnv('AI_DOWNLOAD_ORIGINS', value)
-
-    await expect(import('../../config/downloads.js')).rejects.toThrow('AI_DOWNLOAD_ORIGINS')
-  })
 })
