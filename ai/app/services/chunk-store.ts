@@ -1,5 +1,5 @@
 import { cosineSimilarity } from 'ai'
-import { and, eq, gt, inArray, sql } from 'drizzle-orm'
+import { type SQL, and, desc, eq, gt, inArray, sql } from 'drizzle-orm'
 
 import config from '../../config/ai.js'
 import { type DeletionScope, deletions } from '../models/deletion.js'
@@ -182,6 +182,54 @@ export interface SearchOptions {
 }
 
 /**
+ * pgvector is optional: hosts without it, such as shared hosting, rank in
+ * this service instead. Checked on every search, so an administrator can
+ * run CREATE EXTENSION at any time without a restart.
+ */
+async function hasPgvector(): Promise<boolean> {
+  const found = await db().select({ found: sql`1` }).from(sql`pg_extension`).where(sql`extname = 'vector'`)
+
+  return found.length > 0
+}
+
+const hitColumns = {
+  documentId: documentChunks.documentId,
+  page: documentChunks.page,
+  position: documentChunks.position,
+  content: documentChunks.content,
+}
+
+/** Equal scores go oldest document first, then in document order. */
+const tieOrder = [documentChunks.createdAt, documentChunks.documentId, documentChunks.position]
+
+/** The best matches first. */
+async function rankInDatabase(where: SQL | undefined, vectors: number[][], limit: number): Promise<SearchHit[]> {
+  const distances = vectors.map((vector) => sql`${documentChunks.embedding}::vector <=> ${JSON.stringify(vector)}::vector`)
+  // The distance to an all-zero vector is NaN; score it 0, like cosineSimilarity.
+  const score = sql<number>`1 - coalesce(nullif(least(${sql.join(distances, sql`, `)}), 'NaN'), 1)`.mapWith(Number).as('score')
+
+  return db()
+    .select({ ...hitColumns, score })
+    .from(documentChunks)
+    .where(where)
+    .orderBy(desc(score), ...tieOrder)
+    .limit(limit)
+}
+
+/** The same ranking without pgvector: reads every matching chunk. */
+async function rankInService(where: SQL | undefined, vectors: number[][]): Promise<SearchHit[]> {
+  const rows = await db()
+    .select({ ...hitColumns, embedding: documentChunks.embedding })
+    .from(documentChunks)
+    .where(where)
+    .orderBy(...tieOrder)
+
+  return rows
+    .map(({ embedding, ...row }) => ({ ...row, score: Math.max(...vectors.map((vector) => cosineSimilarity(vector, embedding))) }))
+    .sort((a, b) => b.score - a.score)
+}
+
+/**
  * Rank one request's chunks by cosine similarity to the question vectors;
  * a chunk scores by its closest one.
  * Only the given documents (the API's ready list) and chunks from the
@@ -194,31 +242,31 @@ export async function searchChunks(scope: ChunkScope, vectors: number[][], optio
     return []
   }
 
-  const rows = await db()
-    .select({
-      documentId: documentChunks.documentId,
-      page: documentChunks.page,
-      position: documentChunks.position,
-      content: documentChunks.content,
-      embedding: documentChunks.embedding,
-    })
-    .from(documentChunks)
-    .where(
-      and(
-        eq(documentChunks.ownerId, scope.ownerId),
-        eq(documentChunks.requestId, scope.requestId),
-        inArray(documentChunks.documentId, options.documentIds),
-        eq(documentChunks.embeddingModel, options.model),
-        eq(documentChunks.embeddingDims, dims),
-      ),
-    )
+  const where = and(
+    eq(documentChunks.ownerId, scope.ownerId),
+    eq(documentChunks.requestId, scope.requestId),
+    inArray(documentChunks.documentId, options.documentIds),
+    eq(documentChunks.embeddingModel, options.model),
+    eq(documentChunks.embeddingDims, dims),
+  )
 
   const { limit, minSimilarity } = options
-  const ranked = rows
-    .map(({ embedding, ...row }) => ({ ...row, score: Math.max(...vectors.map((vector) => cosineSimilarity(vector, embedding))) }))
-    .sort((a, b) => b.score - a.score)
-  const hits = ranked.filter((hit) => minSimilarity === null || hit.score >= minSimilarity).slice(0, limit)
-  const opening = options.includeOpening ? ranked.find((hit) => hit.position === 1) : undefined
+  let ranked: SearchHit[]
+  let opening: SearchHit | undefined
 
-  return opening === undefined || hits.includes(opening) ? hits : [...hits.slice(0, limit - 1), opening]
+  if (await hasPgvector()) {
+    ranked = await rankInDatabase(where, vectors, limit)
+    opening = ranked.find((hit) => hit.position === 1)
+
+    if (options.includeOpening && opening === undefined) {
+      opening = (await rankInDatabase(and(where, eq(documentChunks.position, 1)), vectors, 1))[0]
+    }
+  } else {
+    ranked = await rankInService(where, vectors)
+    opening = ranked.find((hit) => hit.position === 1)
+  }
+
+  const hits = ranked.filter((hit) => minSimilarity === null || hit.score >= minSimilarity).slice(0, limit)
+
+  return !options.includeOpening || opening === undefined || hits.includes(opening) ? hits : [...hits.slice(0, limit - 1), opening]
 }

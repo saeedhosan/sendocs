@@ -1,4 +1,5 @@
 import { PGlite } from '@electric-sql/pglite'
+import { vector } from '@electric-sql/pglite-pgvector'
 import type { PgDatabase, PgQueryResultHKT } from 'drizzle-orm/pg-core'
 import { drizzle as drizzlePglite } from 'drizzle-orm/pglite'
 import { migrate as migratePglite } from 'drizzle-orm/pglite/migrator'
@@ -27,7 +28,8 @@ function connect(): Connection {
   const migrationsFolder = config.migrations.folder
 
   if (config.default === 'pglite') {
-    const client = new PGlite(config.connections.pglite.dataDir)
+    // Makes pgvector available; it is off until CREATE EXTENSION, as on a server.
+    const client = new PGlite(config.connections.pglite.dataDir, { extensions: { vector } })
     const database = drizzlePglite({ client, schema })
 
     return {
