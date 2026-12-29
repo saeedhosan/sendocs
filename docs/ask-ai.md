@@ -337,6 +337,9 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 | `POST /v1/index/prune`      | `indexVersion`                                                                            | `204`; `409 index_in_use` unless retired                        |
 | `GET /health`               | none                                                                                      | `200`                                                           |
 
+- Ingest takes the file itself as an `application/octet-stream` body, with the other fields (no `downloadUrl`) in the query.
+- That body is refused with `413 payload_too_large` above `AI_INGEST_MAX_BYTES` (the largest plan's limit, subscription.md); a file over `maxBytes` is `unsupported`.
+- A JSON body with `downloadUrl` is still accepted until the API sends every file itself.
 - `documentIds` lists only explicitly enabled documents in the request whose ingestion status is `ready`, resolved by the API.
 - `superseded` means the document, request, or owner was deleted, or a newer generation is stored; the API leaves the ingestion row alone.
 - Without `indexVersion` an ingest writes the active index; a migration names the version it builds, and a retired one is refused with `409 index_retired`.

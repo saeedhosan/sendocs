@@ -64,4 +64,18 @@ export default {
   */
 
   serviceToken: env('AI_SERVICE_TOKEN', ''),
+
+  /*
+  |--------------------------------------------------------------------------
+  | Largest Ingested File
+  |--------------------------------------------------------------------------
+  |
+  | The API sends each file in the body of POST /v1/ingest. A body above
+  | this many bytes is refused with 413 before it is read. It is the
+  | largest plan's file-size limit (subscription.md); the plan limit of
+  | each owner is checked again against the "maxBytes" the API sends.
+  |
+  */
+
+  ingestMaxBytes: env('AI_INGEST_MAX_BYTES', 50 * 1024 * 1024),
 }
