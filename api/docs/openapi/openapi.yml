@@ -64,6 +64,10 @@ tags:
     description: Update or delete the owner's account and read plan usage.
   - name: Billing
     description: Start checkout, open the Stripe Customer Portal, and receive Stripe webhooks.
+  - name: Connected Apps
+    description: |
+      Approve an AI app that connects over MCP. The OAuth and MCP endpoints themselves follow
+      their own standards and are described at `/.well-known/oauth-authorization-server`.
   - name: Contact
     description: Send a message from the public contact form.
 
@@ -129,6 +133,9 @@ paths:
     $ref: "./billing.yml#/paths/~1api~1v1~1billing~1portal"
   /api/v1/billing/webhooks/stripe:
     $ref: "./billing.yml#/paths/~1api~1v1~1billing~1webhooks~1stripe"
+
+  /api/v1/mcp/authorization:
+    $ref: "./mcp.yml#/paths/~1api~1v1~1mcp~1authorization"
 
   /api/v1/contact:
     $ref: "./contact.yml#/paths/~1api~1v1~1contact"

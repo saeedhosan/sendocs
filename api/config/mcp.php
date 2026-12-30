@@ -16,4 +16,18 @@ return [
 
     'enabled' => (bool) env('MCP_ENABLED', false),
 
+    /*
+    |--------------------------------------------------------------------------
+    | Redirect URIs
+    |--------------------------------------------------------------------------
+    |
+    | Where a registered app may receive its authorization code: any HTTPS
+    | address, this computer over HTTP, or a listed desktop app's own scheme.
+    |
+    */
+
+    'redirect_domains' => ['https://', 'http://localhost'],
+
+    'custom_schemes' => ['cursor', 'vscode'],
+
 ];

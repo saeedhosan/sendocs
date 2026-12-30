@@ -57,6 +57,8 @@ it('refuses a token that cannot be used', function (Closure $token): void {
 ]);
 
 it('refuses a token without the MCP scope', function (): void {
+    Passport::defaultScopes('');
+
     postMcp('ping', token: mcpTokenFor($this->owner, scopes: []))
         ->assertForbidden()
         ->assertJsonPath('error.code', 'forbidden');
