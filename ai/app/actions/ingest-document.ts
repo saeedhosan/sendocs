@@ -5,8 +5,9 @@ import { embeddingFor } from '../providers/ai.js'
 import { checkBudget } from '../services/budget.js'
 import { chunk, type Page } from '../services/chunker.js'
 import type { IngestRequest } from '../http/validators/ingest.js'
-import { type ChunkText, indexedCopy, isOutdated, replaceChunks } from '../services/chunk-store.js'
+import { type ChunkText, indexedCopy, isOutdated, keepChunks, replaceChunks } from '../services/chunk-store.js'
 import { writableIndexVersion } from '../services/index-versions.js'
+import { type IngestOutcome, finishIngestion, finishReading, settleIngestion, startIngestion } from '../services/ingestions.js'
 import { type IndexVersion, embeddingModelName } from '../support/index-version.js'
 import { extract } from '../services/extractor.js'
 import { readScan } from '../services/scan-reader.js'
@@ -92,9 +93,11 @@ async function readChunks(input: IngestInput, logger?: FastifyBaseLogger, correl
  * a newer generation is stored: checked before reading the file, before
  * reading a scan, before embedding, and again when saving.
  *
- * A migration is safe to repeat: a version that already holds this
- * generation is left as it is. A migration sends the file here only after
- * POST /v1/reembed answered "file_needed".
+ * Safe to repeat: a version that already holds this file's chunks keeps
+ * them, a run that failed after reading the file resumes with the texts it
+ * read, and a second call while one is running is refused with `409
+ * ingest_running`. A migration sends the file here only after POST
+ * /v1/reembed answered "file_needed".
  */
 export async function ingestDocument(input: IngestInput, logger?: FastifyBaseLogger, correlationId?: string): Promise<IngestResult> {
   const version = await writableIndexVersion(input.indexVersion)
@@ -106,37 +109,83 @@ export async function ingestDocument(input: IngestInput, logger?: FastifyBaseLog
     return result('superseded')
   }
 
-  if (input.indexVersion !== undefined) {
-    const copy = await indexedCopy(scope, input.documentId, version.id)
+  const copy = await indexedCopy(scope, input.documentId, version.id)
 
-    if (copy !== undefined && copy.generation >= input.generation) {
-      return result(copy.chunks > 0 ? 'ready' : 'unsupported', copy.chunks)
+  if (copy !== undefined && copy.generation >= input.generation) {
+    const status = copy.chunks > 0 ? 'ready' : 'unsupported'
+    await settleIngestion(input.documentId, version, status)
+
+    return result(status, copy.chunks)
+  }
+
+  // A retry of an unsupported file reads it again; stored chunks are kept.
+  if (copy !== undefined && copy.chunks > 0 && copy.checksum === input.checksum) {
+    if ((await keepChunks(scope, input.documentId, input.generation, version)) === 'superseded') {
+      return result('superseded')
     }
+
+    await settleIngestion(input.documentId, version, 'ready')
+
+    return result('ready', copy.chunks)
   }
 
   await checkBudget(input.ownerId)
 
-  const chunks = await readChunks(input, logger, correlationId)
-  const texts = chunks ?? []
+  const run = await startIngestion(input, version)
 
-  if (texts.length > 0 && (await isOutdated(scope, input.documentId, input.generation))) {
+  if (run === 'superseded') {
     return result('superseded')
   }
 
-  const vectors = await embed(texts.map((item) => item.content), version, input, logger, correlationId)
+  const finish = (outcome: IngestOutcome): Promise<void> => finishIngestion(input, version, run.attempt, outcome, logger, correlationId)
+  let started = performance.now()
+  const elapsed = (): number => Math.round(performance.now() - started)
+  let reading = run.texts === null
 
-  const saved = await replaceChunks(
-    scope,
-    input.documentId,
-    input.generation,
-    version,
-    texts.map((item, index) => ({ ...item, embedding: vectors[index] ?? [] })),
-    input.checksum,
-  )
+  try {
+    const chunks = run.texts ?? (await readChunks(input, logger, correlationId))
 
-  if (saved === 'superseded') {
-    return result('superseded')
+    if (chunks === null) {
+      const saved = await replaceChunks(scope, input.documentId, input.generation, version, [], input.checksum)
+      const status = saved === 'superseded' ? 'superseded' : 'unsupported'
+      await finish({ status, readMs: elapsed() })
+
+      return result(status)
+    }
+
+    if (reading) {
+      await finishReading(input, version, run.attempt, chunks, elapsed())
+      reading = false
+      started = performance.now()
+    }
+
+    if (await isOutdated(scope, input.documentId, input.generation)) {
+      await finish({ status: 'superseded' })
+
+      return result('superseded')
+    }
+
+    const vectors = await embed(chunks.map((item) => item.content), version, input, logger, correlationId)
+
+    const saved = await replaceChunks(
+      scope,
+      input.documentId,
+      input.generation,
+      version,
+      chunks.map((item, index) => ({ ...item, embedding: vectors[index] ?? [] })),
+      input.checksum,
+    )
+    const status = saved === 'superseded' ? 'superseded' : 'ready'
+    await finish({ status, embedMs: elapsed() })
+
+    return result(status, status === 'ready' ? chunks.length : 0)
+  } catch (error) {
+    await finish({
+      status: 'failed',
+      errorCode: error instanceof ApiError ? error.code : 'internal_error',
+      ...(reading ? { readMs: elapsed() } : { embedMs: elapsed() }),
+    })
+
+    throw error
   }
-
-  return result(chunks === null ? 'unsupported' : 'ready', texts.length)
 }

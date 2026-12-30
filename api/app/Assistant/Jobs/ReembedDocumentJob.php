@@ -159,12 +159,13 @@ final class ReembedDocumentJob implements ShouldQueue
                 return;
             }
 
-            if ($apiException->errorCode === 'ai_budget_exceeded') {
-                // Today's AI budget is spent: wait for tomorrow without using an attempt.
+            if (in_array($apiException->errorCode, ['ai_budget_exceeded', 'ingest_running'], true)) {
+                // Today's AI budget is spent, or an earlier call still runs
+                // there: wait without using an attempt.
                 $this->row()->where('status', 'processing')->update([
                     'status'      => 'pending',
                     'attempts'    => $claim['attempt'] - 1,
-                    'error_code'  => 'ai_budget_exceeded',
+                    'error_code'  => $apiException->errorCode,
                     'lease_until' => null,
                     'updated_at'  => now(),
                 ]);

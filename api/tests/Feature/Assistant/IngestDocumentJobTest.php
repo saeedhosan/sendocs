@@ -153,7 +153,7 @@ test('keeps a failed ingestion pending until the last attempt marks it failed', 
     $ingestion = DB::table('document_ingestions')->where('document_id', $document->getKey())->first();
 
     expect($ingestion->status)->toBe($expectedStatus)
-        ->and($ingestion->error_code)->toBe('ingestion_failed')
+        ->and($ingestion->error_code)->toBe('ai_unavailable')
         ->and($ingestion->attempts)->toBe($previousAttempts + 1)
         ->and($ingestion->lease_until)->toBeNull();
 
@@ -204,7 +204,7 @@ test('counts a file missing from storage as a failed attempt without calling the
     $ingestion = DB::table('document_ingestions')->where('document_id', $document->getKey())->first();
 
     expect($ingestion->status)->toBe('pending')
-        ->and($ingestion->error_code)->toBe('ingestion_failed')
+        ->and($ingestion->error_code)->toBe('file_unreadable')
         ->and($ingestion->attempts)->toBe(1);
 
     Http::assertNothingSent();

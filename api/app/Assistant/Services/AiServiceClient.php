@@ -68,6 +68,45 @@ final class AiServiceClient
     }
 
     /**
+     * Which of these documents the active index does not hold.
+     *
+     * @param  list<string>  $documentIds  At most 500.
+     * @return list<string>
+     */
+    public function missingDocuments(array $documentIds): array
+    {
+        $missing = $this->json($this->send(
+            fn (): Response => $this->request()->post('/v1/documents/missing', ['documentIds' => $documentIds]),
+        ))['missing'] ?? null;
+
+        if (! is_array($missing)) {
+            throw $this->unavailable();
+        }
+
+        return array_values(array_intersect($documentIds, $missing));
+    }
+
+    /**
+     * The stage, durations, attempts, and error of a document's latest
+     * ingest into each index version; never its text.
+     *
+     * @return list<array{indexVersion: string, generation: int, stage: string, status: string, attempts: int, readMs: int|null, embedMs: int|null, errorCode: string|null, leaseUntil: string|null, updatedAt: string}>
+     */
+    public function ingestions(string $documentId): array
+    {
+        $ingestions = $this->json($this->send(
+            fn (): Response => $this->request()->get('/v1/documents/'.$documentId.'/ingestions'),
+        ))['ingestions'] ?? null;
+
+        if (! is_array($ingestions)) {
+            throw $this->unavailable();
+        }
+
+        /** @var list<array{indexVersion: string, generation: int, stage: string, status: string, attempts: int, readMs: int|null, embedMs: int|null, errorCode: string|null, leaseUntil: string|null, updatedAt: string}> $ingestions */
+        return $ingestions;
+    }
+
+    /**
      * The active and target embedding index versions and the service's own
      * count of documents the target still lacks.
      *

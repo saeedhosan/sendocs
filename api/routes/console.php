@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Schedule;
 Schedule::command('storage:cleanup')->everyMinute()->withoutOverlapping();
 Schedule::command('ai:deletions:process')->everyMinute()->withoutOverlapping();
 Schedule::command('ai:ingestions:retry')->everyMinute()->withoutOverlapping();
+Schedule::command('ai:ingestions:reconcile')->hourly()->withoutOverlapping();
 Schedule::command('ai:index:migrate')->everyMinute()->withoutOverlapping();
 
 Artisan::command('inspire', function (): void {

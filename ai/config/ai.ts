@@ -227,6 +227,21 @@ export default {
 
   /*
   |--------------------------------------------------------------------------
+  | Ingest Lease
+  |--------------------------------------------------------------------------
+  |
+  | Seconds one ingest keeps other calls for the same document out. It is
+  | renewed once the file is read and must stay above the API's ingest
+  | timeout; a crashed ingest is retried after it runs out.
+  |
+  */
+
+  ingest: {
+    lease: 300,
+  },
+
+  /*
+  |--------------------------------------------------------------------------
   | Retrieval
   |--------------------------------------------------------------------------
   |

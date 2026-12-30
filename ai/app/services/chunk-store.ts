@@ -6,6 +6,7 @@ import { type DeletionScope, deletions } from '../models/deletion.js'
 import { documentChunks } from '../models/document-chunk.js'
 import { indexVersions } from '../models/index-version.js'
 import { indexedDocuments } from '../models/indexed-document.js'
+import { ingestions } from '../models/ingestion.js'
 import { usageEvents } from '../models/usage-event.js'
 import { type Database, db } from '../providers/database.js'
 import { decryptText, encryptText, searchToken } from '../support/encryption.js'
@@ -58,10 +59,10 @@ export async function lock(tx: Transaction, id: string, shared = false): Promise
 }
 
 /**
- * What a chunk's encrypted text is bound to: its owner and document, so a
+ * What a document's encrypted text is bound to: its owner and document, so a
  * value moved to another owner's or document's row cannot be read.
  */
-function textContext(ownerId: string, documentId: string): string {
+export function textContext(ownerId: string, documentId: string): string {
   return `${ownerId}\0${documentId}`
 }
 
@@ -91,7 +92,7 @@ function indexedScope(scope: ChunkScope, documentId: string) {
  * True when the document, its request, or its owner was deleted, or a
  * newer generation of the document is already stored in any index.
  */
-async function outdated(
+export async function outdated(
   query: Database | Transaction,
   scope: ChunkScope,
   documentId: string,
@@ -126,16 +127,16 @@ export function isOutdated(scope: ChunkScope, documentId: string, generation: nu
 }
 
 /**
- * The generation and chunk count of a document in one index version, if
- * it is stored there.
+ * The generation, chunk count, and file checksum of a document in one
+ * index version, if it is stored there.
  */
 export async function indexedCopy(
   scope: ChunkScope,
   documentId: string,
   version: string,
-): Promise<{ generation: number; chunks: number } | undefined> {
+): Promise<{ generation: number; chunks: number; checksum: string | null } | undefined> {
   const [row] = await db()
-    .select({ generation: indexedDocuments.generation, chunks: indexedDocuments.chunks })
+    .select({ generation: indexedDocuments.generation, chunks: indexedDocuments.chunks, checksum: indexedDocuments.checksum })
     .from(indexedDocuments)
     .where(and(indexedScope(scope, documentId), eq(indexedDocuments.indexVersion, version)))
 
@@ -249,6 +250,43 @@ async function searchVectors(query: Database | Transaction, ownerId: string, tex
   )
 }
 
+/** A retired index version takes no more writes. */
+async function refuseRetired(tx: Transaction, version: IndexVersion): Promise<void> {
+  const [stored] = await tx.select({ state: indexVersions.state }).from(indexVersions).where(eq(indexVersions.id, version.id))
+
+  if (stored?.state === 'retired') {
+    throw new ApiError('index_retired', 'This index version is retired.', 409)
+  }
+}
+
+/**
+ * Give a stored copy of the same file a newer ingest generation, so a
+ * repeated ingest keeps its chunks instead of reading and embedding the
+ * file again. Under the same locks and checks as replaceChunks.
+ */
+export async function keepChunks(scope: ChunkScope, documentId: string, generation: number, version: IndexVersion): Promise<ReplaceResult> {
+  return db().transaction(async (tx) => {
+    await lock(tx, INDEX_LOCK, true)
+    await lock(tx, scope.ownerId, true)
+    await lock(tx, scope.requestId, true)
+    await lock(tx, documentId)
+
+    await refuseRetired(tx, version)
+
+    if (await outdated(tx, scope, documentId, generation)) {
+      return 'superseded'
+    }
+
+    await tx.update(documentChunks).set({ generation }).where(scoped(scope, documentId, version.id))
+    await tx
+      .update(indexedDocuments)
+      .set({ generation, updatedAt: new Date() })
+      .where(and(indexedScope(scope, documentId), eq(indexedDocuments.indexVersion, version.id)))
+
+    return 'replaced'
+  })
+}
+
 /**
  * Replace a document's chunks in one index version with those of one
  * ingest generation. A lock per document serializes writers, and a newer
@@ -295,11 +333,7 @@ export async function replaceChunks(
       })
       .onConflictDoNothing()
 
-    const [stored] = await tx.select({ state: indexVersions.state }).from(indexVersions).where(eq(indexVersions.id, version.id))
-
-    if (stored?.state === 'retired') {
-      throw new ApiError('index_retired', 'This index version is retired.', 409)
-    }
+    await refuseRetired(tx, version)
 
     if (await outdated(tx, scope, documentId, generation)) {
       return 'superseded'
@@ -348,6 +382,12 @@ const deleteIndexedColumns = {
   owner: indexedDocuments.ownerId,
 }
 
+const deleteIngestionColumns = {
+  document: ingestions.documentId,
+  request: ingestions.requestId,
+  owner: ingestions.ownerId,
+}
+
 /**
  * Delete every chunk of a document, request, or owner in every index
  * version, and remember the id so an ingest still running for it saves
@@ -361,6 +401,7 @@ export async function deleteChunks(scope: DeletionScope, id: string): Promise<vo
     await tx.insert(deletions).values({ id, scope }).onConflictDoNothing()
     await tx.delete(documentChunks).where(eq(deleteColumns[scope], id))
     await tx.delete(indexedDocuments).where(eq(deleteIndexedColumns[scope], id))
+    await tx.delete(ingestions).where(eq(deleteIngestionColumns[scope], id))
 
     if (scope === 'owner') {
       await tx.delete(usageEvents).where(eq(usageEvents.ownerId, id))
@@ -632,6 +673,21 @@ export async function countMissing(query: Database | Transaction, from: string, 
   return row?.missing ?? 0
 }
 
+/** Which of these documents one index version does not hold. */
+export async function missingDocuments(version: string, documentIds: string[]): Promise<string[]> {
+  if (documentIds.length === 0) {
+    return []
+  }
+
+  const rows = await db()
+    .select({ documentId: indexedDocuments.documentId })
+    .from(indexedDocuments)
+    .where(and(eq(indexedDocuments.indexVersion, version), inArray(indexedDocuments.documentId, documentIds)))
+  const stored = new Set(rows.map((row) => row.documentId))
+
+  return documentIds.filter((id) => !stored.has(id))
+}
+
 /** How many documents with chunks one index version holds, not deleted. */
 export async function countIndexed(version: string): Promise<number> {
   const [row] = await db()
@@ -646,6 +702,7 @@ export async function countIndexed(version: string): Promise<number> {
 export async function deleteIndexChunks(tx: Transaction, version: string): Promise<void> {
   await tx.delete(documentChunks).where(eq(documentChunks.indexVersion, version))
   await tx.delete(indexedDocuments).where(eq(indexedDocuments.indexVersion, version))
+  await tx.delete(ingestions).where(eq(ingestions.indexVersion, version))
 }
 
 /**
