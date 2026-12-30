@@ -120,3 +120,39 @@ test.describe('account profile', () => {
     await expect(page.getByRole('link', { name: 'Upgrade to Pro' })).toBeVisible()
   })
 })
+
+test('returns to an app connection after signing in', async ({ page }) => {
+  let signedIn = false
+  const appUrl = 'http://localhost:3000/privacy?code=one-time'
+
+  await page.route('**/api/v1/auth/login', (route) => {
+    signedIn = true
+    return route.fulfill(json(200, sessionPayload))
+  })
+  await page.route('**/api/v1/auth/session', (route) =>
+    route.fulfill(
+      signedIn
+        ? json(200, sessionPayload)
+        : json(401, { error: { code: 'unauthenticated', message: 'Not signed in.' } }),
+    ),
+  )
+  await page.route('**/api/v1/mcp/authorization?client_id=app-1&state=xyz', (route) =>
+    route.fulfill(
+      json(
+        200,
+        route.request().method() === 'POST'
+          ? { redirectUrl: appUrl }
+          : { appName: 'AI app', redirectUri: 'https://app.example/callback' },
+      ),
+    ),
+  )
+
+  await page.goto('/connect-app?client_id=app-1&state=xyz')
+  await page.getByLabel('Email address').fill('alex@example.com')
+  await page.getByLabel('Password', { exact: true }).fill('correcthorsebattery')
+  await page.getByRole('button', { name: /^sign in$/i }).click()
+
+  await expect(page.getByRole('heading', { name: 'Connect AI app to Sendocs?' })).toBeVisible()
+  await page.getByRole('button', { name: 'Allow access' }).click()
+  await expect(page).toHaveURL(appUrl)
+})

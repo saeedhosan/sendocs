@@ -29,3 +29,9 @@ export type AccountUsage = {
     /** Set while a renewal payment is failing. */
   }
 }
+
+/** An AI app asking the owner for access. Its name is self-chosen. */
+export type AppAuthorization = {
+  appName: string
+  redirectUri: string
+}
