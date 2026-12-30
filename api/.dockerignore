@@ -19,6 +19,7 @@ public/build
 public/hot
 public/storage
 bootstrap/cache/*.php
+storage/*.key
 storage/framework/cache/*
 !storage/framework/cache/data/
 storage/framework/sessions/*

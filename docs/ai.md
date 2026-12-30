@@ -26,7 +26,7 @@ Ask AI endpoints, ingestion, retrieval, and UI are documented in [ask-ai.md](ask
 - The Backend owns conversations, ingestion state, question counts, and the deletion outbox.
 - The AI service owns chunks, embeddings, deletion records, and AI usage events.
 
-The current system has no general tool execution or MCP support. Questions about the files themselves need no tool: the Backend sends the request's file list with the question (see [ask-ai.md](ask-ai.md)).
+The current system has no general tool execution. Questions about the files themselves need no tool: the Backend sends the request's file list with the question (see [ask-ai.md](ask-ai.md)).
 
 ## Architecture
 
@@ -35,7 +35,7 @@ The current system has no general tool execution or MCP support. Questions about
 | Laravel Backend | Identity, authorization, application data, and business rules. |
 | TypeScript AI service | Ingestion, embeddings, retrieval, model calls, and AI usage. |
 | AI orchestrator (planned) | Coordinates model calls, retrieval, and approved tool calls. |
-| Laravel MCP server (planned) | Exposes approved Backend capabilities to external MCP clients. |
+| Laravel MCP server | Exposes approved Backend capabilities to external MCP clients. |
 | MCP client (planned) | Connects Sendocs to approved external MCP servers. |
 
 The services communicate only through authenticated HTTP contracts. Neither service reads the other's database.
@@ -91,7 +91,12 @@ MCP is an integration protocol, not a separate business-logic layer. See the [La
 
 **Inbound server**
 
-Use the official `laravel/mcp` package in the Laravel Backend. Expose approved tools over HTTPS using Streamable HTTP. Resolve the user from validated credentials; never trust identity or permissions in tool arguments.
+The Backend serves MCP at `/mcp` with the official `laravel/mcp` package, over HTTPS using Streamable HTTP. It is on the API's own address; the web app's proxy does not forward it. The user comes from the validated token, never from tool arguments.
+
+- `MCP_ENABLED` turns it on. It is off by default, and then every MCP route answers `404`. [production.md](production.md#mcp-server) has the setup steps.
+- Every call needs an OAuth access token with the `mcp:use` scope. A missing, invalid, expired, or revoked token gets `401`, a token without the scope `403`. The owner cookie is not accepted.
+- Limit: 120 calls per minute per owner.
+- No tools are exposed yet.
 
 **Authentication**
 
@@ -106,7 +111,7 @@ Laravel MCP's documented Passport integration uses one `mcp:use` scope, not per-
 
 The outbound MCP client is separate from the inbound server. Add it only for approved integrations, with explicit per-user connection and credential handling. Treat remote tools and results as untrusted.
 
-Neither MCP direction is currently implemented.
+The outbound client is not implemented.
 
 ## Data and Security
 

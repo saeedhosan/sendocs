@@ -18,6 +18,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
+use Laravel\Passport\ClientRepository;
 use Symfony\Component\HttpFoundation\Cookie as SymfonyCookie;
 use Tests\Support\FakeStripe;
 use Tests\Support\GoogleToken;
@@ -375,4 +376,46 @@ function postSubscriptionEvent(string $type, array $object, ?array $current = nu
     fakeStripe()->forget($route)->on($route, $current);
 
     return postStripeEvent($type, $object);
+}
+
+/**
+ * Turn the MCP server on, with a signing key pair made once per test process.
+ */
+function enableMcp(): void
+{
+    static $keys = null;
+
+    if ($keys === null) {
+        $key = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
+        openssl_pkey_export($key, $private);
+        $keys = ['passport.private_key' => $private, 'passport.public_key' => openssl_pkey_get_details($key)['key']];
+    }
+
+    config(['mcp.enabled' => true, ...$keys]);
+}
+
+/**
+ * A signed MCP access token for the owner.
+ *
+ * @param  list<string>  $scopes
+ */
+function mcpTokenFor(User $owner, array $scopes = ['mcp:use']): string
+{
+    app(ClientRepository::class)->createPersonalAccessGrantClient('Test client', 'users');
+
+    return $owner->createToken('Test', $scopes)->accessToken;
+}
+
+/**
+ * Send one JSON-RPC message to the MCP server.
+ *
+ * @param  array<string, mixed>  $params
+ */
+function postMcp(string $method, array $params = [], ?string $token = null): TestResponse
+{
+    return test()->postJson(
+        '/mcp',
+        ['jsonrpc' => '2.0', 'id' => 1, 'method' => $method, 'params' => (object) $params],
+        $token === null ? [] : ['Authorization' => 'Bearer '.$token],
+    );
 }
