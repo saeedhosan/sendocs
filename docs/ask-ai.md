@@ -750,6 +750,10 @@ Every AI call is measured, never its content.
 - Question quotas count `assistant_questions` in Laravel, never AI service data.
 - Structured logs carry the same fields plus a correlation id shared across services.
 - Alerts: AI failure rate, p95 first-token time, and daily cost.
+- Alerts read today's totals (UTC) as one row added up by PostgreSQL; events are never loaded into the service.
+- Raw events stay the only source of totals, so there are no counters to reconcile and simultaneous calls cannot skew them.
+- An event counts on the day it is written; a call that ends after midnight counts toward the new day.
+- A usage write is never retried, so a call is not counted twice. A failed write logs `ai.usage_record_failed` with every field, and that call is missing from totals and budgets until added back.
 
 ## Error Handling
 
