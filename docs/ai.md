@@ -74,7 +74,7 @@ Backend owns tools that read or change Sendocs data. Tool arguments must never s
 | `documents.list` | none | `documents`: `id`, `label`, `fileName`, `status`; at most 50, else `truncated` is true |
 | `documents.get` | `documentId` | `document`: the same fields plus `mimeType`, `sizeBytes`, `uploadedAt` |
 
-- **Call:** the AI service sends `POST /internal/v1/tools/{name}` with `AI_SERVICE_TOKEN` and an `X-Tool-Context` header. The web proxy does not forward `/internal`.
+- **Call:** the AI service sends `POST /internal/v1/tools/{name}` with `AI_SERVICE_TOKEN` and an `X-Tool-Context` header. The web proxy does not forward `/internal`, but an API served on its own public domain exposes it, so the flag, token, and context must protect every call on their own.
 - **Context:** the Backend issues it with `ToolContext::issue()`: an encrypted token naming the owner and one request, valid for 5 minutes. The AI service cannot read or change it, and it is never shown to a model.
 - **Access:** each call loads the account and the owner's request again. Only documents of that request that are enabled for Ask AI are found.
 - **Arguments:** unknown ones, such as an owner or request id, are refused with `422 validation_failed`.
