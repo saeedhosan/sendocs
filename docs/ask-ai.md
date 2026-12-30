@@ -174,7 +174,7 @@ The two services never share a database. They talk only over HTTP.
 | `generation`      | `INTEGER`     | `NOT NULL`       | Ingest generation that wrote it. |
 | `position`        | `INTEGER`     | `NOT NULL`       | Order within the document.       |
 | `page`            | `INTEGER`     | nullable         | Source page; null if no pages.   |
-| `content`         | `TEXT`        | `NOT NULL`       | Chunk text.                      |
+| `content`         | `TEXT`        | `NOT NULL`       | Chunk text, encrypted (`enc:v1:`, AES-256-GCM, bound to owner and document). |
 | `token_count`     | `INTEGER`     | `NOT NULL`       | Context budgeting.               |
 | `embedding`       | `REAL[]`      | `NOT NULL`       | Embedding vector.                |
 | `embedding_model` | `VARCHAR 100` | `NOT NULL`       | Model and version that made it.  |
@@ -557,6 +557,16 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 - The text itself is only passed to the parsing query, never stored by it.
 - Without `AI_ENCRYPTION_KEY`, ingest and search answer `503 encryption_not_configured`.
 - Older chunks get their hashed words from the backfill (`database/backfill.ts`), which runs after every migration.
+
+**Stored text**
+
+- `content` is encrypted by the service with AES-256-GCM, a key derived from `AI_ENCRYPTION_KEY` (HKDF, one key per use) and a fresh random IV per chunk, stored as `enc:v1:` and base64.
+- The owner and document ids are bound to it as additional data, so a value copied to another row cannot be read there.
+- Every read (`searchChunks`, `searchLexical`, `storedTexts`) decrypts in the service; the database never sees the key or the text.
+- The backfill encrypts chunks stored before encryption; until it reaches them they are read as they are.
+- Embeddings stay as plain numbers, since vector search needs them; they can hint at meaning but are not the text.
+- The key lives only in the AI service's environment and must be kept with the AI database's backups: without it, stored chunks cannot be read and files must be ingested again.
+- Run the AI database on encrypted disks with encrypted backups as well, for what the service cannot cover.
 - `searchLexical` finds one request's chunks that share words with the question, under the same owner, request, `documentIds`, and index version filters.
 - Values of letters and digits joined by `-`, `/`, `.`, or `,`, with at least one digit, stay whole and unstemmed: `INV-105`, `2026-03-15`, `03/15/2026`, `1,250`.
 - So `INV-105` never matches `INV-104`, and `2026-03-15` never matches another date; a bare `2026` does not match inside a date.
@@ -708,7 +718,7 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 | Forged citations       | API rebuilds citations from its own rows; sentences with unknown numbers dropped | Unit and eval cases with fabricated numbers          |
 | Unsafe output          | Answer rendered as escaped plain text, no links or HTML                        | Playwright test with a file containing HTML and links  |
 | Oversized input        | Question capped at 500 characters; at most 8 excerpts                          | Pest validation test                                   |
-| Database leak          | Search words stored as owner-scoped keyed hashes; the key lives only in the AI service | Feature test: no readable word in `search_vector`  |
+| Database leak          | Chunk text encrypted, search words stored as owner-scoped keyed hashes; the key lives only in the AI service | Feature tests: no readable text in `content` or `search_vector` |
 
 **Expected Behavior Under Attack**
 
