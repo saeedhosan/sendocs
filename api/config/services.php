@@ -51,10 +51,6 @@ return [
         // Local testing only: skips the monthly question quota. Ignored
         // unless APP_ENV is "local".
         'sandbox' => (bool) env('AI_SANDBOX', false),
-
-        // Lets the AI service call the read-only document tools (docs/ai.md).
-        // Off, every tool call is refused.
-        'document_tools' => (bool) env('AI_DOCUMENT_TOOLS', false),
     ],
 
 ];

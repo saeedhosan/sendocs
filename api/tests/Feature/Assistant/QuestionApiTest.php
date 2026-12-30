@@ -153,7 +153,7 @@ test('relays only the known answer stage', function (): void {
 
 test('relays the message of a not-found answer, limited in length', function (): void {
     Http::fake(['*' => Http::response(
-        "event: done\ndata: ".json_encode(['found' => false, 'citations' => [], 'message' => str_repeat('a', 500), 'internal' => 'x'])."\n\n",
+        "event: done\ndata: ".json_encode(['found' => false, 'citations' => [], 'message' => str_repeat('a', 1100), 'internal' => 'x'])."\n\n",
         200,
         ['Content-Type' => 'text/event-stream'],
     )]);
@@ -163,7 +163,7 @@ test('relays the message of a not-found answer, limited in length', function ():
     addQuestionApiDocument($item);
 
     expect(postQuestionApiRequest($owner, $request->getKey())->assertOk()->streamedContent())
-        ->toBe("event: done\ndata: ".json_encode(['found' => false, 'citations' => [], 'message' => str_repeat('a', 400)])."\n\n");
+        ->toBe("event: done\ndata: ".json_encode(['found' => false, 'citations' => [], 'message' => str_repeat('a', 1000)])."\n\n");
 });
 
 test('does not send unenabled documents to the AI service', function (): void {
@@ -364,6 +364,7 @@ test('returns 422 for an invalid question and never calls the AI service', funct
 ]);
 
 test('sends only the session owners documents and ignores ids in the payload', function (): void {
+    $this->freezeSecond();
     Http::fake([
         'http://ai:3001/v1/answer' => Http::response(
             "event: done\ndata: {\"found\":false,\"citations\":[]}\n\n",
@@ -397,6 +398,15 @@ test('sends only the session owners documents and ignores ids in the payload', f
         'documentIds' => [$documentId],
         'question'    => 'What is the invoice total?',
         'history'     => [],
+        'files'       => [[
+            'label'      => 'Invoice',
+            'fileName'   => 'invoice.pdf',
+            'type'       => 'application/pdf',
+            'sizeBytes'  => 1024,
+            'uploadedAt' => now()->toIso8601String(),
+            'status'     => 'ready',
+            'selected'   => false,
+        ]],
     ]);
 });
 
@@ -560,4 +570,34 @@ test('never answers from an item that is not ready or belongs to another request
     }
 
     Http::assertNothingSent();
+});
+
+test('sends only the enabled files of this request, without ids or storage details', function (): void {
+    Http::fake(['*' => Http::response("event: done\ndata: {\"found\":false,\"citations\":[]}\n\n", 200, ['Content-Type' => 'text/event-stream'])]);
+    $this->freezeSecond();
+
+    $owner            = User::factory()->create();
+    [$request, $item] = makeQuestionApiRequest($owner);
+    addQuestionApiDocument($item);
+    addQuestionApiDocument($request->items()->create(['label' => 'Receipt', 'position' => 2]), 'processing');
+
+    $notEnabled = $request->items()->create(['label' => 'Private', 'position' => 3]);
+    addQuestionApiDocument($notEnabled);
+    DB::table('document_ingestions')->where('document_id', $notEnabled->document()->value('id'))->delete();
+
+    [, $otherRequestItem] = makeQuestionApiRequest($owner, 'Another request');
+    addQuestionApiDocument($otherRequestItem);
+    [, $otherOwnerItem] = makeQuestionApiRequest(User::factory()->create());
+    addQuestionApiDocument($otherOwnerItem);
+
+    postQuestionApiRequest($owner, $request->getKey(), ['question' => 'Which files are here?', 'itemId' => $item->getKey()])
+        ->assertOk()
+        ->streamedContent();
+
+    $file = ['fileName' => 'invoice.pdf', 'type' => 'application/pdf', 'sizeBytes' => 1024, 'uploadedAt' => now()->toIso8601String()];
+
+    Http::assertSent(fn (ClientRequest $sent): bool => $sent->data()['files'] === [
+        ['label' => 'Invoice', ...$file, 'status' => 'ready', 'selected' => true],
+        ['label' => 'Receipt', ...$file, 'status' => 'processing', 'selected' => false],
+    ]);
 });

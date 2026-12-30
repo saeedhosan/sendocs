@@ -26,7 +26,7 @@ Ask AI endpoints, ingestion, retrieval, and UI are documented in [ask-ai.md](ask
 - The Backend owns conversations, ingestion state, question counts, and the deletion outbox.
 - The AI service owns chunks, embeddings, deletion records, and AI usage events.
 
-The read-only [document tools](#document-tools) exist behind a flag that is off by default. Ask AI does not use them yet, and there is no MCP support.
+The current system has no general tool execution or MCP support. Questions about the files themselves need no tool: the Backend sends the request's file list with the question (see [ask-ai.md](ask-ai.md)).
 
 ## Architecture
 
@@ -65,30 +65,11 @@ The orchestrator coordinates retrieval and tool calls using trusted context supp
 
 Backend owns tools that read or change Sendocs data. Tool arguments must never supply or override the authenticated user or resource ownership. Every operation checks current account status, ownership, and the applicable domain policy.
 
-#### Document Tools
-
-`documents.list` and `documents.get` are implemented, read-only, and turned off unless `AI_DOCUMENT_TOOLS=true`. The Backend and the AI service both read the flag. The Backend refuses every call while it is off; the AI service offers no tools to a model.
-
-| Tool | Arguments | Result |
-| --- | --- | --- |
-| `documents.list` | none | `documents`: `id`, `label`, `fileName`, `status`; at most 50, else `truncated` is true |
-| `documents.get` | `documentId` | `document`: the same fields plus `mimeType`, `sizeBytes`, `uploadedAt` |
-
-- **Call:** the AI service sends `POST /internal/v1/tools/{name}` with `AI_SERVICE_TOKEN` and an `X-Tool-Context` header. The web proxy does not forward `/internal`, but an API served on its own public domain exposes it, so the flag, token, and context must protect every call on their own.
-- **Context:** the Backend issues it with `ToolContext::issue()`: an encrypted token naming the owner and one request, valid for 5 minutes. The AI service cannot read or change it, and it is never shown to a model.
-- **Access:** each call loads the account and the owner's request again. Only documents of that request that are enabled for Ask AI are found.
-- **Arguments:** unknown ones, such as an owner or request id, are refused with `422 validation_failed`.
-- **Failures:** `401 unauthenticated` or `invalid_tool_context`, `403 tools_disabled`, `404 not_found`. A model sees only the code.
-- **Contents:** no file text, storage key, checksum, or download link is ever returned. Labels and file names are untrusted text.
-- **Model names:** providers allow no dots, so a model sees `documents_list` and `documents_get`.
-
-The orchestrator will pass the context to `documentTools()` in `ai/app/services/document-tools.ts`, which returns the tools for one question.
-
 **Planned native tools**
 
 | Area | Tools |
 | --- | --- |
-| Documents | `documents.create`, `documents.update`, `documents.delete` |
+| Documents | `documents.list`, `documents.get`, `documents.create`, `documents.update`, `documents.delete` |
 | Requests | `requests.list`, `requests.get`, `requests.create`, `requests.update`, `requests.delete` |
 | Files | `documents.list_files`, `documents.get_file`, `documents.upload_file`, `documents.update_file`, `documents.delete_file` |
 | Account (read-only) | `account.get_profile`, `account.get_details`, `account.get_billing`, `account.get_usage`, `account.list_invoices` |

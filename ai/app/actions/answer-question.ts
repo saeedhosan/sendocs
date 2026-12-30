@@ -16,5 +16,5 @@ export async function answerQuestion(input: AnswerRequest, signal?: AbortSignal,
 
   const hits = await retrieve(input, logger)
 
-  return answer(input.question, hits, signal, { ownerId: input.ownerId, requestId: input.requestId, correlationId }, logger, recentTurns(input.history))
+  return answer(input.question, hits, signal, { ownerId: input.ownerId, requestId: input.requestId, correlationId }, logger, recentTurns(input.history), input.files)
 }

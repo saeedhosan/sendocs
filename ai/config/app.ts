@@ -78,22 +78,4 @@ export default {
   */
 
   ingestMaxBytes: env('AI_INGEST_MAX_BYTES', 50 * 1024 * 1024),
-
-  /*
-  |--------------------------------------------------------------------------
-  | Document Tools
-  |--------------------------------------------------------------------------
-  |
-  | Whether models may use the read-only document tools (ai.md), and the
-  | API address that runs them. The flag is shared with the API, which
-  | refuses every tool call while it is off; here it also keeps the tools
-  | from being offered to a model. A call ends after "timeout" seconds.
-  |
-  */
-
-  tools: {
-    documents: env('AI_DOCUMENT_TOOLS', false),
-    apiUrl: env('AI_TOOLS_API_URL', 'http://api:8000'),
-    timeout: 10,
-  },
 }

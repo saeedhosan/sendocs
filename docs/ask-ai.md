@@ -30,7 +30,7 @@ issue #188
 - Upload validation, storage, and signed URLs, owned by document-requests.md.
 - Request detail layout outside Ask AI, owned by owner-dashboard.md.
 - Questions across several requests.
-- Using the document tools in an answer, an MCP server, and an MCP client; planned for later (see [AI Architecture](ai.md)).
+- Tool calling, an MCP server, and an MCP client; planned for later (see [AI Architecture](ai.md)).
 - Summaries, form extraction, or any AI write action.
 - Sessions and CSRF, owned by auth-and-access.md.
 - Any AI access from the client portal.
@@ -331,7 +331,7 @@ The latest ingest of a document into an index version.
 | `error`    | `{ error: { code, message } }`                 | Failure mid-stream.         |
 
 - Errors before the first byte use the normal envelope and status.
-- `found: false` has no citations; its optional `message` (400 characters) is the AI's explanation.
+- `found: false` has no citations; its optional `message` (1,000 characters) is the AI's explanation.
 - No storage key, signed URL, chunk id, or owner id appears in any event.
 
 ### API Gateway
@@ -357,7 +357,7 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 | `POST /v1/reembed`          | `documentId`, `requestId`, `ownerId`, `generation`, `checksum`, `indexVersion`; no file    | `{ status: ready \| unsupported \| superseded \| file_needed, chunks, model, indexVersion }` |
 | `POST /v1/documents/missing` | `documentIds`, at most 500                                                               | `{ missing }`: those the active index does not hold             |
 | `GET /v1/documents/{id}/ingestions` | none                                                                              | `{ ingestions }`: stage, status, durations, attempts, and error per index version |
-| `POST /v1/answer`           | `requestId`, `ownerId`, `documentIds`, `question`, `history`                              | `text/event-stream`, citations by `documentId`                  |
+| `POST /v1/answer`           | `requestId`, `ownerId`, `documentIds`, `question`, `history`, `files`                              | `text/event-stream`, citations by `documentId`                  |
 | `DELETE /v1/documents/{id}` | none                                                                                      | `204`, idempotent                                               |
 | `DELETE /v1/requests/{id}`  | none                                                                                      | `204`, idempotent                                               |
 | `DELETE /v1/owners/{id}`    | none                                                                                      | `204`, chunks and usage events                                  |
@@ -620,6 +620,11 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 - The prompt says: answer only from the numbered excerpts, cite as `[n]`, or say "not found".
 - Excerpts are passed as quoted data; the model has no tools.
 - The earlier conversation is quoted data too, used only to understand the question.
+- The API sends the request's enabled files with each question.
+- Each has its label, file name, type, size, upload time, and status; never an id, link, or key.
+- The list lets the AI answer questions such as "Which files were uploaded?".
+- Such an answer has no excerpt to cite, so it arrives as the `message` of `found: false`.
+- File names and labels are untrusted text, passed as quoted data like excerpts.
 - Facts must still come from the excerpts, and old citation numbers are removed.
 - A question about the chat itself is answered in the not-found `message`, without citations.
 - Every sentence and list line must cite; grouped citations such as `[1, 2]` count.

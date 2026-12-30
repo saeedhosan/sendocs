@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Assistant\Services;
 
+use App\Assistant\Actions\ListAssistantFiles;
 use App\Exceptions\ApiException;
 use App\Models\DocumentRequest;
 use App\Models\User;
@@ -22,13 +23,14 @@ final readonly class QuestionService
      */
     private const int STREAM_TIME_LIMIT = 90;
 
-    private const int MESSAGE_LIMIT = 400;
+    private const int MESSAGE_LIMIT = 1000;
 
     public function __construct(
         private AiServiceClient $client,
         private CitationMapper $citations,
         private ConversationService $conversations,
         private QuestionQuota $quota,
+        private ListAssistantFiles $files,
     ) {}
 
     /**
@@ -77,6 +79,7 @@ final readonly class QuestionService
                 'documentIds' => $documents->keys()->map(static fn (int|string $id): string => (string) $id)->values()->all(),
                 'question'    => $question,
                 'history'     => $history,
+                'files'       => $this->files->handle($owner, (string) $request->getKey(), $itemId),
             ]);
         } catch (Throwable $throwable) {
             rescue($reservation->release(...));
