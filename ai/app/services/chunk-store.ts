@@ -1,5 +1,5 @@
 import { cosineSimilarity } from 'ai'
-import { type SQL, and, asc, count, desc, eq, gt, gte, inArray, isNull, ne, notExists, or, sql } from 'drizzle-orm'
+import { type SQL, and, asc, count, desc, eq, gt, gte, inArray, isNull, ne, not, notExists, or, sql } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
 
 import { type DeletionScope, deletions } from '../models/deletion.js'
@@ -8,7 +8,7 @@ import { indexVersions } from '../models/index-version.js'
 import { indexedDocuments } from '../models/indexed-document.js'
 import { usageEvents } from '../models/usage-event.js'
 import { type Database, db } from '../providers/database.js'
-import { searchToken } from '../support/encryption.js'
+import { decryptText, encryptText, searchToken } from '../support/encryption.js'
 import { ApiError } from '../support/errors.js'
 import { type IndexVersion, embeddingModelName } from '../support/index-version.js'
 
@@ -55,6 +55,19 @@ export async function lock(tx: Transaction, id: string, shared = false): Promise
   } else {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${id}, 0))`)
   }
+}
+
+/**
+ * What a chunk's encrypted text is bound to: its owner and document, so a
+ * value moved to another owner's or document's row cannot be read.
+ */
+function textContext(ownerId: string, documentId: string): string {
+  return `${ownerId}\0${documentId}`
+}
+
+/** A hit or row with its text decrypted. */
+function readable<T extends { content: string; documentId: string }>(ownerId: string, row: T): T {
+  return { ...row, content: decryptText(row.content, textContext(ownerId, row.documentId)) }
 }
 
 function scoped(scope: ChunkScope, documentId: string, version: string) {
@@ -161,7 +174,7 @@ export async function storedTexts(
     return undefined
   }
 
-  return db()
+  const rows = await db()
     .select({
       position: documentChunks.position,
       page: documentChunks.page,
@@ -171,6 +184,8 @@ export async function storedTexts(
     .from(documentChunks)
     .where(and(scoped(scope, documentId, source.version), eq(documentChunks.generation, source.generation)))
     .orderBy(asc(documentChunks.position))
+
+  return rows.map((row) => ({ ...row, content: decryptText(row.content, textContext(scope.ownerId, documentId)) }))
 }
 
 /**
@@ -296,6 +311,7 @@ export async function replaceChunks(
       await tx.insert(documentChunks).values(
         chunks.map((chunk, index) => ({
           ...chunk,
+          content: encryptText(chunk.content, textContext(scope.ownerId, documentId)),
           searchVector: vectors[index] ?? '',
           documentId,
           ownerId: scope.ownerId,
@@ -458,8 +474,9 @@ export async function searchChunks(scope: ChunkScope, vectors: number[][], optio
   }
 
   const hits = ranked.filter((hit) => minSimilarity === null || hit.score >= minSimilarity).slice(0, limit)
+  const kept = !options.includeOpening || opening === undefined || hits.includes(opening) ? hits : [...hits.slice(0, limit - 1), opening]
 
-  return !options.includeOpening || opening === undefined || hits.includes(opening) ? hits : [...hits.slice(0, limit - 1), opening]
+  return kept.map((hit) => readable(scope.ownerId, hit))
 }
 
 /** A full-text hit, with how many of the question's exact values it holds. */
@@ -560,7 +577,7 @@ export async function searchLexical(scope: ChunkScope, texts: string[], options:
     .orderBy(desc(ranked.identifiers), desc(ranked.score), desc(ranked.rank), asc(ranked.createdAt), asc(ranked.documentId), asc(ranked.position))
     .limit(options.limit)
 
-  return rows
+  return rows.map((row) => readable(scope.ownerId, row))
 }
 
 /**
@@ -641,7 +658,7 @@ export async function backfillSearchVectors(batchSize = 500): Promise<number> {
 
   for (;;) {
     const rows = await db()
-      .select({ id: documentChunks.id, ownerId: documentChunks.ownerId, content: documentChunks.content })
+      .select({ id: documentChunks.id, ownerId: documentChunks.ownerId, documentId: documentChunks.documentId, content: documentChunks.content })
       .from(documentChunks)
       .where(isNull(documentChunks.searchVector))
       .limit(batchSize)
@@ -652,11 +669,42 @@ export async function backfillSearchVectors(batchSize = 500): Promise<number> {
 
     await db().transaction(async (tx) => {
       for (const row of rows) {
-        const [vector] = await searchVectors(tx, row.ownerId, [row.content])
+        const [vector] = await searchVectors(tx, row.ownerId, [decryptText(row.content, textContext(row.ownerId, row.documentId))])
         await tx.update(documentChunks).set({ searchVector: vector ?? '' }).where(eq(documentChunks.id, row.id))
       }
     })
 
     filled += rows.length
+  }
+}
+
+/**
+ * Encrypt the text of chunks stored before it was encrypted, a batch at a
+ * time. Returns how many it encrypted. Safe to run again.
+ */
+export async function backfillEncryption(batchSize = 500): Promise<number> {
+  let encrypted = 0
+
+  for (;;) {
+    const rows = await db()
+      .select({ id: documentChunks.id, ownerId: documentChunks.ownerId, documentId: documentChunks.documentId, content: documentChunks.content })
+      .from(documentChunks)
+      .where(not(sql`starts_with(${documentChunks.content}, 'enc:v1:')`))
+      .limit(batchSize)
+
+    if (rows.length === 0) {
+      return encrypted
+    }
+
+    await db().transaction(async (tx) => {
+      for (const row of rows) {
+        await tx
+          .update(documentChunks)
+          .set({ content: encryptText(row.content, textContext(row.ownerId, row.documentId)) })
+          .where(eq(documentChunks.id, row.id))
+      }
+    })
+
+    encrypted += rows.length
   }
 }

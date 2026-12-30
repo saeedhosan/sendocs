@@ -14,6 +14,7 @@ import { db } from '../../app/providers/database.js'
 import { deleteChunks } from '../../app/services/chunk-store.js'
 import { buildApp } from '../../bootstrap/app.js'
 import { png } from '../fixtures/images.js'
+import { readable } from '../support/chunks.js'
 import { type IngestFile, ingestFile } from '../support/ingest.js'
 
 const token = 'test-service-token'
@@ -86,7 +87,7 @@ describe('POST /v1/ingest', () => {
     ingestFile(app, body, file, headers)
 
   const chunksOf = (documentId: string) =>
-    db().select().from(documentChunks).where(eq(documentChunks.documentId, documentId))
+    db().select().from(documentChunks).where(eq(documentChunks.documentId, documentId)).then((rows) => rows.map(readable))
 
   beforeEach(() => {
     file = 'Some text.'

@@ -7,6 +7,7 @@ import { documentChunks } from '../../../app/models/document-chunk.js'
 import { db } from '../../../app/providers/database.js'
 import { type ChunkInput, type ChunkScope, replaceChunks } from '../../../app/services/chunk-store.js'
 import { indexVersionFor } from '../../../app/support/index-version.js'
+import { readable } from '../../support/chunks.js'
 
 const dims = 1536
 const testModel = indexVersionFor('test/test-model', dims, 1)
@@ -29,6 +30,7 @@ async function stored(documentId: string) {
     .from(documentChunks)
     .where(eq(documentChunks.documentId, documentId))
     .orderBy(documentChunks.position)
+    .then((rows) => rows.map(readable))
 }
 
 describe('replaceChunks', () => {

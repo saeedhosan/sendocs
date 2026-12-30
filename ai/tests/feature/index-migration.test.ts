@@ -14,6 +14,7 @@ import { deleteChunks } from '../../app/services/chunk-store.js'
 import { retrieve } from '../../app/services/retriever.js'
 import { indexVersionFor } from '../../app/support/index-version.js'
 import { buildApp } from '../../bootstrap/app.js'
+import { readable } from '../support/chunks.js'
 import { checksumOf, ingestFile } from '../support/ingest.js'
 
 const auth = { authorization: 'Bearer test-service-token' }
@@ -94,10 +95,10 @@ describe('index migrations', () => {
   /** The chunk texts one index version holds for a document. */
   const textsOf = (documentId: string, indexVersion: string) =>
     db()
-      .select({ content: documentChunks.content, indexVersion: documentChunks.indexVersion })
+      .select({ content: documentChunks.content, ownerId: documentChunks.ownerId, documentId: documentChunks.documentId, indexVersion: documentChunks.indexVersion })
       .from(documentChunks)
       .where(eq(documentChunks.documentId, documentId))
-      .then((rows) => rows.filter((row) => row.indexVersion === indexVersion).map((row) => row.content))
+      .then((rows) => rows.filter((row) => row.indexVersion === indexVersion).map((row) => readable(row).content))
 
   /** A document ingested into the active index; returns its payload. */
   async function ingested(overrides: Record<string, unknown> = {}) {

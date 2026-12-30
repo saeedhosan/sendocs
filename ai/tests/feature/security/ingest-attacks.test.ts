@@ -8,6 +8,7 @@ import { documentChunks } from '../../../app/models/document-chunk.js'
 import { models, useModels } from '../../../app/providers/ai.js'
 import { db } from '../../../app/providers/database.js'
 import { buildApp } from '../../../bootstrap/app.js'
+import { readable } from '../../support/chunks.js'
 import { type IngestFile, ingestFile } from '../../support/ingest.js'
 
 /**
@@ -47,7 +48,7 @@ describe('ingest under attack', () => {
   const ingest = (body: Record<string, unknown>, headers: Record<string, string> = auth) => ingestFile(app, body, file, headers)
 
   const chunksOf = (documentId: string) =>
-    db().select().from(documentChunks).where(eq(documentChunks.documentId, documentId))
+    db().select().from(documentChunks).where(eq(documentChunks.documentId, documentId)).then((rows) => rows.map(readable))
 
   beforeEach(() => {
     fetched = []
