@@ -14,6 +14,8 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Laravel\Cashier\Billable;
+use Laravel\Passport\Contracts\OAuthenticatable;
+use Laravel\Passport\HasApiTokens;
 
 #[Fillable(['name', 'email', 'password', 'provider'])]
 #[Hidden(['password', 'remember_token', 'free_requests_used', 'stripe_id', 'pm_type', 'pm_last_four', 'trial_ends_at'])]
@@ -21,9 +23,10 @@ use Laravel\Cashier\Billable;
  * @property int $free_requests_used
  * @property string|null $stripe_id
  */
-class User extends Authenticatable
+class User extends Authenticatable implements OAuthenticatable
 {
     use Billable;
+    use HasApiTokens;
     use HasFactory;
     use HasUuids;
     use Notifiable;

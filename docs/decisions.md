@@ -15,6 +15,7 @@ Feature-specific implementation details belong in their respective feature docum
 - [TD-007 - Cookie-baed API access](#td-007---cookie-based-api-access)
 - [TD-010 - Stripe Billing Integration](#td-010---stripe-billing-integration)
 - [TD-011 - AI Service and Embedding Storage](#td-011---ai-service-and-embedding-storage)
+- [TD-012 - OAuth for MCP Clients](#td-012---oauth-for-mcp-clients)
 
 ## TD-001 - Database
 
@@ -550,3 +551,26 @@ Add a separate **Node.js + TypeScript service (Fastify)** in `ai/`, with **its o
 - Cross-request search or very large requests would need a vector index later.
 - Deletes cross the boundary through an outbox instead of foreign-key cascades.
 - One more database to create, migrate, and back up.
+
+## TD-012 - OAuth for MCP Clients
+
+**Status:** Accepted
+**Date:** 2026-12-30
+
+### Context
+
+External AI apps connect to Sendocs through MCP. They run outside the browser, so the owner session cookie and its CSRF token (TD-007) do not fit, and they must never see the owner's password.
+
+### Decision
+
+Use Laravel Passport with Authorization Code and PKCE. Passport is the OAuth server Laravel MCP supports. Its routes and device flow are turned off; Sendocs registers only the endpoints MCP needs. The rules and token lifetimes live in [ai.md](ai.md).
+
+### Alternatives Considered
+
+- **Sanctum personal access tokens:** simpler, but the owner has to copy a long-lived secret into each app.
+- **An external identity provider:** another service to run and pay for, with owner accounts still in Sendocs.
+
+### Consequences
+
+- Four OAuth tables, and a signing key pair on each API host.
+- The browser flow is unchanged: access tokens are not accepted on `/api`.
