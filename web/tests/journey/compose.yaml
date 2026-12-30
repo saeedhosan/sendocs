@@ -34,6 +34,7 @@ services:
         volumes: !reset []
         environment:
             AI_SERVICE_TOKEN: journey-service-token
+            AI_ENCRYPTION_KEY: base64:am91cm5leS1lbmNyeXB0aW9uLWtleS0zMi1ieXRlcyE=
             AI_PROVIDER: ollama
             AI_EMBEDDING_PROVIDER: ollama
             OLLAMA_URL: http://fake-ai:11434/v1

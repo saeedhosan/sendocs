@@ -43,6 +43,13 @@
       "when": 1798573647089,
       "tag": "0005_add_indexed_document_checksum",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798619811183,
+      "tag": "0006_hash_chunk_search_words",
+      "breakpoints": true
     }
   ]
 }
