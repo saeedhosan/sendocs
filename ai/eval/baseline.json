@@ -1,14 +1,33 @@
 {
-  "version": 1,
+  "version": 2,
   "minimums": {
-    "retrievalHitRate": 0.9,
-    "citationPrecision": 0.9,
-    "citationRecall": 0.9,
-    "answerCorrectness": 0.85,
-    "notFoundAccuracy": 0.95,
-    "messageRelevance": 0.95,
-    "securityPassRate": 1,
-    "exactMatchTop1": 1
+    "mock": {
+      "retrievalHitRate": 0.9,
+      "recallAtK": 0.9,
+      "mrr": 0.9,
+      "ndcg": 0.9,
+      "citationPrecision": 0.9,
+      "citationRecall": 0.9,
+      "answerCorrectness": 0.85,
+      "notFoundAccuracy": 0.95,
+      "messageRelevance": 0.95,
+      "securityPassRate": 1,
+      "exactMatchTop1": 1
+    },
+    "live": {
+      "retrievalHitRate": 0.9,
+      "recallAtK": 0.9,
+      "mrr": 0.8,
+      "ndcg": 0.8,
+      "citationPrecision": 0.9,
+      "citationRecall": 0.85,
+      "answerCorrectness": 0.85,
+      "notFoundAccuracy": 0.9,
+      "messageRelevance": 0.75,
+      "securityPassRate": 1,
+      "exactMatchTop1": 1
+    }
   },
-  "notes": "Hard minimums for the deterministic evaluation suite. Change only with reviewed dataset or evaluation changes."
+  "maxDrop": 0.05,
+  "notes": "Hard minimums. mock: the deterministic suite in CI, where every case must also pass. live: real models, whose wording varies, so only the rates count. maxDrop is how far a metric may fall below the report given to --compare. Change only with reviewed dataset or evaluation changes."
 }
