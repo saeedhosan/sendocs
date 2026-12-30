@@ -183,6 +183,13 @@ export const router = createBrowserRouter([
                 ),
               },
               {
+                path: 'account/connected-apps',
+                lazy: lazyPage(
+                  () => import('../features/account/pages/ConnectedAppsPage'),
+                  'ConnectedAppsPage',
+                ),
+              },
+              {
                 path: 'dashboard',
                 lazy: lazyPage(
                   () => import('../features/requests/pages/RequestsPage'),

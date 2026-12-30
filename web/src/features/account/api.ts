@@ -1,5 +1,5 @@
 import { apiRequest } from '@/lib/api/client'
-import type { AccountUsage, AppAuthorization, PaidPlanId } from './types'
+import type { AccountUsage, AppAuthorization, ConnectedApp, PaidPlanId } from './types'
 
 export const accountApi = {
   usage(signal?: AbortSignal): Promise<AccountUsage> {
@@ -18,8 +18,14 @@ export const billingApi = {
   },
 }
 
-/** `search` is the query string an AI app opened the approval page with. */
 export const connectedAppsApi = {
+  list(signal?: AbortSignal): Promise<{ data: ConnectedApp[] }> {
+    return apiRequest<{ data: ConnectedApp[] }>('/account/connected-apps', { signal })
+  },
+  disconnect(id: string): Promise<void> {
+    return apiRequest<void>(`/account/connected-apps/${id}`, { method: 'DELETE' })
+  },
+  /** `search` is the query string an AI app opened the approval page with. */
   authorization(search: string, signal?: AbortSignal): Promise<AppAuthorization> {
     return apiRequest<AppAuthorization>(`/mcp/authorization${search}`, { signal })
   },
