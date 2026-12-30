@@ -26,7 +26,7 @@ Ask AI endpoints, ingestion, retrieval, and UI are documented in [ask-ai.md](ask
 - The Backend owns conversations, ingestion state, question counts, and the deletion outbox.
 - The AI service owns chunks, embeddings, deletion records, and AI usage events.
 
-The current system has no general tool execution or MCP support.
+The current system has no general tool execution or MCP support. Questions about the files themselves need no tool: the Backend sends the request's file list with the question (see [ask-ai.md](ask-ai.md)).
 
 ## Architecture
 

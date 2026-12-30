@@ -106,6 +106,7 @@ describe('POST /v1/answer', () => {
     ['an empty question', { question: '   ' }],
     ['a question over 500 characters', { question: 'a'.repeat(501) }],
     ['a document id that is not a UUID', { documentIds: ['nope'] }],
+    ['a file with an unknown field', { files: [{ label: 'Invoice', fileName: 'a.pdf', type: 'application/pdf', sizeBytes: 1, uploadedAt: '2026-12-30T10:00:00+00:00', status: 'ready', selected: true, storageKey: 'private/a' }] }],
     ['a malformed earlier turn', { history: [{ question: 'Rent?' }] }],
     ['an unknown field', { model: 'gpt-expensive' }],
   ])('rejects %s', async (_name, overrides) => {
