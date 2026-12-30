@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 
 import { MockEmbeddingModelV4 } from 'ai/test'
-import { eq } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import config from '../../config/ai.js'
@@ -14,7 +14,7 @@ import { deleteChunks } from '../../app/services/chunk-store.js'
 import { retrieve } from '../../app/services/retriever.js'
 import { indexVersionFor } from '../../app/support/index-version.js'
 import { buildApp } from '../../bootstrap/app.js'
-import { ingestFile } from '../support/ingest.js'
+import { checksumOf, ingestFile } from '../support/ingest.js'
 
 const auth = { authorization: 'Bearer test-service-token' }
 const dims = 1536
@@ -78,6 +78,18 @@ describe('index migrations', () => {
     app.inject({ method, url, headers: auth, ...(body === undefined ? {} : { payload: body }) })
 
   const ingest = (body: Record<string, unknown>, file = rent) => ingestFile(app, body, file)
+
+  /** POST /v1/reembed for an ingested document, as a migration job sends it: no file. */
+  const reembed = (body: ReturnType<typeof payload>, overrides: Record<string, unknown> = {}) =>
+    call('POST', '/v1/reembed', {
+      documentId: body.documentId,
+      requestId: body.requestId,
+      ownerId: body.ownerId,
+      generation: body.generation,
+      checksum: checksumOf(rent),
+      indexVersion: newVersion.id,
+      ...overrides,
+    })
 
   /** The chunk texts one index version holds for a document. */
   const textsOf = (documentId: string, indexVersion: string) =>
@@ -148,9 +160,9 @@ describe('index migrations', () => {
     expect(await retrieve(question)).toHaveLength(2)
 
     // Partial migration: one file done, so the switch is refused.
-    const migrated = await ingest({ ...first, indexVersion: newVersion.id }, 'Not read.')
+    const migrated = await reembed(first)
     expect(migrated.json()).toEqual({ status: 'ready', chunks: 1, model: 'mock/new-embedding', indexVersion: newVersion.id })
-    // Re-embedded from the stored text: the file sent is not read.
+    // Re-embedded from the stored text, with no file sent.
     expect(await textsOf(first.documentId, newVersion.id)).toEqual([rent])
 
     const refused = await call('POST', '/v1/index/activate', { indexVersion: newVersion.id })
@@ -160,15 +172,15 @@ describe('index migrations', () => {
 
     // A retry after a provider failure, then a repeat, are both safe.
     embeddings.failNew = true
-    expect((await ingest({ ...second, indexVersion: newVersion.id })).statusCode).toBe(503)
+    expect((await reembed(second)).statusCode).toBe(503)
     embeddings.failNew = false
-    expect((await ingest({ ...second, indexVersion: newVersion.id })).json()).toMatchObject({ status: 'ready' })
+    expect((await reembed(second)).json()).toMatchObject({ status: 'ready' })
 
     const calls = embeddings.new.doEmbedCalls.length
-    expect((await ingest({ ...second, indexVersion: newVersion.id })).json()).toMatchObject({ status: 'ready', chunks: 1 })
+    expect((await reembed(second)).json()).toMatchObject({ status: 'ready', chunks: 1 })
     expect(embeddings.new.doEmbedCalls).toHaveLength(calls)
 
-    await ingest({ ...late, indexVersion: newVersion.id })
+    await reembed(late)
 
     // Complete: the switch happens at once, and the old copy is kept.
     const switched = await call('POST', '/v1/index/activate', { indexVersion: newVersion.id })
@@ -200,7 +212,7 @@ describe('index migrations', () => {
     const body = await ingested()
 
     configure('new')
-    await ingest({ ...body, indexVersion: newVersion.id })
+    await reembed(body)
     expect((await call('GET', '/v1/index')).json()).toMatchObject({ documents: { missing: 0 } })
 
     // The owner retries the file: generation 2 lands in the active index.
@@ -208,8 +220,8 @@ describe('index migrations', () => {
     expect((await call('GET', '/v1/index')).json()).toMatchObject({ documents: { missing: 1 } })
 
     // The older migration job is now superseded; the new one catches up.
-    expect((await ingest({ ...body, indexVersion: newVersion.id })).json()).toMatchObject({ status: 'superseded' })
-    await ingest({ ...body, generation: 2, indexVersion: newVersion.id })
+    expect((await reembed(body)).json()).toMatchObject({ status: 'superseded' })
+    expect((await reembed({ ...body, generation: 2 })).json()).toMatchObject({ status: 'ready' })
     expect((await call('GET', '/v1/index')).json()).toMatchObject({ documents: { missing: 0 } })
   })
 
@@ -234,14 +246,64 @@ describe('index migrations', () => {
     try {
       useEmbeddingModel(rechunked.id, { model: embeddings.old, options: {}, providerName: 'mock', modelId: 'old-embedding' })
 
-      const response = await ingest({ ...body, indexVersion: rechunked.id }, 'The rent is due on the fifth.')
+      // Old chunks were made by other rules, so the file is needed.
+      expect((await reembed(body, { indexVersion: rechunked.id })).json()).toMatchObject({ status: 'file_needed', chunks: 0 })
+      expect(await textsOf(body.documentId, rechunked.id)).toEqual([])
+
+      const response = await ingest({ ...body, indexVersion: rechunked.id })
 
       expect(response.json()).toMatchObject({ status: 'ready', indexVersion: rechunked.id })
-      // Old chunks were made by other rules, so the file sent is read again.
-      expect(await textsOf(body.documentId, rechunked.id)).toEqual(['The rent is due on the fifth.'])
+      expect(await textsOf(body.documentId, rechunked.id)).toEqual([rent])
     } finally {
       config.chunks.version = 1
     }
+  })
+
+  it('needs the file for a copy from another file or one kept before checksums', async () => {
+    configure('old')
+    const body = await ingested()
+
+    configure('new')
+    const calls = embeddings.new.doEmbedCalls.length
+
+    expect((await reembed(body, { checksum: checksumOf('Another file.') })).json()).toMatchObject({ status: 'file_needed' })
+
+    await db().update(indexedDocuments).set({ checksum: null }).where(eq(indexedDocuments.documentId, body.documentId))
+    expect((await reembed(body)).json()).toMatchObject({ status: 'file_needed' })
+    expect(embeddings.new.doEmbedCalls).toHaveLength(calls)
+
+    // The API then sends the file, and the copy keeps its checksum.
+    expect((await ingest({ ...body, indexVersion: newVersion.id })).json()).toMatchObject({ status: 'ready', indexVersion: newVersion.id })
+    const [stored] = await db()
+      .select({ checksum: indexedDocuments.checksum })
+      .from(indexedDocuments)
+      .where(and(eq(indexedDocuments.documentId, body.documentId), eq(indexedDocuments.indexVersion, newVersion.id)))
+    expect(stored?.checksum).toBe(checksumOf(rent))
+  })
+
+  it('needs the file for an unsupported file, and stops for a deleted one', async () => {
+    configure('old')
+    const unsupported = payload()
+    expect((await ingest({ ...unsupported, mimeType: 'application/zip' })).json()).toMatchObject({ status: 'unsupported' })
+    const deleted = await ingested()
+    await deleteChunks('document', deleted.documentId)
+
+    configure('new')
+    expect((await reembed(unsupported)).json()).toMatchObject({ status: 'file_needed' })
+    expect((await reembed(deleted)).json()).toMatchObject({ status: 'superseded' })
+  })
+
+  it('takes no file and rejects a malformed checksum', async () => {
+    configure('old')
+    const body = await ingested()
+    configure('new')
+
+    const short = await reembed(body, { checksum: 'abc' })
+    expect(short.statusCode).toBe(422)
+    expect(short.json()).toMatchObject({ error: { code: 'validation_failed' } })
+
+    const withFile = await reembed(body, { file: 'The rent is due on the fifth.' })
+    expect(withFile.statusCode).toBe(422)
   })
 
   it('only activates the configured version and prunes only retired ones', async () => {

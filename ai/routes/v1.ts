@@ -4,6 +4,7 @@ import { answer } from '../app/http/controllers/answer-controller.js'
 import { deleteDocument, deleteOwner, deleteRequest } from '../app/http/controllers/delete-controller.js'
 import { activateIndex, pruneIndex, showIndex } from '../app/http/controllers/index-controller.js'
 import { ingest } from '../app/http/controllers/ingest-controller.js'
+import { reembed } from '../app/http/controllers/reembed-controller.js'
 import { verifyServiceToken } from '../app/http/middleware/service-token.js'
 import appConfig from '../config/app.js'
 
@@ -25,6 +26,7 @@ export function v1Routes(app: FastifyInstance): void {
       )
 
       v1.post('/ingest', ingest)
+      v1.post('/reembed', reembed)
       v1.post('/answer', answer)
       v1.delete('/documents/:id', deleteDocument)
       v1.delete('/requests/:id', deleteRequest)

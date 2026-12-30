@@ -91,6 +91,7 @@ test('sends the file of an enabled document from internal storage and stores its
             && ($query['ownerId'] ?? null)             === $owner->getKey()
             && ($query['requestId'] ?? null)           === $requestId
             && ($query['maxBytes'] ?? null)            === (string) $owner->effectivePlan()->maxFileSizeBytes()
+            && ($query['checksum'] ?? null)            === $document->sha256
             && array_key_exists('downloadUrl', $query) === false
             && array_key_exists('storageKey', $query)  === false;
     });

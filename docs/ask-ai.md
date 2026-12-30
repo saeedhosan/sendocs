@@ -206,6 +206,7 @@ The two services never share a database. They talk only over HTTP.
 | `owner_id`      | `UUID`        | `NOT NULL`       | Its owner.                                        |
 | `generation`    | `INTEGER`     | `NOT NULL`       | Ingest generation stored in this version.         |
 | `chunks`        | `INTEGER`     | `NOT NULL`       | Chunk count; 0 for an unsupported file.           |
+| `checksum`      | `CHAR 64`     | nullable         | SHA-256 of the file the chunks came from; null before checksums were kept. |
 | `updated_at`    | `TIMESTAMPTZ` | `NOT NULL`       | Last write.                                       |
 
 **ai_usage_events**
@@ -327,7 +328,8 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 
 | Endpoint                    | Payload                                                                                   | Response                                                        |
 | --------------------------- | ----------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
-| `POST /v1/ingest`           | the file as the body; query: `documentId`, `requestId`, `ownerId`, `generation`, `mimeType`, `maxBytes`, `indexVersion?` | `{ status: ready \| unsupported \| superseded, chunks, model, indexVersion }` |
+| `POST /v1/ingest`           | the file as the body; query: `documentId`, `requestId`, `ownerId`, `generation`, `checksum`, `mimeType`, `maxBytes`, `indexVersion?` | `{ status: ready \| unsupported \| superseded, chunks, model, indexVersion }` |
+| `POST /v1/reembed`          | `documentId`, `requestId`, `ownerId`, `generation`, `checksum`, `indexVersion`; no file    | `{ status: ready \| unsupported \| superseded \| file_needed, chunks, model, indexVersion }` |
 | `POST /v1/answer`           | `requestId`, `ownerId`, `documentIds`, `question`, `history`                              | `text/event-stream`, citations by `documentId`                  |
 | `DELETE /v1/documents/{id}` | none                                                                                      | `204`, idempotent                                               |
 | `DELETE /v1/requests/{id}`  | none                                                                                      | `204`, idempotent                                               |
@@ -340,6 +342,8 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 - Ingest takes the file itself as an `application/octet-stream` body, with the other fields in the query; any other body is `415`.
 - That body is refused with `413 payload_too_large` above `AI_INGEST_MAX_BYTES` (the largest plan's limit, subscription.md); a file over `maxBytes` is `unsupported`.
 - The service never fetches a URL, so it needs no storage access or egress to storage.
+- `checksum` is the file's SHA-256 (`documents.sha256`); the service keeps it with each stored copy.
+- `file_needed` means the service holds no text from a file with that checksum and the same preprocessing; the API then sends the file to `/v1/ingest` with the same `indexVersion`.
 - `documentIds` lists only explicitly enabled documents in the request whose ingestion status is `ready`, resolved by the API.
 - `superseded` means the document, request, or owner was deleted, or a newer generation is stored; the API leaves the ingestion row alone.
 - Without `indexVersion` an ingest writes the active index; a migration names the version it builds, and a retired one is refused with `409 index_retired`.
@@ -362,7 +366,7 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 - **AiDeletionOutbox** - Records deletes and retries them every minute until `204`.
 - **IngestDocumentJob** - Runs on the `ai` queue; `failed()` marks the ingestion `failed`.
 - **AiIndexMigration** - Plans, dispatches, and retries re-embedding, then asks the AI service to switch.
-- **ReembedDocumentJob** - Writes one ready document into the version being built.
+- **ReembedDocumentJob** - Writes one ready document into the version being built: id and checksum first, the file only on `file_needed`.
 - **CitationMapper** - Maps `documentId` to item label and file name.
 
 **AI Service (TypeScript)**
@@ -475,7 +479,8 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 - **Dispatch:** it queues `ReembedDocumentJob`s, at most 100 in flight, each with a 15-minute lease.
 - **Write:** the job sends the ingestion's current generation with `indexVersion`; it never changes the ingestion row.
 - A version already holding that generation is left as it is, so retries and repeats are free.
-- With the same `chunks.version`, the stored chunk text is re-embedded without reading the file again; the API still sends it.
+- The job first calls `POST /v1/reembed` with the document id and file checksum, and no file. With the same `chunks.version` and checksum, the service re-embeds the chunk text it already stores.
+- Otherwise the service answers `file_needed`, and only then does the API read the file from storage and send it to `/v1/ingest`. The AI service never fetches a file or calls the API.
 - **Retry:** a failed job or an expired lease goes back to `pending`; after 3 attempts the row is `failed`.
 - Re-embedding counts toward the daily budgets; when they are spent, rows wait as `pending` without using an attempt.
 - `ai:index:migrate --retry-failed` tries failed rows again; `ai:index:status` shows the versions and counts.

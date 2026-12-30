@@ -25,9 +25,11 @@ use Throwable;
 /**
  * Write one ready document into the index version a migration is
  * building. The search index in use is never touched, and the call is
- * safe to repeat: the AI service skips a version that already holds this
- * generation and re-embeds stored text instead of reading the file again
- * when it can. Retries are driven by `ai:index:migrate`, not the queue.
+ * safe to repeat. The job first sends only the document's id and file
+ * checksum: the AI service re-embeds the text it already holds from that
+ * file, or answers `file_needed`, and only then does the API read the
+ * file from storage and send it. The AI service never fetches a file.
+ * Retries are driven by `ai:index:migrate`, not the queue.
  */
 final class ReembedDocumentJob implements ShouldQueue
 {
@@ -111,16 +113,25 @@ final class ReembedDocumentJob implements ShouldQueue
         $file = null;
 
         try {
-            $file   = $files->open($document);
-            $result = $client->ingest([
+            $fields = [
                 'documentId'   => $this->documentId,
                 'requestId'    => $claim['requestId'],
                 'ownerId'      => (string) $owner->getKey(),
                 'generation'   => $claim['generation'],
-                'mimeType'     => $document->mime_type,
-                'maxBytes'     => $owner->effectivePlan()->maxFileSizeBytes(),
+                'checksum'     => $document->sha256,
                 'indexVersion' => $this->indexVersion,
-            ], $file);
+            ];
+
+            $result = $client->reembed($fields);
+
+            if (($result['status'] ?? null) === 'file_needed') {
+                $file   = $files->open($document);
+                $result = $client->ingest([
+                    ...$fields,
+                    'mimeType' => $document->mime_type,
+                    'maxBytes' => $owner->effectivePlan()->maxFileSizeBytes(),
+                ], $file);
+            }
 
             $status = $result['status'] ?? null;
 

@@ -1,10 +1,12 @@
-import { index, integer, pgTable, primaryKey, timestamp, uuid, varchar } from 'drizzle-orm/pg-core'
+import { char, index, integer, pgTable, primaryKey, timestamp, uuid, varchar } from 'drizzle-orm/pg-core'
 
 /**
  * One row per document stored in an index version, with the ingest
  * generation it holds and its chunk count (0 for an unsupported file).
  * It is what a migration compares to know which documents an index still
- * lacks, and what makes re-embedding the same generation a no-op.
+ * lacks, and what makes re-embedding the same generation a no-op. The
+ * checksum is the SHA-256 of the file the chunks came from, as the API
+ * sent it; a re-embed reuses the chunk texts only when it matches.
  */
 export const indexedDocuments = pgTable(
   'ai_indexed_documents',
@@ -15,6 +17,8 @@ export const indexedDocuments = pgTable(
     ownerId: uuid('owner_id').notNull(),
     generation: integer('generation').notNull(),
     chunks: integer('chunks').notNull(),
+    /** Null for a document stored before checksums were kept. */
+    checksum: char('checksum', { length: 64 }),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [

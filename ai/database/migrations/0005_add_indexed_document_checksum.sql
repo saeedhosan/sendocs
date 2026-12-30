@@ -1,0 +1,1 @@
+ALTER TABLE "ai_indexed_documents" ADD COLUMN "checksum" char(64);

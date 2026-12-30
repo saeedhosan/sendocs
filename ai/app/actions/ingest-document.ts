@@ -5,7 +5,7 @@ import { embeddingFor } from '../providers/ai.js'
 import { checkBudget } from '../services/budget.js'
 import { chunk, type Page } from '../services/chunker.js'
 import type { IngestRequest } from '../http/validators/ingest.js'
-import { type ChunkText, indexedCopy, isOutdated, replaceChunks, storedTexts } from '../services/chunk-store.js'
+import { type ChunkText, indexedCopy, isOutdated, replaceChunks } from '../services/chunk-store.js'
 import { writableIndexVersion } from '../services/index-versions.js'
 import { type IndexVersion, embeddingModelName } from '../support/index-version.js'
 import { extract } from '../services/extractor.js'
@@ -22,6 +22,12 @@ export interface IngestResult {
   chunks: number
   model: string
   indexVersion: string
+}
+
+/** Who a provider call is recorded for. */
+export interface EmbedScope {
+  ownerId: string
+  requestId: string
 }
 
 /** The file's pages, read by the chat model when they are only pictures. */
@@ -46,7 +52,8 @@ async function readPages(file: Uint8Array, input: IngestInput, logger?: FastifyB
   return readScan(file, extraction.mimeType, extraction.pageCount, { ...scope, correlationId: correlationId ?? input.requestId }, logger)
 }
 
-async function embed(values: string[], version: IndexVersion, input: IngestInput, logger?: FastifyBaseLogger, correlationId?: string): Promise<number[][]> {
+/** Embed a document's chunk texts with one index version's model. */
+export async function embed(values: string[], version: IndexVersion, input: EmbedScope, logger?: FastifyBaseLogger, correlationId?: string): Promise<number[][]> {
   if (values.length === 0) {
     return []
   }
@@ -85,9 +92,9 @@ async function readChunks(input: IngestInput, logger?: FastifyBaseLogger, correl
  * a newer generation is stored: checked before reading the file, before
  * reading a scan, before embedding, and again when saving.
  *
- * A migration is cheap and safe to repeat: a version that already holds
- * this generation is left as it is, and the chunk texts of another version
- * with the same preprocessing are re-embedded without reading the file.
+ * A migration is safe to repeat: a version that already holds this
+ * generation is left as it is. A migration sends the file here only after
+ * POST /v1/reembed answered "file_needed".
  */
 export async function ingestDocument(input: IngestInput, logger?: FastifyBaseLogger, correlationId?: string): Promise<IngestResult> {
   const version = await writableIndexVersion(input.indexVersion)
@@ -109,8 +116,7 @@ export async function ingestDocument(input: IngestInput, logger?: FastifyBaseLog
 
   await checkBudget(input.ownerId)
 
-  const stored = input.indexVersion === undefined ? undefined : await storedTexts(scope, input.documentId, input.generation, version)
-  const chunks = stored ?? (await readChunks(input, logger, correlationId))
+  const chunks = await readChunks(input, logger, correlationId)
   const texts = chunks ?? []
 
   if (texts.length > 0 && (await isOutdated(scope, input.documentId, input.generation))) {
@@ -125,6 +131,7 @@ export async function ingestDocument(input: IngestInput, logger?: FastifyBaseLog
     input.generation,
     version,
     texts.map((item, index) => ({ ...item, embedding: vectors[index] ?? [] })),
+    input.checksum,
   )
 
   if (saved === 'superseded') {

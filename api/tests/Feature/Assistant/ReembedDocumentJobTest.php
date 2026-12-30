@@ -90,15 +90,10 @@ function rowOf(Document $document): ?object
     return DB::table('document_reembeddings')->where('document_id', $document->getKey())->first();
 }
 
-test('writes the current generation into the target index and leaves the ingestion alone', function (): void {
-    $sentBody = null;
-    Http::fake(function (ClientRequest $request) use (&$sentBody) {
-        $sentBody = $request->body();
-
-        return Http::response([
-            'status' => 'ready', 'chunks' => 2, 'model' => 'openai/text-embedding-3-large', 'indexVersion' => TARGET_INDEX,
-        ]);
-    });
+test('re-embeds from the stored text without reading the file, and leaves the ingestion alone', function (): void {
+    Http::fake(['*' => Http::response([
+        'status' => 'ready', 'chunks' => 2, 'model' => 'openai/text-embedding-3-large', 'indexVersion' => TARGET_INDEX,
+    ])]);
 
     $document = queuedReembedding();
 
@@ -112,9 +107,41 @@ test('writes the current generation into the target index and leaves the ingesti
         ->embedding_model->toBe('openai/text-embedding-3-small')
         ->index_version->toBe('openai/text-embedding-3-small@1536/p1');
 
+    // One JSON call with the id and checksum; the file is never sent.
+    Http::assertSentCount(1);
+    Http::assertSent(fn (ClientRequest $request): bool => $request->url() === 'http://ai:3001/v1/reembed'
+        && $request->isJson()
+        && $request['documentId']   === $document->getKey()
+        && $request['generation']   === 3
+        && $request['checksum']     === $document->sha256
+        && $request['indexVersion'] === TARGET_INDEX
+        && is_string($request['ownerId'])
+        && is_string($request['requestId']));
+});
+
+test('sends the file only when the AI service needs it', function (): void {
+    $sentBody = null;
+    Http::fake(function (ClientRequest $request) use (&$sentBody) {
+        if (str_starts_with($request->url(), 'http://ai:3001/v1/reembed')) {
+            return Http::response(['status' => 'file_needed', 'chunks' => 0, 'model' => 'm', 'indexVersion' => TARGET_INDEX]);
+        }
+
+        $sentBody = $request->body();
+
+        return Http::response(['status' => 'ready', 'chunks' => 2, 'model' => 'm', 'indexVersion' => TARGET_INDEX]);
+    });
+
+    $document = queuedReembedding();
+
+    runReembedding($document);
+
+    expect(rowOf($document))->status->toBe('done');
+
+    Http::assertSentCount(2);
     Http::assertSent(fn (ClientRequest $request): bool => str_starts_with($request->url(), 'http://ai:3001/v1/ingest?')
         && queryOf($request)['documentId']                    === $document->getKey()
         && queryOf($request)['generation']                    === '3'
+        && queryOf($request)['checksum']                      === $document->sha256
         && queryOf($request)['indexVersion']                  === TARGET_INDEX
         && array_key_exists('downloadUrl', queryOf($request)) === false);
 
