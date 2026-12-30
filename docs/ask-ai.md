@@ -180,7 +180,7 @@ The two services never share a database. They talk only over HTTP.
 | `embedding_model` | `VARCHAR 100` | `NOT NULL`       | Model and version that made it.  |
 | `embedding_dims`  | `SMALLINT`    | `NOT NULL`       | Vector length, checked on write. |
 | `index_version`   | `VARCHAR 200` | `NOT NULL`       | Index version it belongs to.     |
-| `search_vector`   | `TSVECTOR`    | generated        | `content`'s words for full-text search. |
+| `search_vector`   | `TSVECTOR`    | nullable         | `content`'s words for full-text search, as keyed hashes for its owner; null only before the backfill. |
 | `created_at`      | `TIMESTAMPTZ` | `NOT NULL`       | Ingestion time.                  |
 
 **ai_index_versions**
@@ -551,7 +551,12 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 
 **Full-text search**
 
-- PostgreSQL keeps each chunk's `search_vector` from its text with the `ai_search_vector` function; no extension is needed.
+- Each chunk's words are parsed by the `ai_search_vector` function; no extension is needed.
+- The service stores each word as a keyed hash in `search_vector`, never the word itself: HMAC-SHA-256 with a key derived from `AI_ENCRYPTION_KEY`, scoped to the owner, kept to 128 bits. Positions are kept, so ranking is unchanged.
+- So a copy of the database holds no readable search words, and the same word has a different hash for each owner. Question words are hashed the same way before the search.
+- The text itself is only passed to the parsing query, never stored by it.
+- Without `AI_ENCRYPTION_KEY`, ingest and search answer `503 encryption_not_configured`.
+- Older chunks get their hashed words from the backfill (`database/backfill.ts`), which runs after every migration.
 - `searchLexical` finds one request's chunks that share words with the question, under the same owner, request, `documentIds`, and index version filters.
 - Values of letters and digits joined by `-`, `/`, `.`, or `,`, with at least one digit, stay whole and unstemmed: `INV-105`, `2026-03-15`, `03/15/2026`, `1,250`.
 - So `INV-105` never matches `INV-104`, and `2026-03-15` never matches another date; a bare `2026` does not match inside a date.
@@ -703,6 +708,7 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 | Forged citations       | API rebuilds citations from its own rows; sentences with unknown numbers dropped | Unit and eval cases with fabricated numbers          |
 | Unsafe output          | Answer rendered as escaped plain text, no links or HTML                        | Playwright test with a file containing HTML and links  |
 | Oversized input        | Question capped at 500 characters; at most 8 excerpts                          | Pest validation test                                   |
+| Database leak          | Search words stored as owner-scoped keyed hashes; the key lives only in the AI service | Feature test: no readable word in `search_vector`  |
 
 **Expected Behavior Under Attack**
 

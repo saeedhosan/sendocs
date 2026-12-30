@@ -1,5 +1,5 @@
 import { cosineSimilarity } from 'ai'
-import { type SQL, and, asc, count, desc, eq, gt, gte, inArray, ne, notExists, or, sql } from 'drizzle-orm'
+import { type SQL, and, asc, count, desc, eq, gt, gte, inArray, isNull, ne, notExists, or, sql } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
 
 import { type DeletionScope, deletions } from '../models/deletion.js'
@@ -8,6 +8,7 @@ import { indexVersions } from '../models/index-version.js'
 import { indexedDocuments } from '../models/indexed-document.js'
 import { usageEvents } from '../models/usage-event.js'
 import { type Database, db } from '../providers/database.js'
+import { searchToken } from '../support/encryption.js'
 import { ApiError } from '../support/errors.js'
 import { type IndexVersion, embeddingModelName } from '../support/index-version.js'
 
@@ -173,6 +174,67 @@ export async function storedTexts(
 }
 
 /**
+ * The words of each text, parsed by the ai_search_vector function: stop
+ * words such as "what" and "the" are dropped and the rest stemmed, while
+ * values such as INV-105, 2026-03-15, and 1,250 stay whole, so only the
+ * same value matches. Chunks and questions are parsed the same way. The
+ * text is only parsed by the query, never stored.
+ */
+async function textWords(query: Database | Transaction, texts: string[]): Promise<string[][]> {
+  if (texts.length === 0) {
+    return []
+  }
+
+  const rows = await query
+    .select({ words: sql<string[]>`tsvector_to_array(ai_search_vector(text))` })
+    .from(
+      sql`unnest(array[${sql.join(
+        texts.map((text) => sql`${text}`),
+        sql`, `,
+      )}]::text[]) with ordinality as texts(text, n)`,
+    )
+    .orderBy(sql`n`)
+
+  return rows.map((row) => row.words)
+}
+
+/**
+ * The stored search_vector of each text: its words as keyed hashes for one
+ * owner (searchToken), so the column holds no readable word, with the
+ * positions PostgreSQL gave them, so ranking still counts how often and
+ * where a word appears. Hashes are hex, so they need no quoting beyond the
+ * tsvector quotes.
+ */
+async function searchVectors(query: Database | Transaction, ownerId: string, texts: string[]): Promise<string[]> {
+  if (texts.length === 0) {
+    return []
+  }
+
+  const rows = await query
+    .select({
+      words: sql<string[] | null>`(select array_agg(lexeme order by lexeme) from unnest(ai_search_vector(text)))`,
+      positions: sql<(string | null)[] | null>`(select array_agg(array_to_string(positions, ',') order by lexeme) from unnest(ai_search_vector(text)))`,
+    })
+    .from(
+      sql`unnest(array[${sql.join(
+        texts.map((text) => sql`${text}`),
+        sql`, `,
+      )}]::text[]) with ordinality as texts(text, n)`,
+    )
+    .orderBy(sql`n`)
+
+  return rows.map(({ words, positions }) =>
+    (words ?? [])
+      .map((word, index) => {
+        const at = positions?.[index]
+
+        return `'${searchToken(ownerId, word)}'${at === null || at === undefined || at === '' ? '' : `:${at}`}`
+      })
+      .join(' '),
+  )
+}
+
+/**
  * Replace a document's chunks in one index version with those of one
  * ingest generation. A lock per document serializes writers, and a newer
  * stored generation wins, so an old job never overwrites a newer result,
@@ -197,6 +259,8 @@ export async function replaceChunks(
       throw new Error(`Embedding has ${String(chunk.embedding.length)} dimensions, expected ${String(dims)}`)
     }
   }
+
+  const vectors = await searchVectors(db(), scope.ownerId, chunks.map((chunk) => chunk.content))
 
   return db().transaction(async (tx) => {
     await lock(tx, INDEX_LOCK, true)
@@ -230,8 +294,9 @@ export async function replaceChunks(
 
     if (chunks.length > 0) {
       await tx.insert(documentChunks).values(
-        chunks.map((chunk) => ({
+        chunks.map((chunk, index) => ({
           ...chunk,
+          searchVector: vectors[index] ?? '',
           documentId,
           ownerId: scope.ownerId,
           requestId: scope.requestId,
@@ -423,26 +488,6 @@ function quoted(word: string): string {
 }
 
 /**
- * The words of each question text, parsed by the same ai_search_vector
- * function as the stored vectors: stop words such as "what" and "the" are
- * dropped and the rest stemmed, while values such as INV-105, 2026-03-15,
- * and 1,250 stay whole, so only the same value matches.
- */
-async function questionWords(texts: string[]): Promise<string[][]> {
-  const rows = await db()
-    .select({ words: sql<string[]>`tsvector_to_array(ai_search_vector(text))` })
-    .from(
-      sql`unnest(array[${sql.join(
-        texts.map((text) => sql`${text}`),
-        sql`, `,
-      )}]::text[]) with ordinality as texts(text, n)`,
-    )
-    .orderBy(sql`n`)
-
-  return rows.map((row) => row.words).filter((words) => words.length > 0)
-}
-
-/**
  * Rank one request's chunks by the words they share with the questions,
  * with PostgreSQL full-text search, so an invoice number, a date, a name,
  * or an amount is found even when its embedding is not close. The score is
@@ -460,16 +505,18 @@ export async function searchLexical(scope: ChunkScope, texts: string[], options:
     return []
   }
 
-  const questions = await questionWords(searchable)
+  const questions = (await textWords(db(), searchable)).filter((words) => words.length > 0)
 
   if (questions.length === 0) {
     return []
   }
 
+  // Stored words are keyed hashes, so the question's words are hashed the same way.
+  const token = (word: string) => searchToken(scope.ownerId, word)
   const vector = documentChunks.searchVector
   // A word is a lookup in the chunk's sorted vector.
-  const holds = (word: string) => sql`(${vector} @@ ${quoted(word)}::tsquery)::int`
-  const anyQuestion = sql`${[...new Set(questions.flat())].map(quoted).join(' | ')}::tsquery`
+  const holds = (word: string) => sql`(${vector} @@ ${quoted(token(word))}::tsquery)::int`
+  const anyQuestion = sql`${[...new Set(questions.flat())].map((word) => quoted(token(word))).join(' | ')}::tsquery`
   const shares = questions.map((words) => sql`(${sql.join(words.map(holds), sql` + `)})::float8 / ${words.length}`)
   const match = sql<number>`greatest(${sql.join(shares, sql`, `)})`
   const identifierWords = [...new Set(questions.flat())].filter(isIdentifier)
@@ -582,4 +629,34 @@ export async function countIndexed(version: string): Promise<number> {
 export async function deleteIndexChunks(tx: Transaction, version: string): Promise<void> {
   await tx.delete(documentChunks).where(eq(documentChunks.indexVersion, version))
   await tx.delete(indexedDocuments).where(eq(indexedDocuments.indexVersion, version))
+}
+
+/**
+ * Give stored chunks without a search vector one, a batch at a time, as
+ * after migration 0006 replaced the readable vector with keyed hashes.
+ * Returns how many chunks it filled. Safe to run again.
+ */
+export async function backfillSearchVectors(batchSize = 500): Promise<number> {
+  let filled = 0
+
+  for (;;) {
+    const rows = await db()
+      .select({ id: documentChunks.id, ownerId: documentChunks.ownerId, content: documentChunks.content })
+      .from(documentChunks)
+      .where(isNull(documentChunks.searchVector))
+      .limit(batchSize)
+
+    if (rows.length === 0) {
+      return filled
+    }
+
+    await db().transaction(async (tx) => {
+      for (const row of rows) {
+        const [vector] = await searchVectors(tx, row.ownerId, [row.content])
+        await tx.update(documentChunks).set({ searchVector: vector ?? '' }).where(eq(documentChunks.id, row.id))
+      }
+    })
+
+    filled += rows.length
+  }
 }

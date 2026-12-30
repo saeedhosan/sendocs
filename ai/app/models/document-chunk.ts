@@ -1,4 +1,3 @@
-import { sql } from 'drizzle-orm'
 import {
   customType,
   index,
@@ -41,13 +40,13 @@ export const documentChunks = pgTable(
     embeddingDims: smallint('embedding_dims').notNull(),
     indexVersion: varchar('index_version', { length: 200 }).notNull(),
     /**
-     * The chunk's words for full-text search, kept by PostgreSQL itself
-     * through the ai_search_vector function (migration 0004), which keeps
-     * values such as INV-105 and 2026-03-15 whole.
+     * The chunk's words for full-text search, as keyed hashes for its owner
+     * (searchToken), never readable words. Parsed by the ai_search_vector
+     * function (migration 0004), which keeps values such as INV-105 and
+     * 2026-03-15 whole. Null only for a chunk stored before migration 0006,
+     * until the backfill fills it.
      */
-    searchVector: tsvector('search_vector')
-      .notNull()
-      .generatedAlwaysAs(sql`ai_search_vector(content)`),
+    searchVector: tsvector('search_vector'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [

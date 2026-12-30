@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto'
+import { randomBytes, randomUUID } from 'node:crypto'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
@@ -60,6 +60,8 @@ async function main(): Promise<void> {
   // Never connect a benchmark to a developer or production database.
   process.env['AI_DB_CONNECTION'] = 'pglite'
   process.env['AI_DB_PGLITE_DATA_DIR'] = 'memory://'
+  // Its in-memory data is thrown away, so a fresh key per run is enough.
+  process.env['AI_ENCRYPTION_KEY'] = randomBytes(32).toString('base64')
   const [{ MockEmbeddingModelV4 }, { embedMany }, { models, useModels, configuredIndexVersion }, { replaceChunks }, { indexVersionFor }, { retrieve }, database, configModule, { sql }] =
     await Promise.all([
       import('ai/test'),
