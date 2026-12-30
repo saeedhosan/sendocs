@@ -30,7 +30,7 @@ issue #188
 - Upload validation, storage, and signed URLs, owned by document-requests.md.
 - Request detail layout outside Ask AI, owned by owner-dashboard.md.
 - Questions across several requests.
-- Tool calling, an MCP server, and an MCP client; planned for later (see [AI Architecture](ai.md)).
+- Using the document tools in an answer, an MCP server, and an MCP client; planned for later (see [AI Architecture](ai.md)).
 - Summaries, form extraction, or any AI write action.
 - Sessions and CSRF, owned by auth-and-access.md.
 - Any AI access from the client portal.

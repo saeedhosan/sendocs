@@ -13,6 +13,7 @@ use Illuminate\Http\Exceptions\ThrottleRequestsException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Middleware\HandleCors;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
@@ -22,6 +23,9 @@ return Application::configure(basePath: dirname(__DIR__))
         api: __DIR__.'/../routes/api.php',
         commands: __DIR__.'/../routes/console.php',
         health: '/health',
+        then: function (): void {
+            Route::prefix('internal')->group(base_path('routes/internal.php'));
+        },
     )
     ->withMiddleware(function (Middleware $middleware): void {
         // The API issues its own opaque session cookie, so queued cookies must
@@ -42,12 +46,12 @@ return Application::configure(basePath: dirname(__DIR__))
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(
-            fn (Request $request): bool => $request->is('api/*') || $request->expectsJson(),
+            fn (Request $request): bool => $request->is('api/*', 'internal/*') || $request->expectsJson(),
         );
 
         // Every API error leaves as the one published envelope.
         $exceptions->render(function (ValidationException $e, Request $request): ?JsonResponse {
-            if (! $request->is('api/*')) {
+            if (! $request->is('api/*', 'internal/*')) {
                 return null;
             }
 
@@ -55,7 +59,7 @@ return Application::configure(basePath: dirname(__DIR__))
         });
 
         $exceptions->render(function (AuthenticationException $e, Request $request): ?JsonResponse {
-            if (! $request->is('api/*')) {
+            if (! $request->is('api/*', 'internal/*')) {
                 return null;
             }
 
@@ -63,7 +67,7 @@ return Application::configure(basePath: dirname(__DIR__))
         });
 
         $exceptions->render(function (ThrottleRequestsException $e, Request $request): ?JsonResponse {
-            if (! $request->is('api/*')) {
+            if (! $request->is('api/*', 'internal/*')) {
                 return null;
             }
 
@@ -76,7 +80,7 @@ return Application::configure(basePath: dirname(__DIR__))
         });
 
         $exceptions->render(function (HttpExceptionInterface $e, Request $request): ?JsonResponse {
-            if (! $request->is('api/*')) {
+            if (! $request->is('api/*', 'internal/*')) {
                 return null;
             }
 
