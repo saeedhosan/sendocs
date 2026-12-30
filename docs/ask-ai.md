@@ -97,7 +97,7 @@ Owner Downloads a Cited File Through Its Signed URL
 The two services never share a database. They talk only over HTTP.
 
 - **Laravel database** - `document_ingestions`, `document_reembeddings`, `assistant_questions`, `assistant_messages`, `ai_deletion_outbox`.
-- **AI database** (`sendocs_ai`) - `document_chunks`, `ai_index_versions`, `ai_indexed_documents`, `ai_usage_events`, `ai_deletions`.
+- **AI database** (`sendocs_ai`) - `document_chunks`, `ai_index_versions`, `ai_indexed_documents`, `ai_ingestions`, `ai_usage_events`, `ai_deletions`.
 
 ### Laravel Database
 
@@ -111,6 +111,7 @@ The two services never share a database. They talk only over HTTP.
 | `attempts`        | `SMALLINT`    | `NOT NULL`                         | Job attempts.                                                       |
 | `generation`      | `INTEGER`     | `NOT NULL`, default 0              | Bumped on every dispatch; sent with each ingest call.               |
 | `lease_until`     | `TIMESTAMPTZ` | nullable                           | When the running job's claim expires.                               |
+| `next_attempt_at` | `TIMESTAMPTZ` | nullable                           | When a waiting retry is due; null means now.                        |
 | `embedding_model` | `VARCHAR 100` | nullable                           | Model the `ready` chunks were made with.                            |
 | `index_version`   | `VARCHAR 200` | nullable                           | Index version the ingest wrote; null for rows from before versions. |
 | `updated_at`      | `TIMESTAMPTZ` | `NOT NULL`                         | Last change.                                                        |
@@ -209,6 +210,28 @@ The two services never share a database. They talk only over HTTP.
 | `checksum`      | `CHAR 64`     | nullable         | SHA-256 of the file the chunks came from; null before checksums were kept. |
 | `updated_at`    | `TIMESTAMPTZ` | `NOT NULL`       | Last write.                                       |
 
+**ai_ingestions**
+
+The latest ingest of a document into an index version.
+
+| Column          | Type          | Key / Constraint  | Purpose                                                              |
+| --------------- | ------------- | ----------------- | -------------------------------------------------------------------- |
+| `index_version` | `VARCHAR 200` | `PK`              | The version written.                                                 |
+| `document_id`   | `UUID`        | `PK`              | The document, from the API.                                          |
+| `request_id`    | `UUID`        | `NOT NULL`        | Its request.                                                         |
+| `owner_id`      | `UUID`        | `NOT NULL`        | Its owner.                                                           |
+| `generation`    | `INTEGER`     | `NOT NULL`        | Ingest generation of the run.                                        |
+| `checksum`      | `CHAR 64`     | `NOT NULL`        | SHA-256 of the file; kept texts are reused only for the same file.   |
+| `stage`         | `VARCHAR 20`  | `NOT NULL`, check | `read` (extract, scan, chunk) or `embed` (embed and store).          |
+| `status`        | `VARCHAR 20`  | `NOT NULL`, check | `running`, `ready`, `unsupported`, `superseded`, `failed`.           |
+| `attempts`      | `INTEGER`     | `NOT NULL`        | Runs so far; a run may only write the row while it is the latest.    |
+| `read_ms`       | `INTEGER`     | nullable          | Duration of the read stage.                                          |
+| `embed_ms`      | `INTEGER`     | nullable          | Duration of the embed stage.                                         |
+| `error_code`    | `VARCHAR 50`  | nullable          | Why it failed; never file content.                                   |
+| `texts`         | `TEXT`        | nullable          | Encrypted chunk texts, from the end of `read` until stored.          |
+| `lease_until`   | `TIMESTAMPTZ` | nullable          | When a running ingest's lease expires.                               |
+| `updated_at`    | `TIMESTAMPTZ` | `NOT NULL`        | Last change.                                                         |
+
 **ai_usage_events**
 
 | Column           | Type          | Key / Constraint   | Purpose                                       |
@@ -245,6 +268,8 @@ The two services never share a database. They talk only over HTTP.
 - `ai_index_versions (state)` unique where `active` - one active index
 - `ai_indexed_documents (owner_id, request_id)` and `(document_id)` - deletes
 - `document_chunks (owner_id, request_id)` - scoped search
+- `document_ingestions (status)` - recovery and reconciliation
+- `ai_ingestions (document_id)`, `(request_id)`, and `(owner_id)` - deletes
 - `ai_usage_events (owner_id, created_at)` - per-owner usage and deletion
 - `ai_usage_events (created_at)` - purging
 - `ai_deletions (created_at)` - purging
@@ -330,6 +355,8 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 | --------------------------- | ----------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
 | `POST /v1/ingest`           | the file as the body; query: `documentId`, `requestId`, `ownerId`, `generation`, `checksum`, `mimeType`, `maxBytes`, `indexVersion?` | `{ status: ready \| unsupported \| superseded, chunks, model, indexVersion }` |
 | `POST /v1/reembed`          | `documentId`, `requestId`, `ownerId`, `generation`, `checksum`, `indexVersion`; no file    | `{ status: ready \| unsupported \| superseded \| file_needed, chunks, model, indexVersion }` |
+| `POST /v1/documents/missing` | `documentIds`, at most 500                                                               | `{ missing }`: those the active index does not hold             |
+| `GET /v1/documents/{id}/ingestions` | none                                                                              | `{ ingestions }`: stage, status, durations, attempts, and error per index version |
 | `POST /v1/answer`           | `requestId`, `ownerId`, `documentIds`, `question`, `history`                              | `text/event-stream`, citations by `documentId`                  |
 | `DELETE /v1/documents/{id}` | none                                                                                      | `204`, idempotent                                               |
 | `DELETE /v1/requests/{id}`  | none                                                                                      | `204`, idempotent                                               |
@@ -349,6 +376,7 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 - Without `indexVersion` an ingest writes the active index; a migration names the version it builds, and a retired one is refused with `409 index_retired`.
 - Errors use the shared envelope: `401 unauthenticated`, `413 payload_too_large`, `415 unsupported_media_type`, `422 validation_failed`.
 - `503 ai_unavailable` is retried by the job.
+- `409 ingest_running` means another ingest of the document holds its lease; the job asks again later without using an attempt.
 
 ### Core Components
 
@@ -364,7 +392,7 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 - **AnswerTranscript** - Collects one relayed answer and saves it.
 - **AiServiceClient** - `ingest(...)`, `answer(...)`, and the three `delete` calls.
 - **AiDeletionOutbox** - Records deletes and retries them every minute until `204`.
-- **IngestDocumentJob** - Runs on the `ai` queue; `failed()` marks the ingestion `failed`.
+- **IngestDocumentJob** - Runs on the `ai` queue; one attempt per job, and schedules the next one.
 - **AiIndexMigration** - Plans, dispatches, and retries re-embedding, then asks the AI service to switch.
 - **ReembedDocumentJob** - Writes one ready document into the version being built: id and checksum first, the file only on `file_needed`.
 - **CitationMapper** - Maps `documentId` to item label and file name.
@@ -375,6 +403,7 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 - **Extractor** - `extract(stream, mimeType): Promise<Page[]>`
 - **Chunker** - `chunk(pages): Chunk[]`
 - **ChunkStore** - `replaceChunks(scope, documentId, generation, version, chunks)`, `searchChunks(scope, vector, options)`, `searchLexical(scope, texts, options)`
+- **Ingestions** - `startIngestion(...)`, `finishReading(...)`, `finishIngestion(...)`: the lease, kept texts, and stage record of an ingest.
 - **IndexVersions** - `syncIndexVersions()`, `activateIndexVersion(id)`, `pruneIndexVersion(id)`: which version serves, which is built.
 - **Retriever** - `retrieve({ ownerId, requestId, documentIds, question, history })`: embed, search by vector and by words, then fuse.
 - **Conversation** - `recentTurns(history)`, `searchTexts(question, history)`
@@ -412,7 +441,15 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 - **Self-stop:** a job aborts when its lease passes; leases outlast all timeouts.
 - **Timeouts:** ingest call 240 s, job 260 s, queue `retry_after` 300 s, in that order.
 - **Reset:** the scheduler redispatches rows with expired leases, bumping `generation` so an older worker cannot overwrite them.
-- Provider failures are tried 3 times with backoff, then the row is `failed`.
+- **Retry:** a document gets 3 attempts, 30 s and then 2 min apart, kept in the row (`attempts`, `next_attempt_at`), not in the queue. Then it is `failed`, the terminal state, with the reason in `error_code`.
+- `ai_budget_exceeded` fails at once, because the budget resets at midnight UTC.
+- **Lost jobs:** the scheduler queues a `pending` row again after 10 minutes without a change; a duplicate job finds the row claimed and stops.
+- **Repeat calls:** chunks stored from the same file (by checksum) are kept and only take the new `generation`, so a lost response costs no provider call.
+- **Resume:** the texts read from a file are kept, encrypted, until the document is stored, so a retry after a failed embedding never reads a scan again. Embedding and storing are one stage: a failure in it embeds the file again.
+- Kept texts of a `failed` document stay until it is retried or deleted, and are deleted with the document, request, or owner.
+- **Lease:** one ingest per document runs in the AI service, for at most 5 minutes per stage (`ingest.lease` in `config/ai.ts`); a crashed one is taken over when its lease expires.
+- **Reconcile:** hourly, `ai:ingestions:reconcile` asks the AI service which `ready` documents it no longer holds, such as after a restore, and marks them `stale`. The next question prepares a `stale` document again; nothing is read before that.
+- **Operate:** `ai:ingestions:status` counts documents by status and error; with a document id it shows each stage's duration, runs, and error. `ai:ingestions:retry --failed` gives up to 100 failed documents new attempts per run. Every finished ingest also logs one `ai.ingest` line, without content.
 - Owner retries of one document: one per minute and 3 per day, then `429 ai_retry_limited`.
 - The first start and `stale` documents do not count as retries.
 
@@ -817,6 +854,7 @@ Every AI call is measured, never its content.
 - Hybrid search finds an exact identifier below the similarity floor, ranks it above near misses, and drops weak word matches across files.
 - A request without an owner id is rejected before any query runs.
 - An older `generation` never replaces newer chunks.
+- A repeated, duplicate, or resumed ingest pays for no finished stage again; a crashed one is taken over after its lease.
 - Delete endpoints remove the right rows and succeed when repeated.
 - An index migration keeps the old index serving, refuses an incomplete switch, switches atomically, and switches back without re-embedding.
 

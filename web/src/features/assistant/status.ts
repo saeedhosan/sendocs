@@ -1,8 +1,11 @@
 import type { QaStatus, RequestItem } from '@/features/requests/types'
 
-/** The document is still being read; its status will change on its own. */
+/**
+ * The document is still being read; its status will change on its own. A
+ * stale one is not: the next question prepares it again.
+ */
 export function isPreparing(status: QaStatus | null): boolean {
-  return status === 'pending' || status === 'processing' || status === 'stale'
+  return status === 'pending' || status === 'processing'
 }
 
 /** Copy only the Ask AI statuses in `latest` onto the same documents. */

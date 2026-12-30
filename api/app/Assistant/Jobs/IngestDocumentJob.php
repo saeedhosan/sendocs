@@ -6,19 +6,32 @@ namespace App\Assistant\Jobs;
 
 use App\Assistant\Services\AiDocumentFile;
 use App\Assistant\Services\AiServiceClient;
+use App\Exceptions\ApiException;
 use App\Models\Document;
 use App\Models\DocumentRequest;
 use App\Models\RequestItem;
 use App\Models\User;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
+use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
+use Psr\Http\Message\StreamInterface;
 use RuntimeException;
 use Throwable;
 
+/**
+ * Send one enabled document to the AI service and store its status.
+ *
+ * Retries live in the `document_ingestions` row, not the queue: a failed
+ * attempt sets `next_attempt_at` and queues a delayed job, and
+ * `ai:ingestions:retry` recovers a job that was lost. After `MAX_ATTEMPTS`
+ * the row is `failed` until the owner or an operator retries it. The call
+ * is safe to repeat: the AI service skips the work it already finished.
+ */
 final class IngestDocumentJob implements ShouldQueue
 {
     use Dispatchable;
@@ -28,13 +41,16 @@ final class IngestDocumentJob implements ShouldQueue
 
     public const int MAX_ATTEMPTS = 3;
 
-    public int $tries = self::MAX_ATTEMPTS;
+    /** Seconds to wait after each failed attempt but the last. */
+    private const array BACKOFF = [30, 120];
+
+    /** Seconds to wait while the AI service still runs an earlier call. */
+    private const int RUNNING_DELAY = 60;
+
+    public int $tries = 1;
 
     /** Above the client's ingest timeout, below the queue's retry_after. */
     public int $timeout = 260;
-
-    /** @var list<int> */
-    public array $backoff = [30, 120];
 
     public function __construct(public readonly string $documentId)
     {
@@ -54,6 +70,7 @@ final class IngestDocumentJob implements ShouldQueue
                 $ingestion                                                  === null
                 || in_array($ingestion->status, ['pending', 'stale'], true) === false
                 || $ingestion->attempts >= self::MAX_ATTEMPTS
+                || ($ingestion->next_attempt_at !== null && Date::parse($ingestion->next_attempt_at)->isFuture())
             ) {
                 return null;
             }
@@ -84,11 +101,12 @@ final class IngestDocumentJob implements ShouldQueue
                 ->where('document_id', $this->documentId)
                 ->where('generation', $ingestion->generation)
                 ->update([
-                    'status'      => 'processing',
-                    'attempts'    => $attempt,
-                    'generation'  => $generation,
-                    'lease_until' => now()->addMinutes(15),
-                    'updated_at'  => now(),
+                    'status'          => 'processing',
+                    'attempts'        => $attempt,
+                    'generation'      => $generation,
+                    'lease_until'     => now()->addMinutes(15),
+                    'next_attempt_at' => null,
+                    'updated_at'      => now(),
                 ]);
 
             return [
@@ -101,17 +119,6 @@ final class IngestDocumentJob implements ShouldQueue
         });
 
         if ($claim === null) {
-            return;
-        }
-
-        $hasActiveLease = DB::table('document_ingestions')
-            ->where('document_id', $this->documentId)
-            ->where('generation', $claim['generation'])
-            ->where('status', 'processing')
-            ->where('lease_until', '>', now())
-            ->exists();
-
-        if ($hasActiveLease === false) {
             return;
         }
 
@@ -144,10 +151,7 @@ final class IngestDocumentJob implements ShouldQueue
                 throw new RuntimeException('AI service returned an invalid ingestion status.');
             }
 
-            DB::table('document_ingestions')
-                ->where('document_id', $this->documentId)
-                ->where('generation', $claim['generation'])
-                ->where('lease_until', '>', now())
+            $this->claimed($claim['generation'])
                 ->update([
                     'status'          => $status,
                     'error_code'      => is_string($result['errorCode'] ?? null) ? $result['errorCode'] : null,
@@ -156,17 +160,27 @@ final class IngestDocumentJob implements ShouldQueue
                     'lease_until'     => null,
                     'updated_at'      => now(),
                 ]);
+        } catch (ApiException $apiException) {
+            if ($apiException->errorCode === 'ingest_running') {
+                // An earlier call still runs there, for as long as its own
+                // lease: ask again later without using an attempt.
+                $this->retryLater($claim['generation'], $claim['attempt'] - 1, self::RUNNING_DELAY, 'ingest_running');
+
+                return;
+            }
+
+            if ($apiException->errorCode === 'ai_budget_exceeded') {
+                // Today's AI budget is spent, so a retry in minutes cannot help.
+                $this->markFailed($claim['generation'], 'ai_budget_exceeded');
+
+                return;
+            }
+
+            $this->retryOrFail($claim, $apiException->errorCode);
+
+            throw $apiException;
         } catch (Throwable $throwable) {
-            DB::table('document_ingestions')
-                ->where('document_id', $this->documentId)
-                ->where('generation', $claim['generation'])
-                ->where('lease_until', '>', now())
-                ->update([
-                    'status'      => $claim['attempt'] >= self::MAX_ATTEMPTS ? 'failed' : 'pending',
-                    'error_code'  => 'ingestion_failed',
-                    'lease_until' => null,
-                    'updated_at'  => now(),
-                ]);
+            $this->retryOrFail($claim, $file instanceof StreamInterface ? 'ingestion_failed' : 'file_unreadable');
 
             throw $throwable;
         } finally {
@@ -186,5 +200,60 @@ final class IngestDocumentJob implements ShouldQueue
                 'lease_until' => null,
                 'updated_at'  => now(),
             ]);
+    }
+
+    /**
+     * Queue the next attempt after its backoff, or mark the row failed
+     * after the last one.
+     *
+     * @param  array{generation: int, attempt: int, ...}  $claim
+     */
+    private function retryOrFail(array $claim, string $errorCode): void
+    {
+        if ($claim['attempt'] >= self::MAX_ATTEMPTS) {
+            $this->markFailed($claim['generation'], $errorCode);
+
+            return;
+        }
+
+        $this->retryLater($claim['generation'], $claim['attempt'], self::BACKOFF[$claim['attempt'] - 1], $errorCode);
+    }
+
+    private function retryLater(int $generation, int $attempts, int $delay, string $errorCode): void
+    {
+        $nextAttemptAt = now()->addSeconds($delay);
+
+        $released = $this->claimed($generation)->update([
+            'status'          => 'pending',
+            'attempts'        => $attempts,
+            'error_code'      => $errorCode,
+            'lease_until'     => null,
+            'next_attempt_at' => $nextAttemptAt,
+            'updated_at'      => now(),
+        ]);
+
+        if ($released === 1) {
+            self::dispatch($this->documentId)->delay($nextAttemptAt);
+        }
+    }
+
+    private function markFailed(int $generation, string $errorCode): void
+    {
+        $this->claimed($generation)->update([
+            'status'      => 'failed',
+            'error_code'  => $errorCode,
+            'lease_until' => null,
+            'updated_at'  => now(),
+        ]);
+    }
+
+    /** The row, only while this job still holds its lease. */
+    private function claimed(int $generation): Builder
+    {
+        return DB::table('document_ingestions')
+            ->where('document_id', $this->documentId)
+            ->where('generation', $generation)
+            ->where('status', 'processing')
+            ->where('lease_until', '>', now());
     }
 }

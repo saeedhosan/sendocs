@@ -50,6 +50,13 @@
       "when": 1798619811183,
       "tag": "0006_hash_chunk_search_words",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798639800415,
+      "tag": "0007_add_ingestions",
+      "breakpoints": true
     }
   ]
 }

@@ -194,6 +194,17 @@ describe('Ask AI on a file row', () => {
     expect(screen.getByText('Not in here.')).toBeInTheDocument()
   })
 
+  it('prepares a stale file again on the next question', async () => {
+    serve(item('i1', 'Bank statement', 'stale'))
+    await openPage()
+    await press('Ask AI about Bank statement')
+    expect(posted()).toEqual([])
+
+    await ask('What is the total?')
+
+    expect(posted()).toEqual([enableUrl])
+  })
+
   it('waits for a file that is already being prepared', async () => {
     serve(item('i1', 'Bank statement', 'processing'))
     await openPage()
