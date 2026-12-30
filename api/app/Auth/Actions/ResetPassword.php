@@ -8,6 +8,7 @@ use App\Auth\Services\AccountTokenService;
 use App\Auth\Services\AuthMailer;
 use App\Auth\Services\SessionService;
 use App\Exceptions\ApiException;
+use App\Mcp\Services\ConnectedApps;
 use App\Models\AccountToken;
 use App\Models\Session;
 use Illuminate\Support\Facades\DB;
@@ -18,6 +19,7 @@ final readonly class ResetPassword
         private AccountTokenService $accountTokens,
         private SessionService $sessions,
         private AuthMailer $mailer,
+        private ConnectedApps $connectedApps,
     ) {}
 
     public function handle(array $attributes): Session
@@ -46,6 +48,7 @@ final readonly class ResetPassword
 
             $session = $this->sessions->issue($user);
             $this->sessions->revokeAllExcept($user, $session);
+            $this->connectedApps->disconnect($user);
 
             DB::afterCommit(fn () => $this->mailer->sendPasswordChanged($user));
 
