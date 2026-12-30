@@ -96,7 +96,8 @@ The Backend serves MCP at `/mcp` with the official `laravel/mcp` package, over H
 - `MCP_ENABLED` turns it on. It is off by default, and then every MCP route answers `404`. [production.md](production.md#mcp-server) has the setup steps.
 - Every call needs an OAuth access token with the `mcp:use` scope. A missing, invalid, expired, or revoked token gets `401`, a token without the scope `403`. The owner cookie is not accepted.
 - Limit: 120 calls per minute per owner.
-- No tools are exposed yet.
+- `requests_list` and `requests_get` return the owner's requests with item and file details, never a download link. They run the same owner-scoped queries as the web app, so another owner's request is reported as not found.
+- MCP tool names use underscores, because several AI providers reject the dots used in the planned names above.
 
 **Authentication**
 
