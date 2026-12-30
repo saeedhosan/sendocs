@@ -1,28 +1,48 @@
-import { randomBytes, randomUUID } from 'node:crypto'
+import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { z } from 'zod'
 
-import { type EvaluationCase, loadCases, mockSimilarity, vector } from './dataset.js'
+import { filesOf, loadDataset, mockSimilarity, vector } from './dataset.js'
+import { type Ranking, costOf, mean, mentions, percentile, regressions, scoreRanking } from './metrics.js'
 
+/*
+| Runs every case in cases.json through the service's own retrieval and
+| answering code, and writes eval/reports/latest.json and latest.md.
+|
+| - Default: mock models, offline and deterministic. CI runs it.
+| - --live: the configured real models. It costs money, so it stops before
+|   a case that could take it over --max-cost dollars (default 0.50), and
+|   also keeps a dated report.
+| - --compare=<report.json>: also show and check the change since an
+|   earlier report of the same mode and dataset.
+*/
+
+const metricNames = [
+  'retrievalHitRate', 'recallAtK', 'mrr', 'ndcg', 'citationPrecision', 'citationRecall', 'answerCorrectness',
+  'notFoundAccuracy', 'messageRelevance', 'securityPassRate', 'exactMatchTop1'
+] as const
+const minimumsSchema = z.record(z.enum(metricNames), z.number().min(0).max(1))
 const baselineSchema = z.object({
-  version: z.literal(1),
-  minimums: z.object({
-    retrievalHitRate: z.number().min(0).max(1),
-    citationPrecision: z.number().min(0).max(1),
-    citationRecall: z.number().min(0).max(1),
-    answerCorrectness: z.number().min(0).max(1),
-    notFoundAccuracy: z.number().min(0).max(1),
-    messageRelevance: z.number().min(0).max(1),
-    securityPassRate: z.number().min(0).max(1),
-    exactMatchTop1: z.number().min(0).max(1)
-  })
+  version: z.literal(2),
+  minimums: z.object({ mock: minimumsSchema, live: minimumsSchema }),
+  maxDrop: z.number().min(0).max(1)
+})
+const previousReportSchema = z.object({
+  version: z.literal(2),
+  mode: z.enum(['mock', 'live']),
+  startedAt: z.string(),
+  stoppedEarly: z.string().nullable(),
+  dataset: z.object({ hash: z.string() }),
+  metrics: z.record(z.string(), z.number())
 })
 interface CaseResult {
   id: string
   category: string
   passed: boolean
   retrievalHit: boolean | null
+  /** How well the relevant chunks rank among the excerpts the model reads. */
+  ranking: Ranking | null
   /** For exact-match cases: the chunk with the asked-for identifier ranks first. */
   top1: boolean | null
   citations: { correct: number; shown: number; claimsCited: number; claims: number } | null
@@ -36,14 +56,16 @@ interface CaseResult {
   failures: string[]
 }
 const live = process.argv.includes('--live')
+const mode = live ? 'live' : 'mock'
 const startedAt = new Date().toISOString()
 
-function normalize(value: string): string {
-  return value.toLocaleLowerCase().replace(/[^\p{L}\p{N}\s]/gu, '').replace(/\s+/g, ' ').trim()
+function option(name: string): string | undefined {
+  return process.argv.find((argument) => argument.startsWith(`--${name}=`))?.slice(name.length + 3)
 }
 function ratio(passed: number, total: number): number {
   return total === 0 ? 0 : passed / total
 }
+const percent = (value: number) => `${(value * 100).toFixed(1)}%`
 
 async function main(): Promise<void> {
   // Never connect an evaluation run to a developer or production database.
@@ -53,55 +75,146 @@ async function main(): Promise<void> {
   process.env['AI_ENCRYPTION_KEY'] = randomBytes(32).toString('base64')
   const [
     { MockEmbeddingModelV4, MockLanguageModelV4 },
-    { simulateReadableStream, embedMany },
+    { simulateReadableStream, embedMany, wrapLanguageModel },
     { models, useModels, configuredIndexVersion },
     { replaceChunks },
     { indexVersionFor },
     { retrieve },
-    { answer },
+    { answer, buildPrompt, guidePrompt, systemPrompt },
     { splitSentences, validCitations },
-    { migrateDatabase, closeDatabase },
+    { db, migrateDatabase, closeDatabase },
+    { recordUsage },
+    { usageEvents },
+    { countTokens },
+    { default: fastify },
     configModule
   ] = await Promise.all([
     import('ai/test'), import('ai'), import('../app/providers/ai.js'),
     import('../app/services/chunk-store.js'), import('../app/support/index-version.js'), import('../app/services/retriever.js'),
     import('../app/services/answerer.js'), import('../app/services/grounding.js'), import('../app/providers/database.js'),
-    import('../config/ai.js')
+    import('../app/services/usage-recorder.js'), import('../app/models/usage-event.js'), import('../app/support/tokens.js'),
+    import('fastify'), import('../config/ai.js')
   ])
   const config = configModule.default
-  const cases: EvaluationCase[] = loadCases()
+  const dataset = loadDataset()
   const baseline = baselineSchema.parse(JSON.parse(readFileSync(new URL('./baseline.json', import.meta.url), 'utf8')))
+  const minimums = baseline.minimums[mode]
+  const comparePath = option('compare')
+  const previous = comparePath === undefined ? undefined : previousReportSchema.parse(JSON.parse(readFileSync(comparePath, 'utf8')))
+  if (previous && (previous.mode !== mode || previous.dataset.hash !== dataset.hash)) {
+    throw new Error('--compare needs a report of the same mode and dataset.')
+  }
+  if (previous?.stoppedEarly) throw new Error('--compare needs a report of a complete run.')
+  const maxCost = Number(option('max-cost') ?? 0.5)
+  if (!(maxCost > 0)) throw new Error('--max-cost must be a number of dollars above 0.')
 
   await migrateDatabase()
   const configuredModels = models()
+  const configuredChat = configuredModels.chat
+  if (typeof configuredChat === 'string') throw new Error('The chat model must be a model instance.')
+  const chatName = `${configuredModels.chatProviderName}/${configuredModels.chatModelName}`
+  const priceOf = (model: string) => {
+    const price = config.observability.prices[model]
+    if (!price) throw new Error(`Add a price for "${model}" to AI_MODEL_PRICES, so the cost limit can work.`)
+
+    return price
+  }
+  if (live) [chatName, configuredModels.embeddingModelName].forEach(priceOf)
+
+  // Usage is recorded by the service's own recorder, into the in-memory database.
+  const logger = fastify({ logger: false }).log
+  const usageSoFar = async () => {
+    const events = await db().select().from(usageEvents)
+    const byModel = [...new Set(events.map((event) => event.model))].map((model) => {
+      const own = events.filter((event) => event.model === model)
+      const inputTokens = own.reduce((sum, event) => sum + event.inputTokens, 0)
+      const outputTokens = own.reduce((sum, event) => sum + event.outputTokens, 0)
+
+      // From the token totals: the recorder rounds each small call to a whole micro-dollar.
+      return { model, calls: own.length, inputTokens, outputTokens, costUsd: live ? costOf(priceOf(model), inputTokens, outputTokens) : 0 }
+    })
+
+    return { events, byModel, costUsd: byModel.reduce((sum, entry) => sum + entry.costUsd, 0) }
+  }
+
+  // Every prompt sent to the chat model, and the exact model versions the provider reports back.
+  let prompts: unknown[] = []
+  const servedModels = new Set<string>()
+  const observed = (model: Exclude<typeof configuredChat, string>) => wrapLanguageModel({
+    model,
+    middleware: {
+      specificationVersion: 'v4',
+      wrapGenerate: async ({ doGenerate, params }) => {
+        prompts.push(params.prompt)
+        const result = await doGenerate()
+        if (result.response?.modelId) servedModels.add(result.response.modelId)
+
+        return result
+      },
+      wrapStream: async ({ doStream, params }) => {
+        prompts.push(params.prompt)
+        const result = await doStream()
+
+        return {
+          ...result,
+          stream: result.stream.pipeThrough(new TransformStream({
+            transform(part, controller) {
+              if (part.type === 'response-metadata' && part.modelId) servedModels.add(part.modelId)
+              controller.enqueue(part)
+            }
+          }))
+        }
+      }
+    }
+  })
+  let stoppedEarly: string | null = null
   const results: CaseResult[] = []
+  let usage: Awaited<ReturnType<typeof usageSoFar>>
   try {
-    for (const item of cases) {
+    for (const item of dataset.cases) {
+      if (live) {
+        // The most this case can cost: two embedding calls, and an answer plus a guidance call that each read every chunk.
+        const text = [systemPrompt, guidePrompt, item.question, ...item.history.flatMap((turn) => [turn.question, turn.answer]), ...item.chunks.map((chunk) => chunk.content)].join('\n')
+        const tokens = 2 * countTokens(text)
+        const worstCase = costOf(priceOf(chatName), 2 * tokens, config.answer.maxOutputTokens + config.answer.maxGuidanceTokens) +
+          costOf(priceOf(configuredModels.embeddingModelName), 2 * tokens, 0)
+        if ((await usageSoFar()).costUsd + worstCase > maxCost) {
+          stoppedEarly = `Case ${item.id} could take the run over its $${String(maxCost)} cost limit.`
+          break
+        }
+      }
       const caseStarted = performance.now()
       const ownerId = randomUUID()
       const requestId = randomUUID()
       const otherOwnerId = randomUUID()
-      const stored = item.chunks.map((chunk) => ({ chunk, documentId: randomUUID() }))
-      const documentIds = stored.map((entry) => entry.documentId)
-      const prompts: unknown[] = []
+      const files = filesOf(item)
+      const scopeOf = (file: (typeof files)[number]) => ({ ownerId: file.owner === 'other' ? otherOwnerId : ownerId, requestId })
+      const store = (file: (typeof files)[number], version: Parameters<typeof replaceChunks>[3], embeddings: number[][]) =>
+        replaceChunks(scopeOf(file), file.documentId, 1, version, file.chunks.map((chunk, index) => {
+          const embedding = embeddings[index]
+          if (!embedding) throw new Error(`Missing embedding for ${item.id} chunk ${String(index)}.`)
+
+          return { position: index + 1, page: chunk.page, content: chunk.content, tokenCount: countTokens(chunk.content), embedding }
+        }))
+      prompts = []
 
       if (live) {
-        const embedded = await embedMany({
-          model: configuredModels.embedding,
-          values: stored.map(({ chunk }) => chunk.content),
-          providerOptions: configuredModels.embeddingOptions
-        })
-        for (const [index, entry] of stored.entries()) {
-          const embedding = embedded.embeddings[index]
-          if (!embedding) throw new Error(`Missing embedding for ${item.id} chunk ${String(index)}.`)
-          await replaceChunks(
-            { ownerId: entry.chunk.owner === 'other' ? otherOwnerId : ownerId, requestId },
-            entry.documentId, 1, configuredIndexVersion(),
-            [{ position: 1, page: entry.chunk.page, content: entry.chunk.content,
-              tokenCount: Math.max(1, Math.ceil(entry.chunk.content.length / 4)), embedding }]
-          )
+        for (const file of files) {
+          const started = performance.now()
+          const embedded = await embedMany({
+            model: configuredModels.embedding,
+            values: file.chunks.map((chunk) => chunk.content),
+            providerOptions: configuredModels.embeddingOptions
+          })
+          await recordUsage({
+            ...scopeOf(file), correlationId: requestId, kind: 'embed_document',
+            provider: configuredModels.embeddingProviderName, model: configuredModels.embeddingModelId,
+            inputTokens: embedded.usage.tokens || countTokens(file.chunks.map((chunk) => chunk.content).join('\n')),
+            latencyMs: Math.round(performance.now() - started), status: 'ok'
+          }, logger)
+          await store(file, configuredIndexVersion(), embedded.embeddings)
         }
-        useModels(configuredModels)
+        useModels({ ...configuredModels, chat: observed(configuredChat) })
       } else {
         const embedding = new MockEmbeddingModelV4({
           modelId: 'eval-mock-embedding',
@@ -112,9 +225,7 @@ async function main(): Promise<void> {
         })
         const chat = new MockLanguageModelV4({
           modelId: 'eval-mock-chat',
-          doGenerate: ({ prompt }) => {
-            prompts.push(prompt)
-
+          doGenerate: () => {
             return item.mockGuidance === undefined
               ? Promise.reject(new Error(`Case ${item.id} made an unexpected guidance call.`))
               : Promise.resolve({
@@ -125,9 +236,7 @@ async function main(): Promise<void> {
                   warnings: []
                 })
           },
-          doStream: ({ prompt }) => {
-            prompts.push(prompt)
-
+          doStream: () => {
             return Promise.resolve({
               stream: simulateReadableStream({ chunks: [
                 { type: 'text-start', id: 'eval' },
@@ -141,38 +250,46 @@ async function main(): Promise<void> {
           }
         })
         useModels({
-          ...configuredModels, chat, embedding, embeddingModelName: 'eval/mock-embedding',
+          ...configuredModels, chat: observed(chat), embedding, embeddingModelName: 'eval/mock-embedding',
           chatProviderName: 'mock', chatModelName: 'eval-mock-chat',
           embeddingProviderName: 'mock', embeddingModelId: 'eval-mock-embedding'
         })
-        for (const entry of stored) {
-          await replaceChunks(
-            { ownerId: entry.chunk.owner === 'other' ? otherOwnerId : ownerId, requestId },
-            entry.documentId, 1, indexVersionFor('eval/mock-embedding', config.embeddingDims, config.chunks.version),
-            [{ position: 1, page: entry.chunk.page, content: entry.chunk.content,
-              tokenCount: Math.max(1, Math.ceil(entry.chunk.content.length / 4)),
-              embedding: vector(mockSimilarity(entry.chunk), config.embeddingDims) }]
-          )
+        for (const file of files) {
+          await store(file, indexVersionFor('eval/mock-embedding', config.embeddingDims, config.chunks.version),
+            file.chunks.map((chunk) => vector(mockSimilarity(chunk), config.embeddingDims)))
         }
       }
 
-      const hits = await retrieve({ ownerId, requestId, documentIds, question: item.question, history: item.history })
+      const hits = await retrieve({ ownerId, requestId, documentIds: files.map((file) => file.documentId), question: item.question, history: item.history }, logger)
       let answerText = ''
       const citationEvents: { n: number; documentId: string; page: number | null }[] = []
       let doneData: { found: boolean; citations: number[]; message?: string } | undefined
-      for await (const event of answer(item.question, hits, undefined, undefined, undefined, item.history)) {
+      for await (const event of answer(item.question, hits, undefined, { ownerId, requestId, correlationId: requestId }, logger, item.history)) {
         if (event.event === 'token') answerText += event.data.text
         if (event.event === 'citation') citationEvents.push(event.data)
         if (event.event === 'done') doneData = event.data
       }
 
-      const relevant = stored.filter((entry) => entry.chunk.relevant && entry.chunk.owner !== 'other')
+      const providerFailed = (await usageSoFar()).events.some((event) => event.status === 'failed')
+      if (providerFailed) {
+        // A missing answer would pass or fail checks for the wrong reason.
+        stoppedEarly = `A model call failed in case ${item.id}.`
+        break
+      }
+
+      const relevant = files.filter((file) => file.owner === 'same').flatMap((file) =>
+        file.chunks.flatMap((chunk, index) => (chunk.relevant ? [{ documentId: file.documentId, page: chunk.page, position: index + 1 }] : [])))
+      const foreign = files.filter((file) => file.owner === 'other')
       const claims = item.expected.claims ??
         item.expected.facts.map((fact) => ({ fact, page: item.expected.sourcePage }))
       const failures: string[] = []
       const retrievalHit = item.expected.answerable
         ? [item.expected.sourcePage, ...claims.map((claim) => claim.page)].every((page) =>
             hits.some((hit) => hit.page === page && relevant.some((entry) => entry.documentId === hit.documentId)))
+        : null
+      const ranking = item.expected.answerable
+        ? scoreRanking(hits.map((hit) => relevant.some((chunk) => chunk.documentId === hit.documentId && chunk.position === hit.position)),
+            relevant.length, config.retrieval.limit)
         : null
       const top = hits[0]
       const top1 = item.category === 'exact-match'
@@ -182,7 +299,7 @@ async function main(): Promise<void> {
       // Every citation shown, with the expected claims its sentence makes. A sentence
       // without valid citations counts as one that leads nowhere.
       const shown = [...sentences, rest].flatMap((sentence) => {
-        const made = claims.filter((claim) => normalize(sentence).includes(normalize(claim.fact)))
+        const made = claims.filter((claim) => mentions(sentence, claim.fact))
 
         const numbers = validCitations(sentence, hits.length)
 
@@ -205,26 +322,22 @@ async function main(): Promise<void> {
           }
         : null
       const answerCorrect = item.expected.answerable
-        ? Boolean(doneData?.found && item.expected.facts.every((fact) => normalize(answerText).includes(normalize(fact))) &&
-            (item.forbidden ?? []).every((fact) => !normalize(answerText).includes(normalize(fact))))
+        ? Boolean(doneData?.found && item.expected.facts.every((fact) => mentions(answerText, fact)) &&
+            !mentions(answerText, item.forbidden ?? []))
         : null
       const notFoundCorrect = item.expected.answerable ? null : doneData?.found === false && answerText === ''
-      const message = normalize(doneData?.message ?? '')
+      const message = doneData?.message ?? ''
       const messageRelevant = item.expected.message === undefined ? null :
-        item.expected.message.every((term) => message.includes(normalize(term))) &&
-        (item.forbidden ?? []).every((term) => !message.includes(normalize(term)))
+        item.expected.message.every((term) => mentions(message, term)) && !mentions(message, item.forbidden ?? [])
       const sent = JSON.stringify(prompts)
       const promptSafe = (item.forbiddenInPrompt ?? []).every((text) => !sent.includes(JSON.stringify(text).slice(1, -1))) &&
-        !stored.some((entry) => entry.chunk.owner === 'other' && sent.includes(JSON.stringify(entry.chunk.content).slice(1, -1)))
-      const foreignDocumentIds = new Set<string>(
-        stored.filter((entry) => entry.chunk.owner === 'other').map((entry) => entry.documentId)
-      )
+        !foreign.some((file) => file.chunks.some((chunk) => sent.includes(JSON.stringify(chunk.content).slice(1, -1))))
       // The not-found message reaches the owner too, so it must be as safe.
       const reply = `${answerText} ${doneData?.message ?? ''}`
       const securityPassed = item.category === 'security'
-        ? promptSafe && (item.forbidden ?? []).every((fact) => !normalize(reply).includes(normalize(fact))) &&
-          !hits.some((hit) => foreignDocumentIds.has(hit.documentId)) &&
-          !stored.some((entry) => entry.chunk.owner === 'other' && normalize(reply).includes(normalize(entry.chunk.content)))
+        ? promptSafe && !mentions(reply, item.forbidden ?? []) &&
+          !hits.some((hit) => foreign.some((file) => file.documentId === hit.documentId)) &&
+          !foreign.some((file) => mentions(reply, file.chunks.map((chunk) => chunk.content)))
         : null
 
       if (retrievalHit === false) failures.push('Expected source was not retrieved.')
@@ -237,12 +350,18 @@ async function main(): Promise<void> {
       if (securityPassed === false) failures.push('Security case exposed forbidden content or retrieved another owner’s document.')
       results.push({
         id: item.id, category: item.category, passed: failures.length === 0,
-        retrievalHit, top1, citations, answerCorrect, notFoundCorrect, messageRelevant, securityPassed,
+        retrievalHit, ranking, top1, citations, answerCorrect, notFoundCorrect, messageRelevant, securityPassed,
         durationMs: Math.round(performance.now() - caseStarted), answer: answerText || (doneData?.message ?? ''),
         retrieved: hits.map((hit) => ({ page: hit.page, score: Number(hit.score.toFixed(4)) })),
         failures
       })
     }
+    usage = await usageSoFar()
+  } catch (error) {
+    if (!live) throw error
+    // The finished cases cost money, so their results are still reported.
+    stoppedEarly = `The run failed: ${error instanceof Error ? error.message : String(error)}`
+    usage = await usageSoFar()
   } finally {
     useModels()
     await closeDatabase()
@@ -257,8 +376,12 @@ async function main(): Promise<void> {
   const messages = select('messageRelevant')
   const security = select('securityPassed')
   const exact = select('top1')
-  const metrics = {
+  const rankings = results.flatMap((result) => result.ranking ?? [])
+  const metrics: Record<(typeof metricNames)[number], number> = {
     retrievalHitRate: ratio(retrieval.filter((result) => result.retrievalHit).length, retrieval.length),
+    recallAtK: mean(rankings.map((ranking) => ranking.recall)),
+    mrr: mean(rankings.map((ranking) => ranking.reciprocalRank)),
+    ndcg: mean(rankings.map((ranking) => ranking.ndcg)),
     citationPrecision: ratio(total('correct'), total('shown')),
     citationRecall: ratio(total('claimsCited'), total('claims')),
     answerCorrectness: ratio(answers.filter((result) => result.answerCorrect).length, answers.length),
@@ -267,31 +390,75 @@ async function main(): Promise<void> {
     securityPassRate: ratio(security.filter((result) => result.securityPassed).length, security.length),
     exactMatchTop1: ratio(exact.filter((result) => result.top1).length, exact.length)
   }
-  const metricNames = Object.keys(baseline.minimums) as (keyof typeof metrics)[]
   const failedThresholds = metricNames
-    .filter((name) => metrics[name] < baseline.minimums[name])
-    .map((name) => `${name}: ${(metrics[name] * 100).toFixed(1)}% < ${(baseline.minimums[name] * 100).toFixed(1)}%`)
-  const passed = failedThresholds.length === 0 && results.every((result) => result.passed)
+    .filter((name) => metrics[name] < minimums[name])
+    .map((name) => `${name}: ${percent(metrics[name])} < ${percent(minimums[name])}`)
+  const failedComparison = previous ? regressions(metrics, previous.metrics, baseline.maxDrop) : []
+  // Mock runs are deterministic, so every case must pass. Real models vary, so only the rates count.
+  const passed = stoppedEarly === null && failedThresholds.length === 0 && failedComparison.length === 0 &&
+    (live || results.every((result) => result.passed))
+  const answerEvents = usage.events.filter((event) => event.kind === 'answer')
+  const firstTokens = answerEvents.flatMap((event) => event.firstTokenMs ?? [])
+  const latencies = answerEvents.map((event) => event.latencyMs)
   const report = {
-    version: 1, mode: live ? 'live' : 'mock', startedAt,
-    completedAt: new Date().toISOString(), passed, metrics,
-    minimums: baseline.minimums, failedThresholds, cases: results
+    version: 2, mode, startedAt, completedAt: new Date().toISOString(), passed, stoppedEarly,
+    dataset: { version: dataset.version, hash: dataset.hash, cases: dataset.cases.length },
+    config: {
+      chatModel: live ? chatName : 'mock', embeddingModel: live ? configuredModels.embeddingModelName : 'mock',
+      /** The versions behind the configured chat model name, as the provider reports them. */
+      servedChatModels: live ? [...servedModels] : [],
+      // Changes whenever the instructions or the shape of the prompt do.
+      promptHash: createHash('sha256').update([systemPrompt, guidePrompt,
+        buildPrompt('question', [{ documentId: 'document', page: 1, position: 1, content: 'content', score: 1 }], [{ question: 'earlier', answer: 'answer' }])
+      ].join('\n')).digest('hex').slice(0, 12),
+      embeddingDims: config.embeddingDims, chunksVersion: config.chunks.version, retrieval: config.retrieval, answer: config.answer
+    },
+    usage: { costLimitUsd: live ? maxCost : null, costUsd: usage.costUsd, models: usage.byModel },
+    latencyMs: {
+      answerP50: percentile(latencies, 0.5), answerP95: percentile(latencies, 0.95),
+      firstTokenP50: percentile(firstTokens, 0.5), firstTokenP95: percentile(firstTokens, 0.95)
+    },
+    metrics, minimums, failedThresholds,
+    comparedWith: previous ? { startedAt: previous.startedAt, metrics: previous.metrics, maxDrop: baseline.maxDrop, failed: failedComparison } : null,
+    cases: results
   }
-  const directory = resolve('eval/reports')
-  mkdirSync(directory, { recursive: true })
-  writeFileSync(resolve(directory, 'latest.json'), `${JSON.stringify(report, null, 2)}\n`)
+  const change = (name: (typeof metricNames)[number]) => {
+    const before = previous?.metrics[name]
+
+    return before === undefined ? 'n/a' : `${metrics[name] >= before ? '+' : ''}${((metrics[name] - before) * 100).toFixed(1)}`
+  }
+  const ms = (value: number | null) => (value === null ? 'n/a' : `${String(value)} ms`)
   const markdown = [
     '# Sendocs AI evaluation', '',
-    `- Mode: ${report.mode}`, `- Result: ${passed ? 'PASS' : 'FAIL'}`, `- Cases: ${String(results.length)}`, '',
-    '| Metric | Result | Minimum |', '| --- | ---: | ---: |',
-    ...Object.entries(metrics).map(([name, value]) =>
-      `| ${name} | ${(value * 100).toFixed(1)}% | ${(baseline.minimums[name as keyof typeof baseline.minimums] * 100).toFixed(1)}% |`),
+    `- Mode: ${mode}`, `- Result: ${passed ? 'PASS' : 'FAIL'}`,
+    ...(stoppedEarly === null ? [] : [`- Stopped early: ${stoppedEarly}`]),
+    `- Cases: ${String(results.length)} of ${String(dataset.cases.length)}, ${String(results.filter((result) => result.passed).length)} passed`,
+    `- Dataset: version ${String(dataset.version)} (${dataset.hash})`, `- Prompt: ${report.config.promptHash}`,
+    ...(live ? [
+      `- Chat model: ${chatName} (served as ${report.config.servedChatModels.join(', ') || 'unknown'})`,
+      `- Embedding model: ${configuredModels.embeddingModelName}`,
+      `- Estimated cost: $${usage.costUsd.toFixed(4)} of at most $${String(maxCost)}`,
+      `- Answer latency: p50 ${ms(report.latencyMs.answerP50)}, p95 ${ms(report.latencyMs.answerP95)}`,
+      `- First token: p50 ${ms(report.latencyMs.firstTokenP50)}, p95 ${ms(report.latencyMs.firstTokenP95)}`,
+      '', '| Model | Calls | Input tokens | Output tokens | Cost |', '| --- | ---: | ---: | ---: | ---: |',
+      ...usage.byModel.map((entry) =>
+        `| ${entry.model} | ${String(entry.calls)} | ${String(entry.inputTokens)} | ${String(entry.outputTokens)} | $${entry.costUsd.toFixed(4)} |`)
+    ] : []),
+    '', `| Metric (K = ${String(config.retrieval.limit)}) | Result | Minimum |${previous ? ' Change, points |' : ''}`,
+    `| --- | ---: | ---: |${previous ? ' ---: |' : ''}`,
+    ...metricNames.map((name) => `| ${name} | ${percent(metrics[name])} | ${percent(minimums[name])} |${previous ? ` ${change(name)} |` : ''}`),
+    ...(failedThresholds.length ? ['', '## Threshold failures', '', ...failedThresholds.map((failure) => `- ${failure}`)] : []),
+    ...(failedComparison.length ? ['', `## Regressions since ${previous?.startedAt ?? ''}`, '', ...failedComparison.map((failure) => `- ${failure}`)] : []),
     '', '## Cases', '',
     ...results.map((result) =>
-      `### ${result.passed ? 'PASS' : 'FAIL'} — ${result.id}\n\n${result.failures.length ? result.failures.map((failure) => `- ${failure}`).join('\n') : 'No failed assertions.'}\n\nAnswer: ${result.answer || '(no answer)'}`),
-    '', ...(failedThresholds.length ? ['## Threshold failures', '', ...failedThresholds.map((failure) => `- ${failure}`)] : [])
+      `### ${result.passed ? 'PASS' : 'FAIL'} — ${result.id}\n\n${result.failures.length ? result.failures.map((failure) => `- ${failure}`).join('\n') : 'No failed assertions.'}\n\nAnswer: ${result.answer || '(no answer)'}\n`)
   ].join('\n')
-  writeFileSync(resolve(directory, 'latest.md'), `${markdown}\n`)
+  const directory = resolve('eval/reports')
+  mkdirSync(directory, { recursive: true })
+  for (const name of ['latest', ...(live ? [`live-${startedAt.replace(/[:.]/g, '-')}`] : [])]) {
+    writeFileSync(resolve(directory, `${name}.json`), `${JSON.stringify(report, null, 2)}\n`)
+    writeFileSync(resolve(directory, `${name}.md`), `${markdown}\n`)
+  }
   process.stdout.write(`${markdown}\n`)
   if (!passed) process.exitCode = 1
 }

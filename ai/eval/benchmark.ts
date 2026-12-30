@@ -2,7 +2,7 @@ import { randomBytes, randomUUID } from 'node:crypto'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
-import { loadCases, mockSimilarity, vector } from './dataset.js'
+import { filesOf, loadDataset, mockSimilarity, vector } from './dataset.js'
 
 /*
 | Compares hybrid retrieval with the vector-only baseline, which is
@@ -105,7 +105,7 @@ async function main(): Promise<void> {
 
   try {
     // Quality, case by case.
-    const cases = loadCases()
+    const { cases } = loadDataset()
     const rows: { id: string; category: string; mode: Mode; hit: boolean | null; top1: boolean | null; reciprocalRank: number | null; empty: boolean; ms: number }[] = []
 
     if (live) useModels(configured)
@@ -114,25 +114,26 @@ async function main(): Promise<void> {
     for (const item of cases) {
       const ownerId = randomUUID()
       const requestId = randomUUID()
-      const stored = item.chunks.map((chunk) => ({ chunk, documentId: randomUUID() }))
-      const embeddings = live
-        ? (await embedMany({ model: configured.embedding, values: stored.map(({ chunk }) => chunk.content), providerOptions: configured.embeddingOptions })).embeddings
-        : stored.map(({ chunk }) => vector(mockSimilarity(chunk), config.embeddingDims))
+      const files = filesOf(item)
 
-      for (const [index, { chunk, documentId }] of stored.entries()) {
+      for (const { documentId, owner, chunks } of files) {
+        const embeddings = live
+          ? (await embedMany({ model: configured.embedding, values: chunks.map((chunk) => chunk.content), providerOptions: configured.embeddingOptions })).embeddings
+          : chunks.map((chunk) => vector(mockSimilarity(chunk), config.embeddingDims))
+
         await replaceChunks(
-          { ownerId: chunk.owner === 'other' ? randomUUID() : ownerId, requestId },
+          { ownerId: owner === 'other' ? randomUUID() : ownerId, requestId },
           documentId,
           1,
           live ? configuredIndexVersion() : mockVersion,
-          [{ position: 1, page: chunk.page, content: chunk.content, tokenCount: Math.ceil(chunk.content.length / 4), embedding: embeddings[index] ?? [] }],
+          chunks.map((chunk, index) => ({ position: index + 1, page: chunk.page, content: chunk.content, tokenCount: Math.ceil(chunk.content.length / 4), embedding: embeddings[index] ?? [] })),
         )
       }
 
-      const relevant = new Set<string>(stored.filter(({ chunk }) => chunk.relevant && chunk.owner !== 'other').map(({ documentId }) => documentId))
+      const relevant = new Set<string>(files.filter((file) => file.owner === 'same' && file.chunks.some((chunk) => chunk.relevant)).map((file) => file.documentId))
 
       for (const mode of modes) {
-        const { hits, ms: took } = await retrieveIn(mode, { ownerId, requestId, documentIds: stored.map(({ documentId }) => documentId), question: item.question, history: item.history })
+        const { hits, ms: took } = await retrieveIn(mode, { ownerId, requestId, documentIds: files.map((file) => file.documentId), question: item.question, history: item.history })
         const rank = hits.findIndex((hit) => relevant.has(hit.documentId) && hit.page === item.expected.sourcePage) + 1
 
         rows.push({
@@ -142,13 +143,13 @@ async function main(): Promise<void> {
           hit: item.expected.answerable ? rank > 0 : null,
           top1: item.category === 'exact-match' ? rank === 1 : null,
           reciprocalRank: item.expected.answerable ? (rank > 0 ? 1 / rank : 0) : null,
-          empty: !item.expected.answerable && stored.length > 1 ? hits.length === 0 : false,
+          empty: !item.expected.answerable && files.length > 1 ? hits.length === 0 : false,
           ms: took,
         })
       }
     }
 
-    const severalFiles = new Set(cases.filter((item) => item.chunks.length > 1).map((item) => item.id))
+    const severalFiles = new Set(cases.filter((item) => filesOf(item).length > 1).map((item) => item.id))
     const summarize = (selected: typeof rows): Quality => {
       const answerable = selected.filter((row) => row.hit !== null)
       const unanswerable = selected.filter((row) => row.hit === null && severalFiles.has(row.id))

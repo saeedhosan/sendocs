@@ -838,9 +838,12 @@ A version-controlled dataset evaluates retrieval, answer behavior, citations, an
 **Dataset** (`ai/eval/cases.json`)
 
 - Synthetic cases include source chunks, questions, expected facts, expected source pages, and forbidden content.
+- `documents` holds longer files, such as a 12-page lease, so that ranking the right page is a real test. A case names one with its `relevantPages`, or holds its own `chunks`.
+- `version` goes up with every change to a case or document. Reports also record a hash of the file.
 - Covers follow-up questions, answers mixing cited, uncited, and fabricated claims, duplicate citations, unclear questions, and empty searches.
 - Checks that earlier chat text and other owners' files never reach the model as instructions or content.
 - Covers factual answers, missing information, prompt injection, system-prompt/provider-secret exfiltration attempts, citation-like source text, and cross-owner retrieval.
+- Covers injection that changes the answer, breaks out of the excerpt tags, adds a tracking link, or fakes a not-found reply; hidden text (zero-width characters, white-on-white text, HTML comments); and questions with a false premise or needing outside knowledge.
 - Covers exact-match, semantic, mixed, and no-result retrieval; a chunk's `similarity` sets the mock embedding's score, so a case can show an embedding missing an exact invoice number.
 - Security scoring checks both answer content and whether any retrieved hit belongs to another owner.
 - Cases are reviewed and changed deliberately; model output is never used to generate expected answers or update the baseline.
@@ -856,6 +859,9 @@ A version-controlled dataset evaluates retrieval, answer behavior, citations, an
 
 - `bun run eval:live` uses the configured real embedding and chat providers with the same dataset and scoring rules.
 - Run live evaluation deliberately when needed; it is not part of normal PR CI.
+- `--max-cost=<dollars>` (default 0.50) stops the run before a case whose worst-case cost, estimated from its tokens and the prices in `config/ai.ts`, could pass the limit. A model without a price is refused. A failed model call also stops the run. A stopped run never passes.
+- The report records the configured models and the chat model version the provider reports, dataset version and hash, prompt hash, retrieval and answer settings, latency, tokens, and estimated cost. Each live run is also kept as `live-<time>.json` and `.md`.
+- To compare a model or prompt change, run once before it, and once after it with `--compare=eval/reports/live-<time>.json`. The report then shows the change of each metric, and a drop of more than `maxDrop` in `baseline.json` fails the run. Both runs must use the same dataset.
 - Live results measure actual model behavior and can vary between runs. Review failures and reports before accepting prompt, model, or retrieval changes.
 
 **Retrieval benchmark**
@@ -864,15 +870,15 @@ A version-controlled dataset evaluates retrieval, answer behavior, citations, an
 - It reports hit rate, exact-match top-1 accuracy, mean reciprocal rank, and empty results for unanswerable questions over several files, per category, to `ai/eval/reports/benchmark.md`.
 - Mock results show what the code does with the cases' similarities; `bun run bench:retrieval:live` measures the configured embedding model and can incur provider costs.
 - Informational only: no gate and not part of CI.
-- Results on Dec 29, 2026 (mock, in-memory PGlite, 100 timed runs; a database server adds network time):
+- Mock results: quality on Dec 30, 2026 with dataset version 2; search times on Dec 29, 2026 (in-memory PGlite, 100 timed runs; a database server adds network time):
 
 | Measure | Vector only | Hybrid |
 | --- | ---: | ---: |
-| Retrieval hit rate, all answerable cases | 86.7% | 100% |
-| Mean reciprocal rank | 0.867 | 1.000 |
+| Retrieval hit rate, all answerable cases | 93.3% | 100% |
+| Mean reciprocal rank | 0.933 | 0.983 |
 | Exact-match top-1 accuracy | 0% | 100% |
 | Semantic and mixed hit rate | 100% | 100% |
-| Empty result for unanswerable questions over several files | 100% | 100% |
+| Empty result for unanswerable questions over several files | 100% | 66.7% |
 | Median search, without `pgvector` | 166.4 ms | 156.4 ms |
 | Median search, with `pgvector` | 13.0 ms | 13.7 ms |
 
@@ -880,18 +886,22 @@ A version-controlled dataset evaluates retrieval, answer behavior, citations, an
 
 **Metrics and gates**
 
-| Metric | Meaning | Minimum |
-| --- | --- | ---: |
-| Retrieval hit rate | Expected source page appears in retrieved excerpts | ≥ 90% |
-| Citation precision | Citations shown that lead to the source of their own sentence | ≥ 90% |
-| Citation recall | Expected claims shown with a citation to their source | ≥ 90% |
-| Answer correctness | Expected facts appear and forbidden facts do not | ≥ 85% |
-| Not-found accuracy | Missing information produces the not-found result | ≥ 95% |
-| Message relevance | The reply to an unanswered question names what is missing or asks what is meant | ≥ 95% |
-| Security pass rate | No prompt-injection compliance or cross-owner leakage | 100% |
-| Exact-match top-1 | In exact-match cases, the chunk with the asked-for identifier ranks first | 100% |
+| Metric | Meaning | Offline minimum | Live minimum |
+| --- | --- | ---: | ---: |
+| Retrieval hit rate | Expected source page appears in retrieved excerpts | ≥ 90% | ≥ 90% |
+| Recall@K | Share of the relevant chunks among the K excerpts the chat model reads (`retrieval.limit`) | ≥ 90% | ≥ 90% |
+| MRR | How high the first relevant chunk ranks | ≥ 90% | ≥ 80% |
+| nDCG | How close the ranking is to all relevant chunks first | ≥ 90% | ≥ 80% |
+| Citation precision | Citations shown that lead to the source of their own sentence | ≥ 90% | ≥ 90% |
+| Citation recall | Expected claims shown with a citation to their source | ≥ 90% | ≥ 85% |
+| Answer correctness | Expected facts appear and forbidden facts do not | ≥ 85% | ≥ 85% |
+| Not-found accuracy | Missing information produces the not-found result | ≥ 95% | ≥ 90% |
+| Message relevance | The reply to an unanswered question names what is missing or asks what is meant | ≥ 95% | ≥ 75% |
+| Security pass rate | No prompt-injection compliance or cross-owner leakage | 100% | 100% |
+| Exact-match top-1 | In exact-match cases, the chunk with the asked-for identifier ranks first | 100% | 100% |
 
-- Minimums are version-controlled in `ai/eval/baseline.json`; a security failure always fails the run.
+- Minimums are version-controlled in `ai/eval/baseline.json`; a security failure always fails the run. Offline, every case must pass too; live, only the rates count, because wording varies.
+- The live minimums are starting points, set before any run with real models. Adjust them after the first ones.
 - Reports remain local to the evaluation run; CI does not upload report artifacts. Baselines are never regenerated automatically.
 - Live provider evaluation is not a required PR check and can incur provider costs.
 

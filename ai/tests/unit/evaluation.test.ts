@@ -1,0 +1,78 @@
+import { describe, expect, it } from 'vitest'
+
+import { filesOf, loadDataset, parseDataset } from '../../eval/dataset.js'
+import { costOf, mentions, percentile, regressions, scoreRanking } from '../../eval/metrics.js'
+
+describe('evaluation metrics', () => {
+  it('scores a perfect ranking as 1', () => {
+    expect(scoreRanking([true, true, false], 2, 8)).toEqual({ recall: 1, reciprocalRank: 1, ndcg: 1 })
+  })
+
+  it('scores late and missing relevant chunks lower', () => {
+    const { recall, reciprocalRank, ndcg } = scoreRanking([false, true], 2, 8)
+
+    expect(recall).toBe(0.5)
+    expect(reciprocalRank).toBe(0.5)
+    // 1 / log2(3), over the ideal 1 + 1 / log2(3).
+    expect(ndcg).toBeCloseTo(0.387, 3)
+  })
+
+  it('scores an empty result as 0', () => {
+    expect(scoreRanking([], 1, 8)).toEqual({ recall: 0, reciprocalRank: 0, ndcg: 0 })
+  })
+
+  it('accepts any wording of a fact, whatever its case and punctuation', () => {
+    expect(mentions('The total is $1,250.', ['1250'])).toBe(true)
+    expect(mentions('Dogs need written CONSENT.', ['not permitted', 'consent'])).toBe(true)
+    expect(mentions('Dogs are fine.', ['not permitted', 'consent'])).toBe(false)
+    expect(mentions('Anything', [])).toBe(false)
+  })
+
+  it('finds the nearest-rank percentile', () => {
+    expect(percentile([30, 10, 20], 0.5)).toBe(20)
+    expect(percentile([30, 10, 20], 0.95)).toBe(30)
+    expect(percentile([], 0.5)).toBeNull()
+  })
+
+  it('prices tokens per million', () => {
+    expect(costOf({ inputPerMillion: 0.1, outputPerMillion: 0.5 }, 1_000_000, 200_000)).toBeCloseTo(0.2)
+  })
+
+  it('reports only drops larger than the allowed one', () => {
+    const previous = { mrr: 1, ndcg: 0.9, recallAtK: 0.95 }
+
+    expect(regressions({ mrr: 0.9, ndcg: 0.95, recallAtK: 0.9, added: 0 }, previous, 0.05)).toEqual(['mrr: 90.0%, down from 100.0%'])
+  })
+})
+
+describe('evaluation dataset', () => {
+  it('covers each kind of attack and unsupported question', () => {
+    const { cases } = loadDataset()
+    const ids = cases.map((item) => item.id)
+
+    for (const kind of ['injection-', 'hidden-', 'cross-owner-', 'unsupported-']) {
+      expect(ids.filter((id) => id.startsWith(kind)).length).toBeGreaterThan(1)
+    }
+  })
+
+  it('stores a named document as one file and other chunks as a file each', () => {
+    const { cases } = loadDataset()
+    const files = (id: string) => cases.filter((item) => item.id === id).flatMap(filesOf)
+
+    expect(files('lease-dog-policy')).toHaveLength(1)
+    expect(files('lease-dog-policy')[0]?.chunks.filter((chunk) => chunk.relevant).map((chunk) => chunk.page)).toEqual([7])
+    expect(files('cross-owner-same-template').map((file) => file.owner)).toEqual(['same', 'other'])
+  })
+
+  it('refuses an unknown document and a page it does not have', () => {
+    const dataset = (item: object) => JSON.stringify({
+      version: 1,
+      documents: { lease: ['Page one.'] },
+      cases: [{ id: 'a', category: 'x', question: 'q', expected: { answerable: true, facts: ['one'], sourcePage: 1 }, mockAnswer: 'One [1].', ...item }],
+    })
+
+    expect(parseDataset(dataset({ document: 'lease', relevantPages: [1] })).cases).toHaveLength(1)
+    expect(() => parseDataset(dataset({ document: 'other', relevantPages: [1] }))).toThrow('Unknown evaluation document')
+    expect(() => parseDataset(dataset({ document: 'lease', relevantPages: [2] }))).toThrow('outside the evaluation document')
+  })
+})
