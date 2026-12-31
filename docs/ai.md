@@ -103,8 +103,18 @@ The Backend serves MCP at `/mcp` with the official `laravel/mcp` package, over H
 
 Remote MCP clients need bearer-token authentication; the browser's same-origin cookie and CSRF flow is not suitable.
 
-- **OAuth (primary):** Laravel Passport with Laravel MCP's `Mcp::oauthRoutes()` integration and Authorization Code + PKCE. The user signs in to Sendocs and authorizes the client. Access tokens last 1 hour and refresh tokens 30 days; each refresh token works once. Deleting an account deletes its tokens. Passport is installed ([TD-012](decisions.md#td-012---oauth-for-mcp-clients)), but no OAuth route exists yet.
+- **OAuth (primary):** Laravel Passport ([TD-012](decisions.md#td-012---oauth-for-mcp-clients)) with Authorization Code + PKCE. The flow is below.
 - **Personal access tokens (optional):** Laravel Sanctum tokens can support clients that require manual bearer-token setup. Treat them as user-managed API keys: show the secret once, restrict their use, and allow revocation. Sanctum is not currently installed.
+
+**OAuth flow**
+
+1. A call to `/mcp` without a token gets `401` with the address of the metadata under `/.well-known/`, which lists the endpoints below.
+2. The client registers itself at `POST /oauth/register` (10 per minute per IP). Redirect URIs must be HTTPS, HTTP on the client's own computer, or the `cursor` or `vscode` scheme.
+3. The client opens `GET /oauth/authorize` in the browser, which redirects to `/connect-app` in the web app. The owner signs in as usual and approves or denies.
+4. The page reads and answers the request at `/api/v1/mcp/authorization`, with the owner cookie and CSRF token (30 per minute per owner). Both calls validate the client, redirect URI, scope, and PKCE challenge; only `S256` is accepted.
+5. The client exchanges the code at `POST /oauth/token` (60 per minute per IP). Access tokens last 1 hour and refresh tokens 30 days; each refresh token works once.
+
+Deleting an account deletes its tokens.
 
 Laravel MCP's documented Passport integration uses one `mcp:use` scope, not per-tool scopes. Sendocs policies must enforce resource-level permissions on every call. Token abilities, if used with Sanctum, are an additional restriction. Invalid, expired, revoked, or suspended-user credentials fail closed. Rate-limit dynamic client registration and validate redirect URIs.
 

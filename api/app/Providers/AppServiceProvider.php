@@ -14,6 +14,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Laravel\Cashier\Cashier;
+use Laravel\Mcp\Server\Registrar;
 use Laravel\Passport\Passport;
 
 class AppServiceProvider extends ServiceProvider
@@ -43,6 +44,7 @@ class AppServiceProvider extends ServiceProvider
 
         Passport::ignoreRoutes();
         Passport::$deviceCodeGrantEnabled = false;
+        Passport::defaultScopes(Registrar::OAUTH_SCOPE);
         Passport::tokensExpireIn(new DateInterval('PT1H'));
         Passport::refreshTokensExpireIn(new DateInterval('P30D'));
     }
@@ -143,6 +145,16 @@ class AppServiceProvider extends ServiceProvider
             ->by($request->user()?->getKey() ?? $request->ip()));
 
         RateLimiter::for('mcp', fn (Request $request) => Limit::perMinute(120)
+            ->by($request->user()?->getKey() ?? $request->ip()));
+
+        // Registration is open to any app, as MCP requires, and creates a row.
+        RateLimiter::for('mcp.register', fn (Request $request) => Limit::perMinute(10)
+            ->by($request->ip()));
+
+        RateLimiter::for('mcp.token', fn (Request $request) => Limit::perMinute(60)
+            ->by($request->ip()));
+
+        RateLimiter::for('mcp.manage', fn (Request $request) => Limit::perMinute(30)
             ->by($request->user()?->getKey() ?? $request->ip()));
 
         // The owner guard reads the opaque cookie from the sessions table.

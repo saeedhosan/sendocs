@@ -1,0 +1,75 @@
+paths:
+  /api/v1/mcp/authorization:
+    parameters:
+      - { name: response_type, in: query, required: true, schema: { type: string, enum: [code] } }
+      - { name: client_id, in: query, required: true, schema: { type: string, format: uuid } }
+      - { name: redirect_uri, in: query, required: true, schema: { type: string }, description: Must match a URI the app registered. }
+      - { name: scope, in: query, schema: { type: string, enum: ["mcp:use"], default: "mcp:use" } }
+      - { name: state, in: query, schema: { type: string }, description: Returned to the app unchanged. }
+      - { name: code_challenge, in: query, required: true, schema: { type: string } }
+      - { name: code_challenge_method, in: query, required: true, schema: { type: string, enum: [S256] } }
+    get:
+      tags: [Connected Apps]
+      operationId: showAppAuthorization
+      summary: Describe the AI app asking for access.
+      description: Takes the OAuth parameters the app sent to `/oauth/authorize`. Returns `404` while MCP is turned off.
+      security: [{ sessionCookie: [] }]
+      x-rate-limit: { limit: 30, window: 60, key: user }
+      responses:
+        "200":
+          description: The app, and where the browser goes after the owner answers.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [appName, redirectUri]
+                properties:
+                  appName: { type: string, description: Chosen by the app and not verified. }
+                  redirectUri: { type: string }
+        "400": { $ref: "#/components/responses/InvalidAuthorizationRequest" }
+        "401": { $ref: "./components/responses.yml#/Unauthorized" }
+        "404": { $ref: "./components/responses.yml#/NotFound" }
+        "429": { $ref: "./components/responses.yml#/RateLimited" }
+    post:
+      tags: [Connected Apps]
+      operationId: answerAppAuthorization
+      summary: Approve or deny the AI app.
+      security: [{ sessionCookie: [], csrfToken: [] }]
+      x-rate-limit: { limit: 30, window: 60, key: user }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [approved]
+              properties:
+                approved: { type: boolean }
+      responses:
+        "200":
+          description: Where to send the browser. Carries a one-time code, or `error=access_denied`.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [redirectUrl]
+                properties:
+                  redirectUrl: { type: string }
+        "400": { $ref: "#/components/responses/InvalidAuthorizationRequest" }
+        "401": { $ref: "./components/responses.yml#/Unauthorized" }
+        "403": { $ref: "./components/responses.yml#/CsrfFailed" }
+        "404": { $ref: "./components/responses.yml#/NotFound" }
+        "422": { $ref: "./components/responses.yml#/ValidationFailed" }
+        "429": { $ref: "./components/responses.yml#/RateLimited" }
+
+components:
+  responses:
+    InvalidAuthorizationRequest:
+      description: The app, redirect URI, scope, or PKCE challenge is not valid.
+      content:
+        application/json:
+          schema: { $ref: "./components/schemas.yml#/Error" }
+          example:
+            error:
+              code: invalid_authorization_request
+              message: This connection request is not valid. Start again from the app you want to connect.
