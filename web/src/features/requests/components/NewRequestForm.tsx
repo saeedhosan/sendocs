@@ -139,26 +139,49 @@ export function NewRequestForm({ onSubmit, onCancel, itemLimit = ITEM_LIMIT }: N
         >
             {formError ? <Alert variant="destructive">{formError}</Alert> : null}
 
-            <div className="flex flex-col gap-2">
-                <label className="text-[0.8125rem] font-medium text-ink" htmlFor="request-title">
-                    Title
-                </label>
-                <input
-                    id="request-title"
-                    ref={titleRef}
-                    className={cn(INPUT_CLASS, errors.title ? "border-danger" : "border-border")}
-                    placeholder="e.g. 2024 Corporate Tax Return - Acme Corp"
-                    value={title}
-                    maxLength={200}
-                    aria-invalid={errors.title ? true : undefined}
-                    aria-describedby={errors.title ? "request-title-error" : undefined}
-                    onChange={(event) => setTitle(event.target.value)}
-                />
-                {errors.title ? (
-                    <p id="request-title-error" className="text-xs text-danger-text">
-                        {errors.title}
-                    </p>
-                ) : null}
+            <div className="grid gap-6 sm:grid-cols-[minmax(0,1fr)_10rem] sm:items-start sm:gap-4">
+                <div className="flex flex-col gap-2">
+                    <label className="text-[0.8125rem] font-medium text-ink" htmlFor="request-title">
+                        Title
+                    </label>
+                    <input
+                        id="request-title"
+                        ref={titleRef}
+                        className={cn(INPUT_CLASS, errors.title ? "border-danger" : "border-border")}
+                        placeholder="e.g. 2024 Corporate Tax Return - Acme Corp"
+                        value={title}
+                        maxLength={200}
+                        aria-invalid={errors.title ? true : undefined}
+                        aria-describedby={errors.title ? "request-title-error" : undefined}
+                        onChange={(event) => setTitle(event.target.value)}
+                    />
+                    {errors.title ? (
+                        <p id="request-title-error" className="text-xs text-danger-text">
+                            {errors.title}
+                        </p>
+                    ) : null}
+                </div>
+
+                <div className="flex flex-col gap-2">
+                    <label className="text-[0.8125rem] font-medium text-ink" htmlFor="request-expiry">
+                        Link expires in
+                    </label>
+                    <select
+                        id="request-expiry"
+                        className={cn(
+                            INPUT_CLASS,
+                            "border-border cursor-pointer dark:scheme-dark [&_option]:bg-surface [&_option]:text-ink",
+                        )}
+                        value={expiresInDays}
+                        onChange={(event) => setExpiresInDays(Number(event.target.value))}
+                    >
+                        {EXPIRY_OPTIONS.map(({ days, label }) => (
+                            <option key={days} value={days}>
+                                {label}
+                            </option>
+                        ))}
+                    </select>
+                </div>
             </div>
 
             <div className="flex flex-col">
@@ -254,31 +277,6 @@ export function NewRequestForm({ onSubmit, onCancel, itemLimit = ITEM_LIMIT }: N
                         <span>Add item</span>
                     </button>
                 ) : null}
-            </div>
-
-            <div className="flex flex-col gap-2">
-                <label className="text-[0.8125rem] font-medium text-ink" htmlFor="request-expiry">
-                    Link expires in
-                </label>
-                <select
-                    id="request-expiry"
-                    className={cn(
-                        INPUT_CLASS,
-                        "border-border cursor-pointer sm:w-48 dark:scheme-dark [&_option]:bg-surface [&_option]:text-ink",
-                    )}
-                    value={expiresInDays}
-                    aria-describedby="request-expiry-hint"
-                    onChange={(event) => setExpiresInDays(Number(event.target.value))}
-                >
-                    {EXPIRY_OPTIONS.map(({ days, label }) => (
-                        <option key={days} value={days}>
-                            {label}
-                        </option>
-                    ))}
-                </select>
-                <p id="request-expiry-hint" className="text-xs text-ink-secondary">
-                    After this, your client can no longer open the link or upload files.
-                </p>
             </div>
 
             <div className="flex flex-col-reverse gap-3 pt-4 border-t border-border sm:flex-row sm:items-center sm:justify-end [&>*]:w-full sm:[&>*]:w-auto">
