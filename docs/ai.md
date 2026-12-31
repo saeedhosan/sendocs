@@ -146,6 +146,10 @@ Remote MCP clients need bearer-token authentication; the browser's same-origin c
 
 Laravel MCP's documented Passport integration uses one `mcp:use` scope, which Sendocs keeps for reading; `mcp:write`, `mcp:files`, and `mcp:account` are added on top. Sendocs policies must enforce resource-level permissions on every call. Token abilities, if used with Sanctum, are an additional restriction. Invalid, expired, revoked, or suspended-user credentials fail closed. Rate-limit dynamic client registration and validate redirect URIs.
 
+**Public guide**
+
+The web app explains how to connect and what an app can do at `/ai-apps`, linked from the footer and the Connected apps page. Change it when the tools, their permissions, or the server address (`mcpUrl` in `web/src/config/app.ts`) change.
+
 **Outbound client**
 
 The outbound MCP client is separate from the inbound server. Add it only for approved integrations, with explicit per-user connection and credential handling. Treat remote tools and results as untrusted.

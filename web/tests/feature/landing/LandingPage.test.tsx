@@ -136,6 +136,10 @@ describe('LandingPage', () => {
       renderHome()
       const footer = within(screen.getByRole('contentinfo'))
 
+      expect(footer.getByRole('link', { name: 'AI apps' })).toHaveAttribute(
+        'href',
+        '/ai-apps',
+      )
       expect(footer.getByRole('link', { name: 'Terms' })).toHaveAttribute(
         'href',
         '/terms',

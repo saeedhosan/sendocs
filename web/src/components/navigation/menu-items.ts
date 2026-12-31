@@ -4,6 +4,7 @@ export type MenuItemData = {
 }
 
 export const FOOTER_ITEMS: MenuItemData[] = [
+  { label: 'AI apps', to: '/ai-apps' },
   { label: 'Terms', to: '/terms' },
   { label: 'Privacy', to: '/privacy' },
   { label: 'Contact', to: '/contact' },
