@@ -16,7 +16,7 @@ return new class extends Migration
         });
 
         // Nobody recorded whether earlier links were opened, so they count as
-        // opened and their names stay as the client may have seen them.
+        // opened and the owner is warned before renaming them.
         DB::table('document_requests')->update(['first_opened_at' => DB::raw('created_at')]);
     }
 

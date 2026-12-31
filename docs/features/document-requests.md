@@ -103,7 +103,7 @@ Owner Reads, Downloads, Revokes, or Deletes
 | `token_hash` | `CHAR 64`     | `UNIQUE NOT NULL` | the magic link has.         |
 | `expires_at` | `TIMESTAMPTZ` | `NOT NULL`        | The max time.               |
 | `revoked_at` | `TIMESTAMPTZ` | nullable          | Set when the owner revokes. |
-| `first_opened_at` | `TIMESTAMPTZ` | nullable | Set when the client link is first opened; locks the title and item names. |
+| `first_opened_at` | `TIMESTAMPTZ` | nullable | Set when the client link is first opened; from then on a rename needs confirmation. |
 | `completion_notified_at` | `TIMESTAMPTZ` | nullable | Set when the owner is emailed that every item has a file; see progress-tracking.md. |
 | `created_at` | `TIMESTAMPTZ` | `NOT NULL`        | Creation time.              |
 
@@ -273,7 +273,8 @@ Owner Reads, Downloads, Revokes, or Deletes
 **Document Items**
 
 - Count must be between 1 and the current plan's item limit, checked in the same transaction.
-- Items cannot be added, removed, or reordered after creation. The title and item names can change only until the client link is first opened, so they never change under a client. The first portal call sets `first_opened_at`; it does not matter who opens the link.
+- Items cannot be added, removed, or reordered after creation. An item can be renamed only until it has a file.
+- Once the client link was opened, changing the title or item names can confuse the client, so the owner is warned and must confirm. The first portal call sets `first_opened_at`; it does not matter who opens the link.
 - Database enforces position between 1–20 and uniqueness per position.
 - position comes from array order, renumbered from 1.
 - Labels are trimmed and capped at 200 characters; empties return 422.

@@ -63,20 +63,41 @@ it('saves nothing when an item is of another request', function (): void {
         ->and($other->fresh()->label)->toBe('Other');
 });
 
-it('changes nothing once the client link has been opened', function (): void {
+it('warns once the client link has been opened, and saves only when told to', function (): void {
     $token = str_repeat('a', 43);
     $this->request->update(['token_hash' => hash('sha256', $token)]);
     $this->getJson('/api/v1/portal/'.$token)->assertOk();
     // The portal call signs the owner out of this test.
     $server = SendocsServer::actingAs(withMcpWriteScope($this->owner));
+    $change = [
+        'requestId' => $this->request->getKey(),
+        'title'     => 'Visa',
+        'items'     => [['id' => $this->waiting->getKey(), 'label' => 'Pay slip']],
+    ];
 
-    foreach ([['title' => 'Visa'], ['items' => [['id' => $this->waiting->getKey(), 'label' => 'Pay slip']]]] as $change) {
-        $server->tool(UpdateRequestTool::class, ['requestId' => $this->request->getKey(), ...$change])
-            ->assertHasErrors(['The client link has already been opened, so this request can no longer be changed.']);
-    }
-
+    $server->tool(UpdateRequestTool::class, $change)
+        ->assertHasErrors(['The client link has already been opened. Changing names now can confuse the client, so it is not recommended.']);
     expect($this->request->fresh()->title)->toBe('Tax')
         ->and($this->waiting->fresh()->label)->toBe('Bank statement');
+
+    $server->tool(UpdateRequestTool::class, [...$change, 'evenIfOpened' => true])->assertHasNoErrors();
+    expect($this->request->fresh()->title)->toBe('Visa')
+        ->and($this->waiting->fresh()->label)->toBe('Pay slip');
+});
+
+it('never renames an item that has a file', function (): void {
+    uploadMcpDocument($this->request, 'Passport');
+    $uploaded = $this->request->items()->where('label', 'Passport')->sole();
+
+    $this->server->tool(UpdateRequestTool::class, [
+        'requestId'    => $this->request->getKey(),
+        'title'        => 'Visa',
+        'items'        => [['id' => $uploaded->getKey(), 'label' => 'Licence']],
+        'evenIfOpened' => true,
+    ])->assertHasErrors(['"Passport" already has a file, so it cannot be renamed.']);
+
+    expect($this->request->fresh()->title)->toBe('Tax')
+        ->and($uploaded->fresh()->label)->toBe('Passport');
 });
 
 it("reports another owner's request exactly like a missing one", function (): void {

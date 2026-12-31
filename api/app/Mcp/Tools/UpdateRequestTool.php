@@ -19,7 +19,7 @@ use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 
 #[Name('requests_update')]
-#[Description('Rename a document request, its items, or both. This works only until the client link is first opened. Items cannot be added or removed. The client sees the new names under the same link.')]
+#[Description('Rename a document request, its items, or both. An item that already has a file cannot be renamed, and items cannot be added or removed. If the client link was already opened, the call is refused with a warning; pass it on to the owner. The client sees the new names under the same link.')]
 #[IsReadOnly(false)]
 #[IsDestructive]
 class UpdateRequestTool extends WriteTool
@@ -38,10 +38,16 @@ class UpdateRequestTool extends WriteTool
             'items.*'       => ['required', 'array'],
             'items.*.id'    => ['required', 'uuid', 'distinct'],
             'items.*.label' => ['required', 'string', 'min:1', 'max:200'],
+            'evenIfOpened'  => ['sometimes', 'boolean'],
         ]);
 
         try {
-            return $this->describe($update->handle($request->user(), $input['requestId'], $input));
+            return $this->describe($update->handle(
+                $request->user(),
+                $input['requestId'],
+                $input,
+                (bool) ($input['evenIfOpened'] ?? false),
+            ));
         } catch (ApiException $apiException) {
             return Response::error($apiException->getMessage());
         }
@@ -63,6 +69,8 @@ class UpdateRequestTool extends WriteTool
                     'label' => $schema->string()->min(1)->max(200)->required()->description('The new name.'),
                 ]))
                 ->description('Only the items to rename. Leave out to keep them all.'),
+            'evenIfOpened' => $schema->boolean()
+                ->description('Set to true only after the owner was warned that the client link was already opened, and still wants the change.'),
         ];
     }
 }

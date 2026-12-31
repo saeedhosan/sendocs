@@ -29,8 +29,8 @@ final readonly class ResolveMagicLink
     }
 
     /**
-     * From the first open on, the title and item names cannot change. An edit
-     * may be saving right now, so read the names again after this write, which
+     * From the first open on, the owner is warned before a rename. A rename may
+     * be saving right now, so read the request again after this write, which
      * waits for it.
      */
     private function recordFirstOpen(DocumentRequest $portalRequest): void
