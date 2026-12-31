@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use Illuminate\Contracts\Database\Eloquent\Builder as BuilderContract;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\Scope;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -32,6 +35,17 @@ class Document extends Model
     public function ingestion(): HasOne
     {
         return $this->hasOne(DocumentIngestion::class, 'document_id');
+    }
+
+    /**
+     * Only files uploaded to this owner's requests.
+     *
+     * @param  Builder<self>  $query
+     */
+    #[Scope]
+    protected function ownedBy(Builder $query, User $owner): void
+    {
+        $query->whereHas('requestItem.request', fn (BuilderContract $request): BuilderContract => $request->where('owner_id', $owner->getKey()));
     }
 
     protected function casts(): array
