@@ -66,9 +66,29 @@ const examples = [
   'How much storage do I have left?',
 ]
 
+const abilities = [
+  {
+    area: 'Requests',
+    can: 'List, open, create, and rename requests, or turn off a client link',
+    asks: 'Asks before renaming if the client has opened the link',
+  },
+  { area: 'Files', can: 'List files and read their text', asks: 'Asks the first time for each file' },
+  { area: 'Deleting', can: 'Delete a request or a file', asks: 'Asks every time' },
+  {
+    area: 'Account',
+    can: 'See your name, email address, plan, usage, and invoices',
+    asks: 'View only',
+  },
+  {
+    area: app.name,
+    can: 'Search our help answers and send us a message',
+    asks: 'No extra question from us',
+  },
+]
+
 const rules = [
   {
-    title: 'You choose what it can do',
+    title: 'You see what it can do first',
     body: 'Before you connect, we show what the app is asking for: seeing requests, making changes, reading files, or viewing your plan and invoices.',
   },
   {
@@ -82,6 +102,26 @@ const rules = [
   {
     title: 'Disconnect at any time',
     body: 'Open Connected apps in your account settings. Access ends right away, and the files you allowed are forgotten.',
+  },
+]
+
+const questions = [
+  {
+    question: 'What is MCP?',
+    answer: `Model Context Protocol, an open standard that lets AI apps work with other services. ${app.name} runs the server, so you have nothing to install.`,
+  },
+  {
+    question: 'Do I need a paid plan?',
+    answer: `Not from us: it works on every ${app.name} plan, and your plan’s limits still apply. Your AI app may need a paid plan of its own.`,
+  },
+  {
+    question: 'Do my clients see any of this?',
+    answer: 'No. They get the same link and upload page as always.',
+  },
+  {
+    question: 'Why can’t my app do something listed here?',
+    answer:
+      'It may have connected before we added it. Disconnect it in Connected apps, then connect it again.',
   },
 ]
 
@@ -143,6 +183,33 @@ export function AiAppsPage() {
         </ul>
       </Section>
 
+      <Section title="What it can do">
+        <div className="overflow-hidden rounded-[10px] border border-border bg-surface">
+          <table className="block w-full text-left text-sm leading-[1.625] md:table">
+            <thead className="sr-only md:not-sr-only md:table-header-group">
+              <tr className="border-b border-border bg-surface-subtle text-ink">
+                <th scope="col" className="px-5 py-3 font-semibold">Area</th>
+                <th scope="col" className="px-5 py-3 font-semibold">Your AI app can</th>
+                <th scope="col" className="px-5 py-3 font-semibold">Before it does</th>
+              </tr>
+            </thead>
+            <tbody className="block divide-y divide-border md:table-row-group">
+              {abilities.map((ability) => (
+                <tr key={ability.area} className="block px-5 py-4 md:table-row md:p-0">
+                  <th scope="row" className="block font-semibold text-ink md:table-cell md:px-5 md:py-3">
+                    {ability.area}
+                  </th>
+                  <td className="block text-marketing-text-secondary md:table-cell md:px-5 md:py-3">
+                    {ability.can}
+                  </td>
+                  <td className="block text-ink-muted md:table-cell md:px-5 md:py-3">{ability.asks}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Section>
+
       <Section title="You stay in control">
         <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
           {rules.map((rule) => (
@@ -168,18 +235,29 @@ export function AiAppsPage() {
             app, so check what the app wants to do before you approve it, above all if it can also
             send email or messages.
           </p>
-          <p>
-            Read our{' '}
-            <Link to="/privacy" className={INLINE_LINK}>
-              Privacy Policy
-            </Link>
-            , or{' '}
-            <Link to="/contact" className={INLINE_LINK}>
-              contact us
-            </Link>{' '}
-            if you need help.
-          </p>
         </div>
+      </Section>
+
+      <Section title="Questions">
+        <dl className="flex max-w-[42rem] flex-col gap-5 text-sm leading-[1.625]">
+          {questions.map(({ question, answer }) => (
+            <div key={question} className="flex flex-col gap-1">
+              <dt className="font-semibold text-ink">{question}</dt>
+              <dd className="text-marketing-text-secondary">{answer}</dd>
+            </div>
+          ))}
+        </dl>
+        <p className="text-sm leading-[1.625] text-marketing-text-secondary">
+          Read our{' '}
+          <Link to="/privacy" className={INLINE_LINK}>
+            Privacy Policy
+          </Link>
+          , or{' '}
+          <Link to="/contact" className={INLINE_LINK}>
+            contact us
+          </Link>{' '}
+          if you need help.
+        </p>
       </Section>
     </div>
   )

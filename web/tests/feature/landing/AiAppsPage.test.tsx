@@ -21,6 +21,8 @@ describe('AI apps page', () => {
     for (const name of ['Claude', 'ChatGPT', 'Files stay closed until you allow them', 'Disconnect at any time']) {
       expect(screen.getByRole('heading', { level: 3, name })).toBeInTheDocument()
     }
+    expect(screen.getByRole('row', { name: /Deleting.*Asks every time/ })).toBeInTheDocument()
+    expect(screen.getByText('Do I need a paid plan?')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Privacy Policy' })).toHaveAttribute('href', '/privacy')
   })
 
