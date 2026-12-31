@@ -9,6 +9,7 @@ use App\Auth\Services\SecureToken;
 use App\Auth\Services\SessionService;
 use App\Billing\Plan;
 use App\Billing\Stripe\StripePriceCatalog;
+use App\Models\DocumentRequest;
 use App\Models\Session;
 use App\Models\Subscription;
 use App\Models\User;
@@ -378,6 +379,21 @@ function postSubscriptionEvent(string $type, array $object, ?array $current = nu
     fakeStripe()->forget($route)->on($route, $current);
 
     return postStripeEvent($type, $object);
+}
+
+/**
+ * Add an item with an uploaded PDF to the request.
+ */
+function uploadMcpDocument(DocumentRequest $request, string $label): void
+{
+    $request->items()->create(['label' => $label, 'position' => 1])->document()->create([
+        'storage_key'   => 'private/random-key',
+        'original_name' => mb_strtolower($label).'.pdf',
+        'mime_type'     => 'application/pdf',
+        'size_bytes'    => 1024,
+        'sha256'        => hash('sha256', $label),
+        'uploaded_at'   => now(),
+    ]);
 }
 
 /**
