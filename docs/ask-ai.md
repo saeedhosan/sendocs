@@ -558,7 +558,8 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 - The question is embedded with the model of the active index version.
 - A follow-up is embedded twice: alone, and after the two questions before it.
 - A chunk scores by the closer of the two, so "and in May?" still finds the right page.
-- With `AI_CONTEXTUAL_REPLIES` on, a repeated question counts once, and a last reply that asked something back is searched too (see Answering).
+- A repeated question counts once, so asking "what?" again keeps the topic.
+- When the last reply asked something back, it is searched too, so "yes" or "the second one" finds what it offered.
 - Only chunks matching owner, request, and `documentIds` are ranked, by cosine similarity.
 - With the optional `pgvector` extension, PostgreSQL ranks them and returns only the best chunks.
 - Without it, the AI service loads those chunks and ranks them itself; results are the same.
@@ -631,11 +632,8 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 - Every sentence and list line must cite; grouped citations such as `[1, 2]` count.
 - A sentence with no citation, or any number with no matching excerpt, is left out.
 - The check proves the source exists, not that the source says the same thing.
-- `AI_CONTEXTUAL_REPLIES=true` (off by default, read only by the AI service) turns on the newer handling of short, repeated, unclear, and follow-up questions:
-  - The model reads a short message as a continuation of the chat before calling it unclear.
-  - It does not send a reply it already gave when a question it could not answer comes again.
-  - Search keeps the topic when a question is repeated, and understands "yes" or "the second one" after the AI asked something.
-- Turning it off restores the earlier prompts and search; the history, citation, and owner rules are the same either way.
+- A short message is read as a continuation of the chat before it is called unclear.
+- A reply is not repeated when a question the AI could not answer comes again.
 - Answers are capped at 800 output tokens.
 - The AI service streams `stage`, then `citation` (`n`, `documentId`, `page`) for every excerpt, then `token`, then `done`.
 - A `NOT_FOUND` reply is held back; the words after it become the `message` of `done`.
@@ -910,7 +908,6 @@ A version-controlled dataset evaluates retrieval, answer behavior, citations, an
 - Run live evaluation deliberately when needed; it is not part of normal PR CI.
 - `--max-cost=<dollars>` (default 0.50) stops the run before a case whose worst-case cost, estimated from its tokens and the prices in `config/ai.ts`, could pass the limit. A model without a price is refused. A failed model call also stops the run. A stopped run never passes.
 - The report records the configured models and the chat model version the provider reports, dataset version and hash, prompt hash, retrieval and answer settings, latency, tokens, and estimated cost. Each live run is also kept as `live-<time>.json` and `.md`.
-- Run it with `AI_CONTEXTUAL_REPLIES=true` to measure the newer replies.
 - To compare a model or prompt change, run once before it, and once after it with `--compare=eval/reports/live-<time>.json`. The report then shows the change of each metric, and a drop of more than `maxDrop` in `baseline.json` fails the run. Both runs must use the same dataset.
 - Live results measure actual model behavior and can vary between runs. Review failures and reports before accepting prompt, model, or retrieval changes.
 

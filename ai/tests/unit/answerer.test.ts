@@ -2,15 +2,12 @@ import { simulateReadableStream } from 'ai'
 import { MockLanguageModelV4 } from 'ai/test'
 import { afterEach, describe, expect, it } from 'vitest'
 
-import config from '../../config/ai.js'
 import { models, useModels } from '../../app/providers/ai.js'
 import {
   type AnswerEvent,
   answer,
   buildPrompt,
   escapeQuoted,
-  guidePrompt,
-  instructions,
   notFoundMessage,
   systemPrompt,
 } from '../../app/services/answerer.js'
@@ -303,25 +300,5 @@ describe('answers about the files themselves', () => {
 
     expect((await ask([])).at(-1)).toEqual({ event: 'done', data: { found: false, citations: [], message: 'There is one file, invoice.pdf.' } })
     expect(JSON.stringify(chat.doGenerateCalls[0]?.prompt)).toContain('invoice.pdf')
-  })
-})
-
-describe('contextual replies', () => {
-  afterEach(() => {
-    config.answer.contextual = false
-    useModels()
-  })
-
-  it.each([false, true])('changes the instructions of both calls only when on (%s)', async (on) => {
-    config.answer.contextual = on
-    const chat = useChat(['NOT_FOUND'], 'Do you mean the rent or the late fee?')
-
-    await collect('what?')
-
-    const sent = [chat.doStreamCalls[0], chat.doGenerateCalls[0]].map((call) => call?.prompt[0]?.content)
-
-    expect(sent).toEqual([instructions(systemPrompt), instructions(guidePrompt)])
-    expect(sent[0] === systemPrompt).toBe(!on)
-    expect(sent[1] === guidePrompt).toBe(!on)
   })
 })

@@ -56,17 +56,14 @@ function distinctQuestions(question: string, history: Turn[]): string[] {
 
 /**
  * The texts to search with: the question alone, and after its latest
- * earlier questions, so "and the month before?" finds what it is about.
- *
- * With contextual replies on, a repeated question counts once, so asking it
- * again does not push the topic out. When the last reply asked something
- * back, it is searched too, so "yes" or "the second one" finds what it offered.
+ * earlier questions, so "and the month before?" finds what it is about. A
+ * repeated question counts once, so asking it again does not push the topic
+ * out. When the last reply asked something back, it is searched too, so "yes"
+ * or "the second one" finds what it offered.
  */
 export function searchTexts(question: string, history: Turn[] = []): string[] {
-  const { contextual } = config.answer
-  const questions = contextual ? distinctQuestions(question, history) : history.map((turn) => turn.question)
-  const earlier = questions.slice(-config.conversation.searchQuestions)
-  const reply = contextual ? (history.at(-1)?.answer ?? '') : ''
+  const earlier = distinctQuestions(question, history).slice(-config.conversation.searchQuestions)
+  const reply = history.at(-1)?.answer ?? ''
 
   return [
     question,

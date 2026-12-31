@@ -283,13 +283,9 @@ export default {
   | bounds the cost of one question. When a reply has to be withdrawn, a
   | second call of at most "maxGuidanceTokens" says what to ask instead.
   |
-  | "contextual" turns on the newer handling of short, repeated, unclear,
-  | and follow-up questions (ask-ai.md). Off, replies work as before.
-  |
   */
 
   answer: {
-    contextual: env('AI_CONTEXTUAL_REPLIES', false),
     maxOutputTokens: 800,
     maxGuidanceTokens: 200,
   },

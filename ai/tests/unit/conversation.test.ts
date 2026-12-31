@@ -1,6 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 
-import config from '../../config/ai.js'
 import { recentTurns, searchTexts } from '../../app/services/conversation.js'
 
 const turn = (question: string, words = 1) => ({ question, answer: 'word '.repeat(words).trim() })
@@ -24,16 +23,6 @@ describe('searchTexts', () => {
   it('adds the latest earlier questions only when there are any', () => {
     expect(searchTexts('Why?')).toEqual(['Why?'])
     expect(searchTexts('Why?', [turn('A'), turn('B'), turn('C')])).toEqual(['Why?', 'B\nC\nWhy?'])
-  })
-})
-
-describe('searchTexts with contextual replies', () => {
-  beforeEach(() => {
-    config.answer.contextual = true
-  })
-
-  afterEach(() => {
-    config.answer.contextual = false
   })
 
   it('keeps the topic when an unclear question is repeated', () => {
