@@ -25,6 +25,10 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/health',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        // The API has no login page. Without this, a guest who does not ask for
+        // JSON gets a 500 for the missing "login" route instead of a 401.
+        $middleware->redirectGuestsTo(fn (): null => null);
+
         // The API issues its own opaque session cookie, so queued cookies must
         // reach the response here too, and they are deliberately not encrypted:
         // the stored value is a hash of the raw token the caller must present.
