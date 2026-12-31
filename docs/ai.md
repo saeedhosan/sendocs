@@ -73,7 +73,7 @@ Backend owns tools that read or change Sendocs data. Tool arguments must never s
 | Requests | `requests.list`, `requests.get`, `requests.create`, `requests.update`, `requests.delete`, `requests.revoke` |
 | Files | `documents.list_files`, `documents.get_file`, `documents.delete_file` |
 | Account (read-only) | `account.get_profile`, `account.get_details`, `account.get_billing`, `account.get_usage`, `account.list_invoices` |
-| Sendocs | `system.get_about`, `system.get_contact`, `system.submit_feedback`, `system.create_ticket` |
+| Sendocs | `system.get_about`, `system.search_docs`, `system.get_contact`, `system.submit_feedback`, `system.create_ticket` |
 
 These are planned capabilities, not existing public API endpoints. Lists and content must be bounded. File operations verify parent-document ownership and use supported upload and cleanup flows. Account tools are read-only. Feedback and issue submission validate input and follow the applicable write policy.
 
