@@ -8,6 +8,7 @@ use App\Mcp\Tools\CreateRequestTool;
 use App\Mcp\Tools\DeleteRequestTool;
 use App\Mcp\Tools\GetRequestTool;
 use App\Mcp\Tools\ListRequestsTool;
+use App\Mcp\Tools\UpdateRequestTool;
 use Laravel\Mcp\Server;
 use Laravel\Mcp\Server\Attributes\Instructions;
 use Laravel\Mcp\Server\Attributes\Name;
@@ -27,6 +28,7 @@ class SendocsServer extends Server
         ListRequestsTool::class,
         GetRequestTool::class,
         CreateRequestTool::class,
+        UpdateRequestTool::class,
         DeleteRequestTool::class,
     ];
 }

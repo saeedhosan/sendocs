@@ -28,7 +28,8 @@ This document defines how document requests work for owners. It covers creating 
 - Portal pages, screens, and upload endpoints covered by client-portal.md.
 - Owner authentication and auhoriziation covered by auth-and-access.md.
 - Client own upload; the owner does this from the dashboard.
-- Editing a request after creation, including labels and expiry.
+- Editing a request after creation in the web app. Connected AI apps can rename a request and its items; see [ai.md](../ai.md).
+- Changing the expiry, or adding and removing items, after creation.
 - Email delivery of the magic link; the owner shares it.
 - Reminders and expiry warnings, and per-upload emails. The one progress email is covered by progress-tracking.md.
 - Retention policies and scheduled deletion.
@@ -271,7 +272,7 @@ Owner Reads, Downloads, Revokes, or Deletes
 **Document Items**
 
 - Count must be between 1 and the current plan's item limit, checked in the same transaction.
-- Items are immutable after creation.
+- Items cannot be added, removed, or reordered after creation. An item can be renamed only until it has a file.
 - Database enforces position between 1–20 and uniqueness per position.
 - position comes from array order, renumbered from 1.
 - Labels are trimmed and capped at 200 characters; empties return 422.
