@@ -16,14 +16,15 @@ class UserSeeder extends Seeder
     public const string DEMO_EMAIL = 'alex@example.com';
 
     /**
-     * Seed the demo user.
+     * Seed the demo user, already verified: example.com receives no email.
      */
     public function run(): void
     {
-        User::query()->create([
-            'name'     => 'Alex Nouri',
-            'email'    => self::DEMO_EMAIL,
-            'password' => 'alex7890',
+        User::query()->forceCreate([
+            'name'              => 'Alex Nouri',
+            'email'             => self::DEMO_EMAIL,
+            'password'          => 'alex7890',
+            'email_verified_at' => now(),
         ]);
     }
 }

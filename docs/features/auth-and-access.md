@@ -805,6 +805,7 @@ Only the guard boundary is noted here; the endpoint itself is defined in secure-
 
 - `php artisan demo:reset` restores the shared demo login published in the README, and the scheduler runs it every day at 03:00 UTC.
 - It deletes the account with everything it owns and recreates it from the database seeders in one transaction, so a failed run keeps the old account.
+- The seeded account is already email-verified, because `example.com` receives no email.
 - It signs out every demo session and cancels any plan a tester started. No other account is touched.
 
 **Argon2id Work Factors**
