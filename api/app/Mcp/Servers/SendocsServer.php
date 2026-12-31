@@ -7,7 +7,9 @@ namespace App\Mcp\Servers;
 use App\Mcp\Tools\CreateRequestTool;
 use App\Mcp\Tools\DeleteFileTool;
 use App\Mcp\Tools\DeleteRequestTool;
+use App\Mcp\Tools\GetAboutTool;
 use App\Mcp\Tools\GetBillingTool;
+use App\Mcp\Tools\GetContactTool;
 use App\Mcp\Tools\GetFileTool;
 use App\Mcp\Tools\GetProfileTool;
 use App\Mcp\Tools\GetRequestTool;
@@ -16,6 +18,7 @@ use App\Mcp\Tools\ListFilesTool;
 use App\Mcp\Tools\ListInvoicesTool;
 use App\Mcp\Tools\ListRequestsTool;
 use App\Mcp\Tools\RevokeRequestTool;
+use App\Mcp\Tools\SendMessageTool;
 use App\Mcp\Tools\UpdateRequestTool;
 use Laravel\Mcp\Server;
 use Laravel\Mcp\Server\Attributes\Instructions;
@@ -32,6 +35,9 @@ use Laravel\Mcp\Server\Attributes\Version;
 #[Instructions('Sendocs collects documents from clients through document requests. Access is limited to the signed-in owner. Tools that change data, read files, or show the account are available only if the owner allowed it when connecting.')]
 class SendocsServer extends Server
 {
+    /** All tools fit on one page, because some apps read only the first. */
+    public int $defaultPaginationLength = 50;
+
     protected array $tools = [
         ListRequestsTool::class,
         GetRequestTool::class,
@@ -46,5 +52,8 @@ class SendocsServer extends Server
         GetBillingTool::class,
         GetUsageTool::class,
         ListInvoicesTool::class,
+        GetAboutTool::class,
+        GetContactTool::class,
+        SendMessageTool::class,
     ];
 }
