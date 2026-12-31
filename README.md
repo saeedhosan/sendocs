@@ -8,7 +8,7 @@ This system does one job, one request, one link, one place for the files, with e
 
 ## Core features
 
-- **AI Features:** RAG chat with uploaded files, and an MCP server with tools for any MCP client.
+- **AI Features:** RAG chat with uploaded files, and MCP server with tools for the MCP clients.
 - **Auth and Access:** authentication and access control for owner accounts.
 - **Owner Dashboard:** list requests, view progress, revoke links, download files.
 - **Document Requests:** Pro and Max receive monthly request quotas; Free available.
