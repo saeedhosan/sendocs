@@ -18,6 +18,7 @@ use App\Mcp\Tools\ListFilesTool;
 use App\Mcp\Tools\ListInvoicesTool;
 use App\Mcp\Tools\ListRequestsTool;
 use App\Mcp\Tools\RevokeRequestTool;
+use App\Mcp\Tools\SearchHelpTool;
 use App\Mcp\Tools\SendMessageTool;
 use App\Mcp\Tools\UpdateRequestTool;
 use Laravel\Mcp\Server;
@@ -53,6 +54,7 @@ class SendocsServer extends Server
         GetUsageTool::class,
         ListInvoicesTool::class,
         GetAboutTool::class,
+        SearchHelpTool::class,
         GetContactTool::class,
         SendMessageTool::class,
     ];
