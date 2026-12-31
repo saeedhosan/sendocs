@@ -12,6 +12,7 @@ use App\Auth\Middleware\VerifyCsrfToken;
 use App\Billing\Controllers\CheckoutController;
 use App\Billing\Controllers\CustomerPortalController;
 use App\DocumentRequests\Controllers\DocumentRequestController;
+use App\Mcp\Controllers\ConnectedAppController;
 use Illuminate\Support\Facades\Route;
 
 Route::patch('account', [AccountController::class, 'update'])
@@ -21,6 +22,15 @@ Route::patch('account', [AccountController::class, 'update'])
 Route::get('account/usage', AccountUsageController::class)
     ->middleware('throttle:account.usage')
     ->name('account.usage');
+
+Route::get('account/connected-apps', [ConnectedAppController::class, 'index'])
+    ->middleware('throttle:mcp.manage')
+    ->name('account.connected-apps.index');
+
+Route::delete('account/connected-apps/{appId}', [ConnectedAppController::class, 'destroy'])
+    ->whereUuid('appId')
+    ->middleware([VerifyCsrfToken::class, 'throttle:mcp.manage'])
+    ->name('account.connected-apps.destroy');
 
 Route::post('billing/checkout', CheckoutController::class)
     ->middleware([VerifyCsrfToken::class, 'throttle:billing.checkout'])

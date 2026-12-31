@@ -20,6 +20,8 @@ use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Laravel\Passport\ClientRepository;
+use Laravel\Passport\RefreshToken;
+use Laravel\Passport\Token;
 use Symfony\Component\HttpFoundation\Cookie as SymfonyCookie;
 use Tests\Support\FakeStripe;
 use Tests\Support\GoogleToken;
@@ -434,4 +436,34 @@ function postMcp(string $method, array $params = [], ?string $token = null): Tes
         ['jsonrpc' => '2.0', 'id' => 1, 'method' => $method, 'params' => (object) $params],
         $token === null ? [] : ['Authorization' => 'Bearer '.$token],
     );
+}
+
+/**
+ * Store an access token for the owner, with the refresh token issued beside it, and
+ * return the app's id.
+ *
+ * @param  array<string, mixed>  $accessToken
+ */
+function storeOAuthTokens(User $owner, string $id, array $accessToken = [], string $appName = 'AI app'): string
+{
+    $client = app(ClientRepository::class)->createAuthorizationCodeGrantClient($appName, ['https://app.example/callback'], confidential: false);
+
+    Token::query()->create([
+        'id'         => $id,
+        'user_id'    => $owner->getKey(),
+        'client_id'  => $client->getKey(),
+        'scopes'     => ['mcp:use'],
+        'revoked'    => false,
+        'expires_at' => now()->addHour(),
+        ...$accessToken,
+    ]);
+
+    RefreshToken::query()->create([
+        'id'              => 'refresh-'.$id,
+        'access_token_id' => $id,
+        'revoked'         => false,
+        'expires_at'      => now()->addDays(30),
+    ]);
+
+    return $client->getKey();
 }

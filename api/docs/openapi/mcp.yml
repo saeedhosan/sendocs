@@ -62,6 +62,52 @@ paths:
         "422": { $ref: "./components/responses.yml#/ValidationFailed" }
         "429": { $ref: "./components/responses.yml#/RateLimited" }
 
+  /api/v1/account/connected-apps:
+    get:
+      tags: [Connected Apps]
+      operationId: listConnectedApps
+      summary: List the AI apps with access to the account.
+      description: Most recently active first. Available while MCP is turned off.
+      security: [{ sessionCookie: [] }]
+      x-rate-limit: { limit: 30, window: 60, key: user }
+      responses:
+        "200":
+          description: The connected apps.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, name, lastActiveAt]
+                      properties:
+                        id: { type: string, format: uuid }
+                        name: { type: string, description: Chosen by the app and not verified. }
+                        lastActiveAt: { type: string, format: date-time, description: When the app last connected or renewed its access. }
+        "401": { $ref: "./components/responses.yml#/Unauthorized" }
+        "429": { $ref: "./components/responses.yml#/RateLimited" }
+
+  /api/v1/account/connected-apps/{appId}:
+    delete:
+      tags: [Connected Apps]
+      operationId: disconnectApp
+      summary: Disconnect an AI app.
+      description: Its access ends at once. An app that is not connected gets the same answer.
+      security: [{ sessionCookie: [], csrfToken: [] }]
+      x-rate-limit: { limit: 30, window: 60, key: user }
+      parameters:
+        - { name: appId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "204":
+          description: The app has no access.
+        "401": { $ref: "./components/responses.yml#/Unauthorized" }
+        "403": { $ref: "./components/responses.yml#/CsrfFailed" }
+        "429": { $ref: "./components/responses.yml#/RateLimited" }
+
 components:
   responses:
     InvalidAuthorizationRequest:
