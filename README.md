@@ -25,13 +25,11 @@ This system does one job, one request, one link, one place for the files, with e
 4. The API validates each file, stores it privately, and saves metadata in the database.
 5. The owner sees progress and downloads files through short-lived signed URLs.
 6. The owner can ask AI about an uploaded file and get an answer that cites its source.
-7. The owner can connect an AI app over MCP to manage requests and read the files they allow.
+7. The owner can connect over MCP to manage requests and read the files they allow.
 
 ## Live Preview
 
 Try the live Sendocs preview at [sendocs.app](https://sendocs.app).
-
-_This is a demo environment. Please avoid uploading sensitive or real client documents._
 
 Demo credentials:
 
@@ -40,7 +38,7 @@ Email: alex@example.com
 Password: alex7890
 ```
 
-The demo account is shared and resets every night, so anything you add is deleted.
+_ Use the demo credentials. Please avoid uploading sensitive or real client documents._
 
 Browse the application's interface in the [screenshots](./docs/screenshots/).
 
