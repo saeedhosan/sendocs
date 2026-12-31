@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Mcp\Servers;
 
 use App\Mcp\Tools\CreateRequestTool;
+use App\Mcp\Tools\DeleteFileTool;
 use App\Mcp\Tools\DeleteRequestTool;
 use App\Mcp\Tools\GetBillingTool;
 use App\Mcp\Tools\GetFileTool;
@@ -40,6 +41,7 @@ class SendocsServer extends Server
         DeleteRequestTool::class,
         ListFilesTool::class,
         GetFileTool::class,
+        DeleteFileTool::class,
         GetProfileTool::class,
         GetBillingTool::class,
         GetUsageTool::class,
