@@ -88,12 +88,12 @@ describe('ConnectAppPage', () => {
 
   it('says so only when the app may see the account', async () => {
     const { unmount } = renderPage(undefined, true, true, true)
-    expect(await screen.findByText(/your name, email address, plan, and usage/)).toBeInTheDocument()
+    expect(await screen.findByText(/your name, email address, plan, usage, and invoices/)).toBeInTheDocument()
     unmount()
 
     renderPage()
     await screen.findByText(/It can see your requests/)
-    expect(screen.queryByText(/your name, email address, plan, and usage/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/your name, email address, plan, usage, and invoices/)).not.toBeInTheDocument()
   })
 
   it('offers no way to approve an invalid request', async () => {

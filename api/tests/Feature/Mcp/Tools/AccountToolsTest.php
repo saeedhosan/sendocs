@@ -7,7 +7,9 @@ use App\Mcp\Servers\SendocsServer;
 use App\Mcp\Tools\GetBillingTool;
 use App\Mcp\Tools\GetProfileTool;
 use App\Mcp\Tools\GetUsageTool;
+use App\Mcp\Tools\ListInvoicesTool;
 use App\Models\User;
+use Illuminate\Support\Facades\Exceptions;
 use Laravel\Passport\AccessToken;
 
 beforeEach(function (): void {
@@ -48,9 +50,48 @@ it('shows usage and limits', function (): void {
         });
 });
 
+it('lists paid invoices without Stripe ids or links', function (): void {
+    $invoice = [
+        'object'             => 'invoice',
+        'customer'           => 'cus_secret',
+        'created'            => 1_767_225_600,
+        'currency'           => 'usd',
+        'hosted_invoice_url' => 'https://invoice.stripe.com/i/secret',
+    ];
+    fakeStripe()->on('GET /v1/invoices', ['object' => 'list', 'data' => [
+        [...$invoice, 'id' => 'in_1', 'number' => 'SD-0002', 'status' => 'paid', 'amount_paid' => 1900],
+        [...$invoice, 'id' => 'in_2', 'number' => 'SD-0001', 'status' => 'open', 'amount_paid' => 0],
+    ]]);
+
+    $this->server->tool(ListInvoicesTool::class)
+        ->assertName('account_list_invoices')
+        ->assertStructuredContent(['invoices' => [
+            ['number' => 'SD-0002', 'date' => '2026-01-01T00:00:00+00:00', 'amountPaid' => '$19.00', 'currency' => 'USD'],
+        ]]);
+
+    expect(fakeStripe()->sent('GET /v1/invoices')[0]['customer'])->toBe('cus_secret');
+});
+
+it('lists no invoices, and does not call Stripe, for an owner who never paid', function (): void {
+    $this->owner->forceFill(['stripe_id' => null])->save();
+
+    $this->server->tool(ListInvoicesTool::class)->assertStructuredContent(['invoices' => []]);
+
+    expect(fakeStripe()->wasCalled())->toBeFalse();
+});
+
+it('keeps Stripe error details out of the answer', function (): void {
+    Exceptions::fake();
+    fakeStripe()->failOn('GET /v1/invoices');
+
+    $this->server->tool(ListInvoicesTool::class)
+        ->assertHasErrors(['We could not reach our payment provider.'])
+        ->assertDontSee('cus_secret123');
+});
+
 it('hides the account from an app without the account scope', function (string $tool): void {
     enableMcp();
 
     postMcp('tools/call', ['name' => $tool, 'arguments' => []], mcpTokenFor($this->owner, ['mcp:use', 'mcp:write', 'mcp:files']))
         ->assertJsonPath('error.message', "Tool [{$tool}] not found.");
-})->with(['account_get_profile', 'account_get_billing', 'account_get_usage']);
+})->with(['account_get_profile', 'account_get_billing', 'account_get_usage', 'account_list_invoices']);
