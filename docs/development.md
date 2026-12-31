@@ -44,7 +44,7 @@ sendocs/
 │   ├── Dockerfile    Development and production images
 │   ├── package.json
 │   └── bun.lock
-├── ai/               Internal AI service (Fastify + TypeScript); see ask-ai.md and ai.md
+├── ai/               Internal AI service (Fastify + TypeScript); see ai.md
 │   ├── app/
 │   ├── bootstrap/
 │   ├── config/
@@ -91,7 +91,7 @@ sendocs/
 | `api`       | Laravel HTTP API served by Octane on FrankenPHP in development and production |
 | `worker`    | Separate Laravel queue worker for account email and AI ingestion (`default,ai`) |
 | `scheduler` | Separate Laravel scheduler; retries durable object cleanup every minute |
-| `ai`        | Internal Fastify AI service; no published port; own `sendocs_ai` database in `pgsql`. See ask-ai.md and ai.md |
+| `ai`        | Internal Fastify AI service; no published port; own `sendocs_ai` database in `pgsql`. See ai.md |
 | `web`       | Vite development server, or the built assets behind nginx |
 | `pgsql`     | PostgreSQL database |
 

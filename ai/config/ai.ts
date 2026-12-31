@@ -54,7 +54,7 @@ export default {
   | embeddings must come from one model, so a cheaper chat model is fine.
   | Changing the embedding provider, model, or dimensions starts an index
   | migration: the current index keeps serving search while the API
-  | re-embeds every file into the new one, then switches over (ask-ai.md).
+  | re-embeds every file into the new one, then switches over (docs/ai.md).
   |
   */
 
