@@ -72,7 +72,7 @@ Backend owns tools that read or change Sendocs data. Tool arguments must never s
 | Requests | `requests.list`, `requests.get`, `requests.create`, `requests.update`, `requests.delete`, `requests.revoke` |
 | Files | `documents.list_files`, `documents.get_file`, `documents.delete_file` |
 | Account (read-only) | `account.get_profile`, `account.get_billing`, `account.get_usage`, `account.list_invoices` |
-| Sendocs | `system.get_about`, `system.search_docs`, `system.get_contact`, `system.send_message` |
+| Sendocs | `system.get_about`, `system.search_help`, `system.get_contact`, `system.send_message` |
 
 In Sendocs a document is an uploaded file, so the Files tools cover documents. These are planned capabilities, not existing public API endpoints. Lists and content must be bounded. File operations verify parent-document ownership and use supported upload and cleanup flows. Account tools are read-only. Feedback and problem reports are one message to the contact inbox, not a ticket system.
 
@@ -106,6 +106,7 @@ The Backend serves MCP at `/mcp` with the official `laravel/mcp` package, over H
 - `account_get_profile`, `account_get_billing`, and `account_get_usage` are read-only and need the `mcp:account` scope. They return the name, email address, plan, subscription status, and usage, never payment details or Stripe ids.
 - `account_list_invoices`, under the same scope, asks Stripe for the owner's latest 10 invoices and returns the number, date, and amount of the paid ones, never a link or the invoice file.
 - `system_get_about` and `system_get_contact` describe Sendocs, its plan limits, and how to reach the team.
+- `system_search_help` searches the landing page FAQ by keyword. The API keeps a plain-text copy in `api/resources/faq.json`; a web test fails when the two differ, so change both together.
 - `system_send_message` needs `mcp:write` and sends the owner's message to the inbox the Contact page uses, from the owner's own name and email address. An owner can send 5 an hour.
 - `requests_list` and `requests_get` return the owner's requests with item and file details, never a download link. They run the same owner-scoped queries as the web app, so another owner's request is reported as not found.
 - MCP tool names use underscores, because several AI providers reject the dots used in the planned names above.
