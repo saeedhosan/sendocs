@@ -15,8 +15,8 @@ const answer = vi.mocked(connectedAppsApi.answer)
 const search = '?client_id=app-1&state=xyz'
 const assign = vi.fn()
 
-function renderPage(redirectUri = 'https://app.example/callback', canWrite = false, canReadFiles = false) {
-  authorization.mockResolvedValue({ appName: 'AI app', redirectUri, canWrite, canReadFiles })
+function renderPage(redirectUri = 'https://app.example/callback', canWrite = false, canReadFiles = false, canViewAccount = false) {
+  authorization.mockResolvedValue({ appName: 'AI app', redirectUri, canWrite, canReadFiles, canViewAccount })
 
   return renderConnectApp()
 }
@@ -84,6 +84,16 @@ describe('ConnectAppPage', () => {
     renderPage(undefined, true, canReadFiles)
 
     expect(await screen.findByText(text)).toBeInTheDocument()
+  })
+
+  it('says so only when the app may see the account', async () => {
+    const { unmount } = renderPage(undefined, true, true, true)
+    expect(await screen.findByText(/your name, email address, plan, and usage/)).toBeInTheDocument()
+    unmount()
+
+    renderPage()
+    await screen.findByText(/It can see your requests/)
+    expect(screen.queryByText(/your name, email address, plan, and usage/)).not.toBeInTheDocument()
   })
 
   it('offers no way to approve an invalid request', async () => {

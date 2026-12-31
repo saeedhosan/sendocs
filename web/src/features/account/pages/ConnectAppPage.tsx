@@ -96,6 +96,9 @@ export function ConnectAppPage() {
         ) : (
           <li>It cannot change or delete anything.</li>
         )}
+        {app.canViewAccount ? (
+          <li>It can see your name, email address, plan, and usage.</li>
+        ) : null}
         {app.canReadFiles ? (
           <>
             <li>
