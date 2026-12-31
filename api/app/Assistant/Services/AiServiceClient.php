@@ -107,6 +107,25 @@ final class AiServiceClient
     }
 
     /**
+     * Part of a file's stored text, by page. Throws `404 text_not_found` when
+     * the active index holds no text of a file with this checksum.
+     *
+     * @param  array{documentId: string, requestId: string, ownerId: string, checksum: string, position: int}  $fields
+     * @return array{pages: list<array{page: int|null, text: string}>, nextPosition: int|null}
+     */
+    public function documentText(array $fields): array
+    {
+        $result = $this->json($this->send(fn (): Response => $this->request()->post('/v1/documents/text', $fields)));
+
+        if (! is_array($result['pages'] ?? null) || ! array_key_exists('nextPosition', $result)) {
+            throw $this->unavailable();
+        }
+
+        /** @var array{pages: list<array{page: int|null, text: string}>, nextPosition: int|null} $result */
+        return $result;
+    }
+
+    /**
      * The active and target embedding index versions and the service's own
      * count of documents the target still lacks.
      *
@@ -260,6 +279,10 @@ final class AiServiceClient
                 409,
                 is_array($details) ? $details : [],
             );
+        }
+
+        if ($response->status() === 404 && $response->json('error.code') === 'text_not_found') {
+            throw new ApiException('text_not_found', 'The text of this file is not stored.', 404);
         }
 
         if (! $response->successful()) {
