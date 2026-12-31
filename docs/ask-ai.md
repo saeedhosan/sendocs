@@ -356,6 +356,7 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 | `POST /v1/ingest`           | the file as the body; query: `documentId`, `requestId`, `ownerId`, `generation`, `checksum`, `mimeType`, `maxBytes`, `indexVersion?` | `{ status: ready \| unsupported \| superseded, chunks, model, indexVersion }` |
 | `POST /v1/reembed`          | `documentId`, `requestId`, `ownerId`, `generation`, `checksum`, `indexVersion`; no file    | `{ status: ready \| unsupported \| superseded \| file_needed, chunks, model, indexVersion }` |
 | `POST /v1/documents/missing` | `documentIds`, at most 500                                                               | `{ missing }`: those the active index does not hold             |
+| `POST /v1/documents/text`   | `documentId`, `requestId`, `ownerId`, `checksum`, `position?` (default 1)                  | `{ pages: [{ page, text }], nextPosition }`; `404 text_not_found` |
 | `GET /v1/documents/{id}/ingestions` | none                                                                              | `{ ingestions }`: stage, status, durations, attempts, and error per index version |
 | `POST /v1/answer`           | `requestId`, `ownerId`, `documentIds`, `question`, `history`, `files`                              | `text/event-stream`, citations by `documentId`                  |
 | `DELETE /v1/documents/{id}` | none                                                                                      | `204`, idempotent                                               |
@@ -376,6 +377,8 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 - Without `indexVersion` an ingest writes the active index; a migration names the version it builds, and a retired one is refused with `409 index_retired`.
 - Errors use the shared envelope: `401 unauthenticated`, `413 payload_too_large`, `415 unsupported_media_type`, `422 validation_failed`.
 - `503 ai_unavailable` is retried by the job.
+- `/v1/documents/text` returns the stored text of the active index in document order, without the overlap between chunks, at most 10 chunks per call. `nextPosition` is the `position` of the next call, or `null` at the end; a page cut by the limit continues there under the same number. It never calls a provider.
+- `text_not_found` means that index holds no text from a file with that checksum for that owner and request.
 - `409 ingest_running` means another ingest of the document holds its lease; the job asks again later without using an attempt.
 
 ### Core Components
@@ -601,7 +604,7 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 
 - `content` is encrypted by the service with AES-256-GCM, a key derived from `AI_ENCRYPTION_KEY` (HKDF, one key per use) and a fresh random IV per chunk, stored as `enc:v1:` and base64.
 - The owner and document ids are bound to it as additional data, so a value copied to another row cannot be read there.
-- Every read (`searchChunks`, `searchLexical`, `storedTexts`) decrypts in the service; the database never sees the key or the text.
+- Every read (`searchChunks`, `searchLexical`, `storedTexts`, `textsBetween`) decrypts in the service; the database never sees the key or the text.
 - The backfill encrypts chunks stored before encryption; until it reaches them they are read as they are.
 - Embeddings stay as plain numbers, since vector search needs them; they can hint at meaning but are not the text.
 - The key lives only in the AI service's environment and must be kept with the AI database's backups: without it, stored chunks cannot be read and files must be ingested again.

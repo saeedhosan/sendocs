@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { chunk } from '../../app/services/chunker.js'
+import { chunk, withoutOverlap } from '../../app/services/chunker.js'
 import { countTokens } from '../../app/support/tokens.js'
 
 function text(words: number, word = 'rent'): string {
@@ -78,5 +78,31 @@ describe('chunk', () => {
 
     expect(chunks.length).toBeGreaterThanOrEqual(2)
     expect(chunks.at(-1)?.content).toContain('end')
+  })
+})
+
+describe('withoutOverlap', () => {
+  const rejoin = (source: string, size: number, overlap: number): string =>
+    chunk([{ page: 1, text: source }], size, overlap)
+      .map((item, index, all) => (index === 0 ? item.content : withoutOverlap(all[index - 1]?.content ?? '', item.content, overlap)))
+      .join('')
+
+  it.each([
+    ['words', text(400)],
+    ['lines and blank lines', Array.from({ length: 200 }, (_, index) => `Row ${String(index)}\n\n  1,250.00`).join('\n')],
+    ['equal rows', Array.from({ length: 200 }, () => 'Bank fee 10.00').join('\n')],
+    ['one repeated word', Array.from({ length: 300 }, () => '0').join(' ')],
+    ['words of mixed length', Array.from({ length: 300 }, (_, index) => 'x'.repeat(((index * 7) % 40) + 1)).join('\n')],
+  ])('gives back text made of %s', (_name, source) => {
+    expect(rejoin(source, 50, 10)).toBe(source)
+    expect(rejoin(source, 80, 20)).toBe(source)
+  })
+
+  it('keeps both chunks when a long word left no overlap', () => {
+    expect(rejoin(`${'x'.repeat(2000)} end`, 50, 10)).toBe(`${'x'.repeat(2000)} end`)
+  })
+
+  it('drops the longest match when the chunks were made with another overlap', () => {
+    expect(withoutOverlap('a b c d e', 'c d e f', 1)).toBe(' f')
   })
 })
