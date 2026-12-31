@@ -101,7 +101,7 @@ Called only by the Backend, with `Authorization: Bearer <AI_SERVICE_TOKEN>`. The
 | Threat | Defense |
 | --- | --- |
 | Prompt injection in a file, name, or earlier answer | Passed as escaped, quoted data; fixed system prompt; no tools. |
-| Leaking the prompt or keys | None of them are in the excerpts; a canary in the prompt blocks the answer (`answer_blocked`). |
+| Leaking the prompt or keys | Keys and ids are never given to the model; sentences without a valid citation are dropped. |
 | Reading another owner's files | Owner from the session, ids from the Backend, and an owner filter in the AI service. |
 | Forged citations | Unknown numbers are dropped, and the Backend rebuilds citations from its own rows. |
 | Unsafe output | Shown as escaped plain text, without links or HTML. |
