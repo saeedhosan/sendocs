@@ -16,6 +16,7 @@ This system does one job, one request, one link, one place for the files, with e
 - **Client Portal:** clients view required items and upload files without an account.
 - **Private Files:** validated uploads stored under random private keys.
 - **Ask AI:** owners chat with an uploaded file and get streamed answers.
+- **AI App Integration (MCP):** owners connect Claude, ChatGPT, or another AI app to manage requests and read files, with permission for each file. [Guide](https://sendocs.app/docs/mcp)
 
 ## How it works
 
