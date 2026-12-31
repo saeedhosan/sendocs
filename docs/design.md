@@ -224,7 +224,7 @@ We wil define the main core table we need for this system and for details databa
 - `owner_id (UUID)` - request owner.
 - `title (VARCHAR 200)` - request title.
 - `token_hash (CHAR 64, unique)` - magic-link hash.
-- `expires_at (TIMESTAMPTZ)` - link expiry; 14 days by default, 90 days maximum.
+- `expires_at (TIMESTAMPTZ)` - link expiry; see [secure-magic-link.md](features/secure-magic-link.md).
 - `revoked_at (TIMESTAMPTZ, nullable)` - revocation time.
 - `created_at (TIMESTAMPTZ)` - creation time.
 
@@ -390,7 +390,7 @@ Enforced server-side:
 
 | Setting             | Value                        |
 | :------------------ | :--------------------------- |
-| Magic link expiry   | 14 days default, 90 days max |
+| Magic link expiry   | 3 days default, 15 days max |
 | Session cookie      | 7 days, absolute             |
 | Signed download URL | 5 minutes                    |
 | Token entropy       | `256-bit random`             |

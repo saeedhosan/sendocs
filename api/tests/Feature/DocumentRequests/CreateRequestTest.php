@@ -86,6 +86,41 @@ test('creates a request with ordered items and returns the magic link once', fun
         ->and($result['owner']->fresh()->free_requests_used)->toBe(1);
 });
 
+test('the link expires after the chosen number of days, or 3 by default', function (array $input, int $days): void {
+    $this->freezeSecond();
+
+    createRequestAsOwner($input)['response']
+        ->assertCreated()
+        ->assertJsonPath('link.expiresAt', now()->addDays($days)->toIso8601String());
+})->with([
+    'default'  => [[], 3],
+    'shortest' => [['expiresInDays' => 1], 1],
+    'longest'  => [['expiresInDays' => 15], 15],
+]);
+
+test('refuses an expiry outside the allowed range', function (mixed $days): void {
+    createRequestAsOwner(['expiresInDays' => $days])['response']
+        ->assertStatus(422)
+        ->assertJsonPath('error.code', 'validation_failed');
+
+    expect(DocumentRequest::query()->count())->toBe(0);
+})->with([0, 16, 1.5, 'soon', null]);
+
+test('the client can use the link until the chosen expiry, and not after', function (): void {
+    $this->freezeSecond();
+    $response = createRequestAsOwner(['expiresInDays' => 7])['response'];
+    $portal   = '/api/v1/portal/'.basename((string) $response->json('link.url'));
+
+    $this->travel(7 * 86400 - 1)->seconds();
+    $this->getJson($portal)->assertOk();
+
+    $this->travel(2)->seconds();
+    $this->getJson($portal)->assertStatus(410)->assertJsonPath('error.code', 'invalid_link');
+    $this->postJson($portal.'/items/'.$response->json('request.items.0.id').'/file')
+        ->assertStatus(410)
+        ->assertJsonPath('error.code', 'invalid_link');
+});
+
 test('requires an authenticated owner and csrf token', function (): void {
     test()->postJson('/api/v1/requests', [
         'title' => 'Tax Documents',

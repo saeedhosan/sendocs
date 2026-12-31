@@ -150,11 +150,11 @@ Owner Reads, Downloads, Revokes, or Deletes
 
 - Request creation is limited by the owner's remaining plan quota; each request has between 1 and the plan's maximum items. Quota rules are defined in [subscription.md](../subscription.md).
 
-- **Payload:** `title`, `items` (1 to the current plan's item limit, in display order)
+- **Payload:** `title`, `items` (1 to the current plan's item limit, in display order), optional `expiresInDays` ([secure-magic-link.md](secure-magic-link.md))
 - **Response:** `201` - request, items, and the magic link, shown once
 - **Failure:** `401` - no valid session
 - **Failure:** `409` - the owner's request quota is exhausted (`request_creation_quota_exhausted`).
-- **Failure:** `422` - title or item count out of range, with per-field details
+- **Failure:** `422` - title, item count, or expiry out of range, with per-field details
 - **Failure:** `429` - rate limited (120 per minute)
 
 **GET /api/v1/requests** - List the caller's own requests with progress.
@@ -223,7 +223,7 @@ Owner Reads, Downloads, Revokes, or Deletes
 
 - `issue(DocumentRequest $r): string` - returns the raw link, once
 - `hash(string $token): string`
-- `expiryFor(int $ttlDays): Carbon` - delegates to policy in `secure-magic-link.md`
+- `expiry(int $days): Carbon` - delegates to policy in `secure-magic-link.md`
 
 **ProgressCalculator** - Derive progress from items and documents.
 

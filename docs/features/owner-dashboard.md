@@ -73,7 +73,7 @@ Dashboard Shows Progress on Return
 **Foundation Screens**
 
 - Request list: title, status, progress, uploaded/total counts, last activity.
-- New request: title, item rows within the current plan limit, add/remove/reorder; explain when the request quota is exhausted.
+- New request: title, item rows within the current plan limit, add/remove/reorder, link expiry; explain when the request quota is exhausted.
 - Request detail: status, expiry, item states, file actions, and link controls.
 - Link revealed once: copy first, with visible text fallback.
 - Empty dashboard: one sentence, one action, no sample data.

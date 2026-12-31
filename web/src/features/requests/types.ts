@@ -67,4 +67,5 @@ export type CreateRequestItemInput = {
 export type CreateRequestInput = {
   title: string
   items: CreateRequestItemInput[]
+  expiresInDays: number
 }

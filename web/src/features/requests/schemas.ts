@@ -5,6 +5,15 @@ import type { CreateRequestInput } from './types'
 /** The Free plan's item limit, used until the owner's own limit is known. */
 export const ITEM_LIMIT = 5
 
+/** How long a client link can last. The API's default is 3 days too. */
+export const EXPIRY_OPTIONS = [
+  { days: 1, label: '24 hours' },
+  { days: 3, label: '3 days' },
+  { days: 7, label: '7 days' },
+  { days: 15, label: '15 days' },
+]
+export const DEFAULT_EXPIRY_DAYS = 3
+
 /*
  * Mirrors api/docs/openapi/requests.yml: title 1..200, 1..plan-limit items, each label
  * 1..200. The item count and label rules are also enforced by the API, so the
@@ -48,9 +57,11 @@ export function requestFieldErrors(error: ZodError): Record<string, string> {
 export function toCreateRequestInput(
   title: string,
   labels: string[],
+  expiresInDays: number,
 ): CreateRequestInput {
   return {
     title: title.trim(),
     items: labels.map((label) => ({ label: label.trim() })),
+    expiresInDays,
   }
 }

@@ -125,7 +125,11 @@ test.describe('owner requests', () => {
     await page
       .getByRole('textbox', { name: 'Document 1', exact: true })
       .fill('Government-issued photo ID')
+    await page.getByLabel('Link expires in').selectOption('7 days')
+
+    const created = page.waitForRequest((request) => request.method() === 'POST')
     await page.getByRole('button', { name: /create request/i }).click()
+    expect((await created).postDataJSON()).toMatchObject({ expiresInDays: 7 })
 
     const dialog = page.getByRole('dialog', { name: 'Your request is ready.' })
     await expect(dialog).toBeVisible()

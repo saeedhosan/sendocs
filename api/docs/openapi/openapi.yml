@@ -29,7 +29,7 @@ info:
     | File size | 50 MB absolute maximum; plan limit applies |
     | Accepted types | PDF, JPEG, PNG, DOCX, XLSX, CSV, TXT |
     | Page size | `limit` defaults to 20, capped at 100 |
-    | Magic-link expiry | 14 days default, 90 days maximum |
+    | Magic-link expiry | 3 days default, 15 days maximum |
     | Password length | 8 to 200 characters |
 
     A type is decided by sniffing the content, never by the `Content-Type` header, and
