@@ -31,6 +31,7 @@ it('labels the tools that change data, so AI apps can ask first', function (): v
         'requests_get'    => [true, null],
         'requests_create' => [false, false],
         'requests_update' => [false, true],
+        'requests_revoke' => [false, true],
         'requests_delete' => [false, true],
     ]);
 });
@@ -43,7 +44,7 @@ it('refuses to change data without the write scope', function (string $tool): vo
         ->assertJsonPath('error.message', "Tool [{$tool}] not found.");
 
     expect(DocumentRequest::query()->pluck('id')->all())->toBe([$request->getKey()]);
-})->with(['requests_create', 'requests_update', 'requests_delete']);
+})->with(['requests_create', 'requests_update', 'requests_revoke', 'requests_delete']);
 
 it('takes the owner from the token, not from the arguments', function (): void {
     $foreign = DocumentRequestFactory::new()->create();

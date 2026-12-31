@@ -69,13 +69,12 @@ Backend owns tools that read or change Sendocs data. Tool arguments must never s
 
 | Area | Tools |
 | --- | --- |
-| Documents | `documents.list`, `documents.get`, `documents.create`, `documents.update`, `documents.delete` |
 | Requests | `requests.list`, `requests.get`, `requests.create`, `requests.update`, `requests.delete`, `requests.revoke` |
 | Files | `documents.list_files`, `documents.get_file`, `documents.delete_file` |
 | Account (read-only) | `account.get_profile`, `account.get_details`, `account.get_billing`, `account.get_usage`, `account.list_invoices` |
 | Sendocs | `system.get_about`, `system.search_docs`, `system.get_contact`, `system.submit_feedback`, `system.create_ticket` |
 
-These are planned capabilities, not existing public API endpoints. Lists and content must be bounded. File operations verify parent-document ownership and use supported upload and cleanup flows. Account tools are read-only. Feedback and issue submission validate input and follow the applicable write policy.
+In Sendocs a document is an uploaded file, so the Files tools cover documents. These are planned capabilities, not existing public API endpoints. Lists and content must be bounded. File operations verify parent-document ownership and use supported upload and cleanup flows. Account tools are read-only. Feedback and issue submission validate input and follow the applicable write policy.
 
 Tools that change data need their own OAuth scope and are labelled as writes, so the AI app can ask the owner before each call. The server does not confirm single actions: the owner accepted on 2026-12-31 that only the AI app's own prompt stands before a deletion. A tool call or OAuth consent is not confirmation of an individual action.
 
@@ -99,6 +98,7 @@ The Backend serves MCP at `/mcp` with the official `laravel/mcp` package, over H
 - Tools that change data also need the `mcp:write` scope, which the approval page spells out. Without it an app neither sees nor can call them. An app connected before a scope was offered must connect again to get it.
 - `requests_create` follows the same validation, plan limits, and quota as the web app, and returns the client link once. The AI app therefore sees that link.
 - `requests_update` renames a request, its items that have no file yet, or both, all or nothing. Once the client link was opened it refuses with a warning, and saves only when called again with `evenIfOpened`, which the AI app must send only after the owner agrees. The server cannot check that the owner was asked. It cannot add or remove items or change the link's expiry.
+- `requests_revoke` turns off a request's client link for good, as the web app does, and keeps its files.
 - `requests_delete` deletes a request with its files, exactly as the web app does, but only after the owner confirms. The first call deletes nothing: it has the AI app show the owner a form ([MCP elicitation](https://modelcontextprotocol.io/specification/2026-07-28/client/elicitation)) to type the request's title, and the app calls again with the answer. The question is encrypted, tied to the owner and the request, and expires after 10 minutes. An app that cannot show forms gets an error, and the owner deletes in the web app instead.
 - `requests_list` and `requests_get` return the owner's requests with item and file details, never a download link. They run the same owner-scoped queries as the web app, so another owner's request is reported as not found.
 - MCP tool names use underscores, because several AI providers reject the dots used in the planned names above.
