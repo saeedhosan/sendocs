@@ -12,7 +12,7 @@ Schedule::command('ai:ingestions:retry')->everyMinute()->withoutOverlapping();
 Schedule::command('ai:ingestions:reconcile')->hourly()->withoutOverlapping();
 Schedule::command('ai:index:migrate')->everyMinute()->withoutOverlapping();
 Schedule::command('passport:purge')->daily()->withoutOverlapping();
-Schedule::command('demo:reset')->timezone('Asia/Dhaka')->dailyAt('03:00')->withoutOverlapping();
+Schedule::command('demo:reset')->dailyAt('03:00')->withoutOverlapping();
 
 Artisan::command('inspire', function (): void {
     $this->comment(Inspiring::quote());
