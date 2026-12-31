@@ -1,6 +1,6 @@
 # Sendocs
 
-Sendocs lets a professional collect documents from a client with one secure link. Clients upload without an account; owners track progress and download files. Built for accountants, consultants, freelancers, and lawyers.
+Sendocs is an AI-enabled app that lets a professional collect documents from a client with one secure link. Clients upload without an account; owners track progress and download files. Built for accountants, consultants, freelancers, and lawyers.
 
 Collecting documents over email means repeated chasing, unlabeled attachments, and files scattered across inboxes. Full CRM and onboarding suites are heavy when you only need a few files from one person.
 
@@ -8,6 +8,7 @@ This system does one job, one request, one link, one place for the files, with e
 
 ## Core features
 
+- **AI Chat and MCP:** RAG chat with uploaded files, and MCP server with tools for the MCP clients.
 - **Auth and Access:** authentication and access control for owner accounts.
 - **Owner Dashboard:** list requests, view progress, revoke links, download files.
 - **Document Requests:** Pro and Max receive monthly request quotas; Free available.
@@ -15,7 +16,6 @@ This system does one job, one request, one link, one place for the files, with e
 - **Progress Tracking:** derived from uploaded documents, never stored.
 - **Client Portal:** clients view required items and upload files without an account.
 - **Private Files:** validated uploads stored under random private keys.
-- **Ask AI:** owners chat with an uploaded file and get streamed answers.
 
 ## How it works
 
