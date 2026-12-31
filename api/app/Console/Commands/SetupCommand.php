@@ -18,7 +18,7 @@ final class SetupCommand extends Command
     protected $signature = 'app:setup
         {--check : Check billing setup without making changes}
         {--force : Skip the confirmation for live-mode changes}
-        {--webhook-url= : Public HTTPS URL for Stripe billing webhooks}';
+        {--webhook-url= : Public HTTPS URL for Stripe billing webhooks (default: this API under APP_URL)}';
 
     protected $description = 'Create or synchronize Sendocs Stripe billing setup';
 
@@ -45,14 +45,12 @@ final class SetupCommand extends Command
         }
 
         $checkOnly  = (bool) $this->option('check');
-        $webhookUrl = $this->configuredWebhookUrl();
+        $webhookUrl = $this->webhookUrl();
 
         $this->components->info('Stripe mode: '.strtoupper($mode));
 
         if ($checkOnly === false && $mode === 'live' && $this->option('force') === false) {
-            $changes = $webhookUrl === null ? 'products and prices' : 'products, prices, and the webhook endpoint';
-
-            if ($this->confirm("This will create or update {$changes} in your LIVE Stripe account. Continue?") === false) {
+            if ($this->confirm('This will create or update products, prices, and the webhook endpoint in your LIVE Stripe account. Continue?') === false) {
                 $this->comment('No changes made.');
 
                 return self::SUCCESS;
@@ -118,57 +116,56 @@ final class SetupCommand extends Command
             $this->warn('Billing will remain unavailable until active monthly prices exist in Stripe.');
         }
 
-        if ($webhookUrl !== null) {
-            try {
-                $webhook = $webhooks->synchronize(new StripeClient($secret), $webhookUrl);
-            } catch (RuntimeException $exception) {
-                $this->error('Webhook setup failed: '.$exception->getMessage());
+        try {
+            $webhook = $webhooks->synchronize(new StripeClient($secret), $webhookUrl);
+        } catch (RuntimeException $exception) {
+            $this->error('Webhook setup failed: '.$exception->getMessage());
 
-                return self::FAILURE;
-            } catch (ExceptionInterface $exception) {
-                report($exception);
-                $this->error('Webhook setup failed. Check the API key permissions and application logs.');
+            return self::FAILURE;
+        } catch (ExceptionInterface $exception) {
+            report($exception);
+            $this->error('Webhook setup failed. Check the API key permissions and application logs.');
 
-                return self::FAILURE;
-            } catch (Throwable $exception) {
-                report($exception);
-                $this->error('Webhook setup failed. Check the application logs.');
+            return self::FAILURE;
+        } catch (Throwable $exception) {
+            report($exception);
+            $this->error('Webhook setup failed. Check the application logs.');
 
-                return self::FAILURE;
-            }
+            return self::FAILURE;
+        }
 
-            if ($webhook['status'] === 'skipped') {
-                $this->warn("Stripe cannot reach {$webhook['url']}; no webhook endpoint was created.");
-                $this->line('For local development, run: stripe listen --forward-to localhost:8000/api/v1/billing/webhooks/stripe');
-                $this->line('Copy the secret that Stripe CLI prints into STRIPE_WEBHOOK_SECRET.');
-            } else {
-                $this->line("Stripe webhook endpoint: {$webhook['url']}");
-                $this->line("Stripe webhook endpoint ID: {$webhook['endpoint_id']}");
+        if ($webhook['status'] === 'skipped') {
+            $this->warn("Stripe cannot reach {$webhook['url']}; no webhook endpoint was created.");
+            $this->line('For local development, run: stripe listen --forward-to localhost:8000/api/v1/billing/webhooks/stripe');
+            $this->line('Copy the secret that Stripe CLI prints into STRIPE_WEBHOOK_SECRET.');
+        } else {
+            $this->line("Stripe webhook endpoint: {$webhook['url']}");
+            $this->line("Stripe webhook endpoint ID: {$webhook['endpoint_id']}");
 
-                if ($webhook['secret'] !== null && ($path = $store->save($webhook['secret'])) !== null) {
-                    $this->info("Saved the new signing secret as STRIPE_WEBHOOK_SECRET in {$path}.");
-                } elseif ($webhook['secret'] !== null) {
-                    $this->warn('New signing secret. Copy it now; Stripe will not show it again. Set it as STRIPE_WEBHOOK_SECRET:');
-                    $this->line('STRIPE_WEBHOOK_SECRET='.$webhook['secret']);
-                } else {
-                    $this->line('Existing webhook endpoint reused; Stripe does not reveal its signing secret again.');
+            if ($webhook['secret'] !== null && ($path = $store->save($webhook['secret'])) !== null) {
+                $this->info("Saved the new signing secret as STRIPE_WEBHOOK_SECRET in {$path}.");
+
+                // A cached configuration would keep checking events with the old secret.
+                if ($this->laravel->configurationIsCached()) {
+                    $this->callSilently('config:cache');
+                    $this->info('Configuration cache rebuilt.');
                 }
+            } elseif ($webhook['secret'] !== null) {
+                $this->warn('New signing secret. Copy it now; Stripe will not show it again. Set it as STRIPE_WEBHOOK_SECRET:');
+                $this->line('STRIPE_WEBHOOK_SECRET='.$webhook['secret']);
+            } else {
+                $this->line('Existing webhook endpoint reused; Stripe does not reveal its signing secret again.');
+                $this->line('If STRIPE_WEBHOOK_SECRET is missing or wrong, run: php artisan cashier:webhook');
             }
         }
 
         return self::SUCCESS;
     }
 
-    private function configuredWebhookUrl(): ?string
+    private function webhookUrl(): string
     {
-        $configured = $this->option('webhook-url');
+        $url = $this->option('webhook-url');
 
-        if (! is_string($configured)) {
-            return null;
-        }
-
-        $configured = trim($configured);
-
-        return $configured === '' ? null : $configured;
+        return is_string($url) && trim($url) !== '' ? trim($url) : route('billing.webhooks.stripe');
     }
 }
