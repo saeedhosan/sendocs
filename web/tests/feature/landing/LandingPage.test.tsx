@@ -138,7 +138,7 @@ describe('LandingPage', () => {
 
       expect(footer.getByRole('link', { name: 'AI apps' })).toHaveAttribute(
         'href',
-        '/ai-apps',
+        '/docs/mcp',
       )
       expect(footer.getByRole('link', { name: 'Terms' })).toHaveAttribute(
         'href',

@@ -96,7 +96,7 @@ export function ConnectedAppsPage() {
         <h1 className="text-2xl font-semibold tracking-tight text-foreground">Connected apps</h1>
         <p className="mt-1 text-sm text-muted-foreground">
           AI apps that can see your requests and file details. Disconnecting one ends its access right away.{' '}
-          <Link to="/ai-apps" className="font-medium text-primary hover:underline">
+          <Link to="/docs/mcp" className="font-medium text-primary hover:underline">
             How to connect an app
           </Link>
         </p>

@@ -11,7 +11,7 @@ export const FOOTER_ITEMS: MenuItemData[] = [
 
 /** The footer of the public site. Clients do not see it: their portal never mentions AI. */
 export const PUBLIC_FOOTER_ITEMS: MenuItemData[] = [
-  { label: 'AI apps', to: '/ai-apps' },
+  { label: 'AI apps', to: '/docs/mcp' },
   ...FOOTER_ITEMS,
 ]
 
