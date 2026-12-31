@@ -387,7 +387,7 @@ function postSubscriptionEvent(string $type, array $object, ?array $current = nu
  */
 function uploadMcpDocument(DocumentRequest $request, string $label): void
 {
-    $request->items()->create(['label' => $label, 'position' => 1])->document()->create([
+    $request->items()->create(['label' => $label, 'position' => (int) $request->items()->max('position') + 1])->document()->create([
         'storage_key'   => 'private/random-key',
         'original_name' => mb_strtolower($label).'.pdf',
         'mime_type'     => 'application/pdf',
