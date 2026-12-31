@@ -173,11 +173,11 @@ async function main(): Promise<void> {
   try {
     for (const item of dataset.cases) {
       if (live) {
-        // The most this case can cost: two embedding calls, and an answer plus a guidance call that each read every chunk.
+        // The most this case can cost: the embedding calls, and an answer plus a guidance call that each read every chunk.
         const text = [systemPrompt, guidePrompt, item.question, ...item.history.flatMap((turn) => [turn.question, turn.answer]), ...item.chunks.map((chunk) => chunk.content)].join('\n')
         const tokens = 2 * countTokens(text)
         const worstCase = costOf(priceOf(chatName), 2 * tokens, config.answer.maxOutputTokens + config.answer.maxGuidanceTokens) +
-          costOf(priceOf(configuredModels.embeddingModelName), 2 * tokens, 0)
+          costOf(priceOf(configuredModels.embeddingModelName), 3 * tokens, 0)
         if ((await usageSoFar()).costUsd + worstCase > maxCost) {
           stoppedEarly = `Case ${item.id} could take the run over its $${String(maxCost)} cost limit.`
           break

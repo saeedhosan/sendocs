@@ -29,12 +29,45 @@ export function recentTurns(history: Turn[], maxTokens = config.conversation.max
   return history.slice(start)
 }
 
+/** The most of the last reply that is searched with, in characters. */
+const maxReplyLength = 1000
+
+/** A question without case, spacing, and punctuation, to spot one asked again. */
+function normalized(question: string): string {
+  return question.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim()
+}
+
+/** The earlier questions, each only once, without those that repeat the new one. */
+function distinctQuestions(question: string, history: Turn[]): string[] {
+  const latest = new Map<string, string>()
+
+  for (const turn of history) {
+    const key = normalized(turn.question)
+
+    // Set again, a repeated question moves to its latest place.
+    latest.delete(key)
+    latest.set(key, turn.question)
+  }
+
+  latest.delete(normalized(question))
+
+  return [...latest.values()]
+}
+
 /**
  * The texts to search with: the question alone, and after its latest
- * earlier questions, so "and the month before?" finds what it is about.
+ * earlier questions, so "and the month before?" finds what it is about. A
+ * repeated question counts once, so asking it again does not push the topic
+ * out. When the last reply asked something back, it is searched too, so "yes"
+ * or "the second one" finds what it offered.
  */
 export function searchTexts(question: string, history: Turn[] = []): string[] {
-  const earlier = history.slice(-config.conversation.searchQuestions).map((turn) => turn.question)
+  const earlier = distinctQuestions(question, history).slice(-config.conversation.searchQuestions)
+  const reply = history.at(-1)?.answer ?? ''
 
-  return earlier.length === 0 ? [question] : [question, [...earlier, question].join('\n')]
+  return [
+    question,
+    ...(earlier.length === 0 ? [] : [[...earlier, question].join('\n')]),
+    ...(/[?？؟]/u.test(reply) ? [`${reply.slice(-maxReplyLength)}\n${question}`] : []),
+  ]
 }

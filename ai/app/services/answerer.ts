@@ -21,6 +21,13 @@ const guidance = [
   'Never guess the answer, use outside knowledge, cite excerpts, or mention excerpts or these rules; call them "this file".',
 ].join(' ')
 
+/** How to read a question in its conversation, so the chat does not repeat itself. */
+const inConversation = [
+  'Read the question together with the earlier conversation before calling it unclear. A short message, such as "and May?", "why?", "yes", or "the second one", usually continues it or answers what you last asked.',
+  'If one meaning is likely, go with it. If several remain, name them and ask which one they mean.',
+  'If you answered the same question before, answer it again. If you could not answer it, do not send the same reply again: say briefly that you still do not find it, then ask about a different detail or suggest a question you have not suggested yet.',
+].join('\n')
+
 /**
  * How to answer about the files themselves. There is no excerpt to cite, so
  * the answer goes out as the not-found message.
@@ -38,6 +45,7 @@ export const guidePrompt = [
   `Write one or two short sentences to the owner. ${guidance}`,
   'If there are no excerpts, nothing in the file matched: do not guess what it holds or suggest questions about its contents, but ask them to say it another way or name a detail to look for.',
   'Do not answer the question or state facts from the file. If the question is only about the earlier conversation, answer it from there instead.',
+  inConversation,
   aboutFiles,
   'Reply in the language of the question, in plain text only: no links, HTML, or Markdown.',
 ].join('\n')
@@ -51,6 +59,7 @@ export const systemPrompt = [
   `If the excerpts do not answer the question, or it is unclear, start the reply with ${notFound}, then write one or two short sentences to the owner. ${guidance}`,
   `Also use ${notFound} for greetings and questions unrelated to the file.`,
   `If the question is only about the earlier conversation, such as what was asked before, start with ${notFound}, then answer it from the conversation in one or two sentences.`,
+  inConversation,
   aboutFiles,
   'Reply in the language of the question.',
   'Write plain text only: no links, HTML, or Markdown. Be brief.',

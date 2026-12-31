@@ -24,4 +24,25 @@ describe('searchTexts', () => {
     expect(searchTexts('Why?')).toEqual(['Why?'])
     expect(searchTexts('Why?', [turn('A'), turn('B'), turn('C')])).toEqual(['Why?', 'B\nC\nWhy?'])
   })
+
+  it('keeps the topic when an unclear question is repeated', () => {
+    const history = [turn('Rent in May?'), turn('what?'), turn('What??'), turn('what')]
+
+    expect(searchTexts('What?', history)).toEqual(['What?', 'Rent in May?\nWhat?'])
+  })
+
+  it('tells questions apart in scripts that use combining marks', () => {
+    expect(searchTexts('কি', [turn('কে')])).toEqual(['কি', 'কে\nকি'])
+  })
+
+  it('searches with the last reply only when it asked something back', () => {
+    const asked = { question: 'How much?', answer: 'The rent or the late fee?' }
+
+    expect(searchTexts('the second one', [asked])).toEqual([
+      'the second one',
+      'How much?\nthe second one',
+      'The rent or the late fee?\nthe second one',
+    ])
+    expect(searchTexts('Why?', [asked, turn('Rent?')])).toEqual(['Why?', 'How much?\nRent?\nWhy?'])
+  })
 })

@@ -558,6 +558,8 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 - The question is embedded with the model of the active index version.
 - A follow-up is embedded twice: alone, and after the two questions before it.
 - A chunk scores by the closer of the two, so "and in May?" still finds the right page.
+- A repeated question counts once, so asking "what?" again keeps the topic.
+- When the last reply asked something back, it is searched too, so "yes" or "the second one" finds what it offered.
 - Only chunks matching owner, request, and `documentIds` are ranked, by cosine similarity.
 - With the optional `pgvector` extension, PostgreSQL ranks them and returns only the best chunks.
 - Without it, the AI service loads those chunks and ranks them itself; results are the same.
@@ -630,6 +632,8 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 - Every sentence and list line must cite; grouped citations such as `[1, 2]` count.
 - A sentence with no citation, or any number with no matching excerpt, is left out.
 - The check proves the source exists, not that the source says the same thing.
+- A short message is read as a continuation of the chat before it is called unclear.
+- A reply is not repeated when a question the AI could not answer comes again.
 - Answers are capped at 800 output tokens.
 - The AI service streams `stage`, then `citation` (`n`, `documentId`, `page`) for every excerpt, then `token`, then `done`.
 - A `NOT_FOUND` reply is held back; the words after it become the `message` of `done`.
