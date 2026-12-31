@@ -8,6 +8,7 @@ This system does one job, one request, one link, one place for the files, with e
 
 ## Core features
 
+- **AI Features:** chat with an uploaded file and get answers that cite their source, or connect Claude, ChatGPT, or another AI app over [MCP](https://sendocs.app/docs/mcp) to manage requests and read files with your permission.
 - **Auth and Access:** authentication and access control for owner accounts.
 - **Owner Dashboard:** list requests, view progress, revoke links, download files.
 - **Document Requests:** Pro and Max receive monthly request quotas; Free available.
@@ -15,8 +16,6 @@ This system does one job, one request, one link, one place for the files, with e
 - **Progress Tracking:** derived from uploaded documents, never stored.
 - **Client Portal:** clients view required items and upload files without an account.
 - **Private Files:** validated uploads stored under random private keys.
-- **Ask AI:** owners chat with an uploaded file and get streamed answers.
-- **AI App Integration (MCP):** owners connect Claude, ChatGPT, or another AI app to manage requests and read files, with permission for each file. [Guide](https://sendocs.app/docs/mcp)
 
 ## How it works
 
