@@ -1,0 +1,121 @@
+# What production changes in the root file. The scripts next to it load both:
+#   COMPOSE_FILE=compose.yaml:scripts/compose.production.yaml
+# Paths are relative to the repository root. Values come from the root .env;
+# docs/production.md lists them.
+#
+# `!reset` and `!override` are written out on each service because Compose 2
+# ignores them inside a YAML anchor.
+
+x-app-environment: &app-environment
+    APP_ENV: production
+    APP_DEBUG: "false"
+    APP_URL: https://${DOMAIN:?}
+    WEB_URL: https://${DOMAIN:?}
+    API_URL: https://${DOMAIN:?}
+    GOOGLE_REDIRECT_URI: https://${DOMAIN:?}/auth/google/callback
+    LOG_CHANNEL: stderr
+    FILESYSTEM_DISK: s3
+    # Empty keys make the SDK use the server's own cloud role.
+    AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID-}
+    AWS_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY-}
+    AWS_DEFAULT_REGION: ${S3_REGION:?}
+    AWS_BUCKET: ${S3_BUCKET:?}
+    AWS_ENDPOINT: ${S3_ENDPOINT:?}
+    AWS_BROWSER_ENDPOINT: ${S3_ENDPOINT:?}
+
+services:
+    # The only service open to the internet. It gets and renews the certificate.
+    caddy:
+        image: caddy:2-alpine
+        environment:
+            DOMAIN: ${DOMAIN:?}
+        ports:
+            - "80:80"
+            - "443:443"
+            - "443:443/udp"
+        volumes:
+            # The folder, not the file: git replaces files, and a file mount
+            # would keep showing the old one.
+            - ./scripts:/etc/caddy:ro
+            - caddy-data:/data
+        depends_on:
+            - web
+        restart: unless-stopped
+
+    api:
+        image: ghcr.io/saeedhosan/sendocs-api:${IMAGE_TAG:-latest}
+        build: !reset null
+        environment: *app-environment
+        volumes: !reset []
+        depends_on: !override
+            pgsql:
+                condition: service_healthy
+            redis:
+                condition: service_healthy
+        healthcheck:
+            test: [ "CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:8000/health" ]
+            interval: 10s
+            timeout: 5s
+            start_period: 60s
+            retries: 6
+
+    worker:
+        image: ghcr.io/saeedhosan/sendocs-api:${IMAGE_TAG:-latest}
+        build: !reset null
+        environment: *app-environment
+        volumes: !reset []
+        depends_on: !override
+            pgsql:
+                condition: service_healthy
+            redis:
+                condition: service_healthy
+        # The image's health check asks the web server, which only `api` runs.
+        healthcheck:
+            disable: true
+
+    scheduler:
+        image: ghcr.io/saeedhosan/sendocs-api:${IMAGE_TAG:-latest}
+        build: !reset null
+        environment: *app-environment
+        volumes: !reset []
+        depends_on: !override
+            pgsql:
+                condition: service_healthy
+            redis:
+                condition: service_healthy
+        healthcheck:
+            disable: true
+
+    ai:
+        image: ghcr.io/saeedhosan/sendocs-ai:${IMAGE_TAG:-latest}
+        build: !reset null
+        volumes: !reset []
+
+    web:
+        image: ghcr.io/saeedhosan/sendocs-web:${IMAGE_TAG:-latest}
+        build: !reset null
+        volumes: !reset []
+
+    # Copies backups to and from object storage. Only the scripts run it.
+    storage:
+        image: amazon/aws-cli:2.27.41
+        profiles: [ tools ]
+        environment:
+            AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID-}
+            AWS_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY-}
+            AWS_DEFAULT_REGION: ${S3_REGION:?}
+            AWS_ENDPOINT_URL: ${S3_ENDPOINT:?}
+            BACKUP_BUCKET: ${BACKUP_BUCKET:?}
+
+    # Not used in production, so `docker compose up` leaves them out.
+    rustfs:
+        profiles: [ local ]
+    buckets:
+        profiles: [ local ]
+    migrate:
+        profiles: [ local ]
+    test:
+        profiles: [ local ]
+
+volumes:
+    caddy-data:

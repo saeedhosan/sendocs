@@ -16,6 +16,7 @@ Feature-specific implementation details belong in their respective feature docum
 - [TD-010 - Stripe Billing Integration](#td-010---stripe-billing-integration)
 - [TD-011 - AI Service and Embedding Storage](#td-011---ai-service-and-embedding-storage)
 - [TD-012 - OAuth for MCP Clients](#td-012---oauth-for-mcp-clients)
+- [TD-013 - Optional AWS Server](#td-013---optional-aws-server)
 
 ## TD-001 - Database
 
@@ -574,3 +575,36 @@ Use Laravel Passport with Authorization Code and PKCE. Passport is the OAuth ser
 
 - Four OAuth tables, and a signing key pair on each API host.
 - The browser flow is unchanged: access tokens are not accepted on `/api`.
+
+## TD-013 - Optional AWS Server
+
+**Status:** Accepted
+**Date:** 2026-12-31
+
+### Context
+
+The live site deploys source files to cPanel, which cannot run the production images. We want a way to run them that is cheap, simple, and not tied to one cloud. It must not change the cPanel deployment.
+
+### Decision
+
+Run the whole stack from the root `compose.yaml` on one small server. This narrows TD-006: PostgreSQL runs on the server instead of as a managed service.
+
+- Terraform creates the AWS resources in `cloud/aws/terraform/`. The owner applies it from their own computer.
+- `scripts/` holds the deploy, backup, and restore steps. They use only Docker and S3-compatible storage, so they work on any provider.
+- GitHub Actions builds the images, stores them in GitHub Container Registry, and deploys after approval.
+- The server has no SSH port. Shell access and deploys go through AWS Systems Manager.
+
+The steps, limits, and upgrade triggers live in [production.md](production.md#aws-server-optional).
+
+### Alternatives Considered
+
+- **Managed PostgreSQL and Redis:** less to operate, but they would cost more than the server itself.
+- **Building images on the server:** no registry, but a build can use up a small server's memory.
+- **Applying Terraform from GitHub Actions:** no local setup, but GitHub would hold access that can change the whole account.
+- **Deploying over SSH:** works on any provider, but needs an open port and a stored key.
+
+### Consequences
+
+- One server is a single point of failure, and recovery depends on the daily backup.
+- Each deploy causes a short interruption while containers restart.
+- Moving to another cloud needs new Terraform and a new way to run `deploy.sh` there; the rest stays.

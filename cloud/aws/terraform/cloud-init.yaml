@@ -1,0 +1,27 @@
+#cloud-config
+# Prepares a new server. It runs once, at the first boot.
+package_update: true
+package_upgrade: true
+
+packages:
+  - docker.io
+  - docker-compose-v2
+  - git
+
+swap:
+  filename: /swapfile
+  size: 2G
+
+write_files:
+  # Container logs go to stdout and stderr; keep them from filling the disk.
+  - path: /etc/docker/daemon.json
+    content: |
+      { "log-driver": "json-file", "log-opts": { "max-size": "10m", "max-file": "5" } }
+
+  # Daily at 02:00 UTC. Read the result with: journalctl -t sendocs-backup
+  - path: /etc/cron.d/sendocs-backup
+    content: |
+      0 2 * * * root /opt/sendocs/scripts/backup.sh 2>&1 | logger -t sendocs-backup
+
+runcmd:
+  - git clone https://github.com/saeedhosan/sendocs.git /opt/sendocs
