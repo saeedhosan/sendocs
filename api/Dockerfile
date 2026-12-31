@@ -32,9 +32,16 @@ RUN composer install \
     --no-autoloader \
     --prefer-dist
 
-FROM vendor AS prod
+FROM base AS prod
 
+# Not /var/www/html: compose bind-mounts the source there for development, and
+# that mount must not hide the production build. Only the .env is read from it.
+WORKDIR /srv/api
+
+COPY --from=vendor /var/www/html/vendor ./vendor
 COPY . .
+
+RUN ln -s /var/www/html/.env .env
 
 RUN composer dump-autoload \
     --no-dev \

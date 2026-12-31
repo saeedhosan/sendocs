@@ -9,11 +9,27 @@ resource "aws_internet_gateway" "main" {
   vpc_id = aws_vpc.main.id
 }
 
+# Not every zone offers every instance type.
+data "aws_ec2_instance_type_offerings" "server" {
+  location_type = "availability-zone"
+
+  filter {
+    name   = "instance-type"
+    values = [var.instance_type]
+  }
+}
+
 resource "aws_subnet" "public" {
-  vpc_id     = aws_vpc.main.id
-  cidr_block = "10.0.1.0/24"
+  vpc_id            = aws_vpc.main.id
+  cidr_block        = "10.0.1.0/24"
+  availability_zone = sort(data.aws_ec2_instance_type_offerings.server.locations)[0]
 
   tags = { Name = "sendocs-public" }
+
+  # A new zone would replace the subnet, and the server with it.
+  lifecycle {
+    ignore_changes = [availability_zone]
+  }
 }
 
 resource "aws_route_table" "public" {

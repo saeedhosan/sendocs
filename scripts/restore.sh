@@ -6,12 +6,18 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-COMPOSE_FILE=compose.yaml:scripts/compose.production.yaml
 IMAGE_TAG=$(git rev-parse HEAD)
-export COMPOSE_FILE IMAGE_TAG
+export IMAGE_TAG
 
+# Run a command in the AWS CLI container, which works with any S3-compatible
+# storage. Without keys in .env it uses the server's own cloud role.
 storage() {
-    docker compose run --rm -T --entrypoint sh storage -c "$@"
+    docker compose run --rm -T --no-deps \
+        -e BACKUP_BUCKET="$(sed -n 's/^BACKUP_BUCKET=//p' .env | tail -n 1)" \
+        -e AWS_EC2_METADATA_DISABLED=false \
+        -e AWS_REQUEST_CHECKSUM_CALCULATION=when_required \
+        -e AWS_RESPONSE_CHECKSUM_VALIDATION=when_required \
+        --entrypoint sh buckets -c "$@"
 }
 
 postgres() {
@@ -23,7 +29,7 @@ name=${2:-}
 
 if [[ -z $mode ]]; then
     # shellcheck disable=SC2016 # The variables belong to the container.
-    storage 'aws s3 ls "s3://$BACKUP_BUCKET/"'
+    storage 'aws --endpoint-url "$AWS_ENDPOINT" s3 ls "s3://$BACKUP_BUCKET/"'
     exit
 fi
 
@@ -40,7 +46,7 @@ docker compose up -d --wait pgsql
 # Restore next to the live databases first, so a bad backup never touches them.
 for database in api ai; do
     # shellcheck disable=SC2016
-    storage 'aws s3 cp --only-show-errors "s3://$BACKUP_BUCKET/$1.dump" -' sh "$name/$database" >"$dir/$database.dump"
+    storage 'aws --endpoint-url "$AWS_ENDPOINT" s3 cp --only-show-errors "s3://$BACKUP_BUCKET/$1.dump" -' sh "$name/$database" >"$dir/$database.dump"
 
     # shellcheck disable=SC2016
     postgres '
@@ -76,5 +82,6 @@ postgres '
     sh /docker-entrypoint-initdb.d/ai-database.sh
 '
 
-docker compose up -d --wait --wait-timeout 300
+docker compose up -d --no-build --no-deps ai api worker scheduler web caddy
+curl -fsS --retry 30 --retry-delay 2 --retry-all-errors -o /dev/null http://127.0.0.1:3000/health
 echo "Restored $name"

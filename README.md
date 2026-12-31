@@ -113,7 +113,7 @@ Stop: `docker compose down`
 Full guides:
 
 - [Development](docs/development.md) (single service, without Docker, per-surface commands)
-- [Production](docs/production.md) (production images, deployment, and the optional AWS server)
+- [Production](docs/production.md) (production images, deployment, and the optional cloud server)
 
 ### Testing
 

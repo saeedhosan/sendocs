@@ -7,7 +7,7 @@ An owner creates a document request; the API returns a magic link once; the clie
 - `api/` - Laravel 13 API, PHP 8.4, Octane on FrankenPHP. Own rules in `api/CLAUDE.md`.
 - `ai/` - internal AI service, Fastify + strict TypeScript, runtime-portable, run on Bun in Docker. Own rules in `ai/CLAUDE.md`.
 - `web/` - React 19 + TypeScript + Vite, Bun, Tailwind 4, shadcn/Base UI. Own rules in `web/CLAUDE.md`.
-- `cloud/`, `scripts/` - optional AWS server: Terraform, and the deploy, backup, and restore scripts -> `docs/production.md`.
+- `cloud/`, `scripts/` - optional cloud server (AWS or Google Cloud): Terraform, and the deploy, backup, and restore scripts -> `docs/production.md`.
 - `docs/` - design docs. One doc owns each rule; read only the one you need:
   - auth, sessions, cookies, CSRF -> `docs/features/auth-and-access.md`
   - request schema, uploads, file validation, storage -> `docs/features/document-requests.md`

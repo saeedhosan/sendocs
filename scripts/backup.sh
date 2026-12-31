@@ -4,7 +4,16 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-export COMPOSE_FILE=compose.yaml:scripts/compose.production.yaml
+# Run a command in the AWS CLI container, which works with any S3-compatible
+# storage. Without keys in .env it uses the server's own cloud role.
+storage() {
+    docker compose run --rm -T --no-deps \
+        -e BACKUP_BUCKET="$(sed -n 's/^BACKUP_BUCKET=//p' .env | tail -n 1)" \
+        -e AWS_EC2_METADATA_DISABLED=false \
+        -e AWS_REQUEST_CHECKSUM_CALCULATION=when_required \
+        -e AWS_RESPONSE_CHECKSUM_VALIDATION=when_required \
+        --entrypoint sh buckets -c "$@"
+}
 
 name=$(date -u +%Y%m%dT%H%M%SZ)
 dir=$(mktemp -d)
@@ -18,8 +27,8 @@ docker compose exec -T pgsql sh -c 'pg_dump -Fc -U "$POSTGRES_USER" "$AI_DB_DATA
 
 for database in api ai; do
     # shellcheck disable=SC2016
-    docker compose run --rm -T --entrypoint sh storage -c \
-        'aws s3 cp --only-show-errors - "s3://$BACKUP_BUCKET/$1.dump"' sh "$name/$database" <"$dir/$database.dump"
+    storage 'aws --endpoint-url "$AWS_ENDPOINT" s3 cp --only-show-errors - "s3://$BACKUP_BUCKET/$1.dump"' \
+        sh "$name/$database" <"$dir/$database.dump"
 done
 
 echo "Backup $name saved"

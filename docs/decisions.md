@@ -16,7 +16,7 @@ Feature-specific implementation details belong in their respective feature docum
 - [TD-010 - Stripe Billing Integration](#td-010---stripe-billing-integration)
 - [TD-011 - AI Service and Embedding Storage](#td-011---ai-service-and-embedding-storage)
 - [TD-012 - OAuth for MCP Clients](#td-012---oauth-for-mcp-clients)
-- [TD-013 - Optional AWS Server](#td-013---optional-aws-server)
+- [TD-013 - Optional Cloud Server](#td-013---optional-cloud-server)
 
 ## TD-001 - Database
 
@@ -576,7 +576,7 @@ Use Laravel Passport with Authorization Code and PKCE. Passport is the OAuth ser
 - Four OAuth tables, and a signing key pair on each API host.
 - The browser flow is unchanged: access tokens are not accepted on `/api`.
 
-## TD-013 - Optional AWS Server
+## TD-013 - Optional Cloud Server
 
 **Status:** Accepted
 **Date:** 2026-12-31
@@ -589,22 +589,25 @@ The live site deploys source files to cPanel, which cannot run the production im
 
 Run the whole stack from the root `compose.yaml` on one small server. This narrows TD-006: PostgreSQL runs on the server instead of as a managed service.
 
-- Terraform creates the AWS resources in `cloud/aws/terraform/`. The owner applies it from their own computer.
+- Terraform creates the resources, with a separate configuration for AWS and Google Cloud under `cloud/`. The owner applies it from their own computer.
+- The root `compose.yaml` serves development and production; only `.env` differs.
 - `scripts/` holds the deploy, backup, and restore steps. They use only Docker and S3-compatible storage, so they work on any provider.
 - GitHub Actions builds the images, stores them in GitHub Container Registry, and deploys after approval.
-- The server has no SSH port. Shell access and deploys go through AWS Systems Manager.
+- SSH is closed to the internet. Shell access and deploys go through AWS Systems Manager or Google's Identity-Aware Proxy.
 
-The steps, limits, and upgrade triggers live in [production.md](production.md#aws-server-optional).
+The steps, limits, and upgrade triggers live in [production.md](production.md#cloud-server-optional).
 
 ### Alternatives Considered
 
 - **Managed PostgreSQL and Redis:** less to operate, but they would cost more than the server itself.
 - **Building images on the server:** no registry, but a build can use up a small server's memory.
 - **Applying Terraform from GitHub Actions:** no local setup, but GitHub would hold access that can change the whole account.
-- **Deploying over SSH:** works on any provider, but needs an open port and a stored key.
+- **Deploying over public SSH:** works on any provider, but needs an open port and a stored key.
+- **A production Compose override file:** separates the two setups, but it is one more file to keep in step with the root one.
 
 ### Consequences
 
 - One server is a single point of failure, and recovery depends on the daily backup.
 - Each deploy causes a short interruption while containers restart.
-- Moving to another cloud needs new Terraform and a new way to run `deploy.sh` there; the rest stays.
+- Google Cloud Storage needs a stored access key; AWS uses the server's own role.
+- A third cloud needs new Terraform and a new way to run `deploy.sh` there; the rest stays.

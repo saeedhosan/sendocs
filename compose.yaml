@@ -34,7 +34,7 @@ services:
     # Internal AI service: only the API calls it, at AI_SERVICE_URL.
     # It publishes no port and has no proxy route.
     ai:
-        image: sendocs-ai:${AI_TARGET:-dev}
+        image: ${IMAGE_PREFIX-}sendocs-ai:${IMAGE_TAG:-${AI_TARGET:-dev}}
         build:
             context: ./ai
             target: ${AI_TARGET:-dev}
@@ -54,7 +54,7 @@ services:
         restart: unless-stopped
 
     api:
-        image: sendocs-api:${API_TARGET:-dev}
+        image: ${IMAGE_PREFIX-}sendocs-api:${IMAGE_TAG:-${API_TARGET:-dev}}
         build:
             context: ./api
             target: ${API_TARGET:-dev}
@@ -64,11 +64,11 @@ services:
             APP_ENV: ${APP_ENV:-local}
             APP_DEBUG: ${APP_DEBUG:-true}
             FILESYSTEM_DISK: ${FILESYSTEM_DISK:-s3}
-            AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-sendocs-local-access}
-            AWS_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-local-secret}
+            AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID-sendocs-local-access}
+            AWS_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY-local-secret}
             AWS_DEFAULT_REGION: ${S3_REGION:-us-east-1}
             AWS_BUCKET: ${S3_BUCKET:-sendocs-private}
-            AWS_ENDPOINT: http://rustfs:9000
+            AWS_ENDPOINT: ${S3_ENDPOINT:-http://rustfs:9000}
             AWS_BROWSER_ENDPOINT: ${S3_BROWSER_ENDPOINT:-http://localhost:9000}
             AWS_USE_PATH_STYLE_ENDPOINT: "true"
         ports:
@@ -89,7 +89,7 @@ services:
         restart: unless-stopped
 
     worker:
-        image: sendocs-api:${API_TARGET:-dev}
+        image: ${IMAGE_PREFIX-}sendocs-api:${IMAGE_TAG:-${API_TARGET:-dev}}
         build:
             context: ./api
             target: ${API_TARGET:-dev}
@@ -107,11 +107,11 @@ services:
             APP_ENV: ${APP_ENV:-local}
             APP_DEBUG: ${APP_DEBUG:-true}
             FILESYSTEM_DISK: ${FILESYSTEM_DISK:-s3}
-            AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-sendocs-local-access}
-            AWS_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-local-secret}
+            AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID-sendocs-local-access}
+            AWS_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY-local-secret}
             AWS_DEFAULT_REGION: ${S3_REGION:-us-east-1}
             AWS_BUCKET: ${S3_BUCKET:-sendocs-private}
-            AWS_ENDPOINT: http://rustfs:9000
+            AWS_ENDPOINT: ${S3_ENDPOINT:-http://rustfs:9000}
             AWS_USE_PATH_STYLE_ENDPOINT: "true"
         volumes:
             - ./api:/var/www/html
@@ -127,7 +127,7 @@ services:
         restart: unless-stopped
 
     scheduler:
-        image: sendocs-api:${API_TARGET:-dev}
+        image: ${IMAGE_PREFIX-}sendocs-api:${IMAGE_TAG:-${API_TARGET:-dev}}
         build:
             context: ./api
             target: ${API_TARGET:-dev}
@@ -141,11 +141,11 @@ services:
             APP_ENV: ${APP_ENV:-local}
             APP_DEBUG: ${APP_DEBUG:-true}
             FILESYSTEM_DISK: ${FILESYSTEM_DISK:-s3}
-            AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-sendocs-local-access}
-            AWS_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-local-secret}
+            AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID-sendocs-local-access}
+            AWS_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY-local-secret}
             AWS_DEFAULT_REGION: ${S3_REGION:-us-east-1}
             AWS_BUCKET: ${S3_BUCKET:-sendocs-private}
-            AWS_ENDPOINT: http://rustfs:9000
+            AWS_ENDPOINT: ${S3_ENDPOINT:-http://rustfs:9000}
             AWS_USE_PATH_STYLE_ENDPOINT: "true"
         volumes:
             - ./api:/var/www/html
@@ -161,7 +161,7 @@ services:
         restart: unless-stopped
 
     web:
-        image: sendocs-web:${WEB_TARGET:-dev}
+        image: ${IMAGE_PREFIX-}sendocs-web:${IMAGE_TAG:-${WEB_TARGET:-dev}}
         build:
             context: ./web
             target: ${WEB_TARGET:-dev}
@@ -177,6 +177,25 @@ services:
         depends_on:
             api:
                 condition: service_started
+        restart: unless-stopped
+
+    # HTTPS for a public server; `docker compose up` leaves it out.
+    caddy:
+        image: caddy:2-alpine
+        profiles: [ https ]
+        environment:
+            DOMAIN: ${DOMAIN:-localhost}
+        ports:
+            - "80:80"
+            - "443:443"
+            - "443:443/udp"
+        # The folder, not the file: git replaces files, and a file mount would
+        # keep showing the old one.
+        volumes:
+            - ./scripts:/etc/caddy:ro
+            - caddy-data:/data
+        depends_on:
+            - web
         restart: unless-stopped
 
     rustfs:
@@ -204,11 +223,11 @@ services:
         volumes:
             - ./scripts/buckets.sh:/buckets.sh:ro
         environment:
-            AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-sendocs-local-access}
-            AWS_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-local-secret}
+            AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID-sendocs-local-access}
+            AWS_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY-local-secret}
             AWS_DEFAULT_REGION: ${S3_REGION:-us-east-1}
             AWS_EC2_METADATA_DISABLED: "true"
-            AWS_ENDPOINT: http://rustfs:9000
+            AWS_ENDPOINT: ${S3_ENDPOINT:-http://rustfs:9000}
             AWS_BUCKET: ${S3_BUCKET:-sendocs-private}
         depends_on:
             rustfs:
@@ -250,3 +269,4 @@ volumes:
     pgsql-data:
     redis-data:
     rustfs-data:
+    caddy-data:

@@ -5,6 +5,12 @@ name: Cloud
 # approves it. Terraform is never applied here; see docs/production.md.
 on:
     workflow_dispatch:
+        inputs:
+            provider:
+                description: Cloud to deploy to
+                type: choice
+                options: [aws, gcp]
+                required: true
     push:
         branches:
             - main
@@ -37,35 +43,27 @@ jobs:
                   terraform_version: 1.17.3
 
             - name: Check Terraform
-              working-directory: cloud/aws/terraform
               run: |
-                  terraform fmt -check -diff
-                  terraform init -backend=false -input=false
-                  terraform validate
+                  terraform fmt -check -diff -recursive cloud
+                  for provider in aws gcp; do
+                      terraform -chdir="cloud/$provider/terraform" init -backend=false -input=false
+                      terraform -chdir="cloud/$provider/terraform" validate
+                  done
 
             - name: Check shell scripts
               run: shellcheck scripts/*.sh
 
             - name: Check Compose configuration
-              env:
-                  COMPOSE_FILE: compose.yaml:scripts/compose.production.yaml
-                  DOMAIN: example.com
-                  S3_REGION: us-east-1
-                  S3_BUCKET: documents
-                  S3_ENDPOINT: https://s3.us-east-1.amazonaws.com
-                  BACKUP_BUCKET: backups
               run: |
                   cp .env.example .env
-                  docker compose config --quiet
-                  docker run --rm -e DOMAIN -v ./scripts:/etc/caddy:ro caddy:2-alpine \
-                      caddy validate --config /etc/caddy/Caddyfile
+                  docker compose --profile https config --quiet
+                  docker compose run --rm --no-deps caddy caddy validate --config /etc/caddy/Caddyfile
 
     images:
         name: Build ${{ matrix.service }} image
         if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
         needs: validate
-        # The same processor type as the server, so the build needs no emulation.
-        runs-on: ubuntu-24.04-arm
+        runs-on: ubuntu-latest
         timeout-minutes: 30
         permissions:
             contents: read
@@ -105,7 +103,7 @@ jobs:
         needs: images
         runs-on: ubuntu-latest
         timeout-minutes: 30
-        # Waits for a required reviewer. The AWS role trusts only this environment.
+        # Waits for a required reviewer. Both clouds trust only this environment.
         environment: production
         concurrency:
             group: cloud-production
@@ -114,23 +112,30 @@ jobs:
             contents: read
             id-token: write
         env:
-            INSTANCE_ID: ${{ vars.AWS_INSTANCE_ID }}
             SITE: https://${{ vars.DOMAIN }}
+            DEPLOY: >-
+                set -e; export HOME=/root; cd /opt/sendocs;
+                git fetch --quiet origin; git checkout --quiet --detach ${{ github.sha }};
+                scripts/deploy.sh
 
         steps:
             - name: Sign in to AWS
+              if: inputs.provider == 'aws'
               uses: aws-actions/configure-aws-credentials@v6
               with:
                   role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
                   aws-region: ${{ vars.AWS_REGION }}
 
-            - name: Deploy this commit on the server
+            - name: Deploy this commit on the AWS server
+              if: inputs.provider == 'aws'
+              env:
+                  INSTANCE_ID: ${{ vars.AWS_INSTANCE_ID }}
               run: |
                   id=$(aws ssm send-command \
                       --instance-ids "$INSTANCE_ID" \
                       --document-name AWS-RunShellScript \
                       --comment "Deploy $GITHUB_SHA" \
-                      --parameters "commands=[\"set -e\",\"export HOME=/root\",\"cd /opt/sendocs\",\"git fetch --quiet origin\",\"git checkout --quiet --detach $GITHUB_SHA\",\"scripts/deploy.sh\"]" \
+                      --parameters "commands=[\"$DEPLOY\"]" \
                       --query Command.CommandId --output text)
 
                   status=Pending
@@ -144,6 +149,27 @@ jobs:
                       --query '[StandardOutputContent, StandardErrorContent]' --output text
                   echo "Status: $status"
                   [[ $status == Success ]]
+
+            # The Google sign-in step stores its credentials in the checkout.
+            - name: Check out repository
+              if: inputs.provider == 'gcp'
+              uses: actions/checkout@v7
+
+            - name: Sign in to Google Cloud
+              if: inputs.provider == 'gcp'
+              uses: google-github-actions/auth@v3
+              with:
+                  workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+                  service_account: ${{ vars.GCP_DEPLOY_SERVICE_ACCOUNT }}
+
+            - name: Deploy this commit on the Google Cloud server
+              if: inputs.provider == 'gcp'
+              env:
+                  PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+                  ZONE: ${{ vars.GCP_ZONE }}
+              run: |
+                  gcloud compute ssh sendocs --project "$PROJECT_ID" --zone "$ZONE" \
+                      --tunnel-through-iap --quiet --command "sudo sh -c '$DEPLOY'"
 
             # Read-only: it creates no account, request, or file.
             - name: Smoke test

@@ -15,7 +15,7 @@ docker compose up -d             # start production services
 
 - Web: [http://localhost:3000](http://localhost:3000); nginx serves the bundle and reverse-proxies `/api` and `/health` over HTTP to the Laravel Octane server running on FrankenPHP.
 - Set `WEB_BIND=0.0.0.0` to expose publicly; `API_BIND=0.0.0.0` only to reach the API directly.
-- The root `.env` is mounted read-write into the Laravel containers.
+- The production API image runs its own code from `/srv/api`; the source mount in `compose.yaml` is for development. The root `.env` is still linked into it read-write.
 - Set `S3_BROWSER_ENDPOINT` to the HTTPS S3 API endpoint that clients' browsers can reach.
 
 ## Compose Variables
@@ -31,6 +31,9 @@ Compose reads these from the root `.env`; the application does not.
 | `API_BIND`            | `127.0.0.1`             | Address the published API port binds to                                                    |
 | `API_PORT`            | `8000`                  | Port published for the API                                                                 |
 | `POSTGRES_BIND`       | `127.0.0.1`             | Address the published PostgreSQL port binds to                                             |
+| `IMAGE_PREFIX`        | empty                   | Registry path in front of the image names, such as `ghcr.io/saeedhosan/`                   |
+| `IMAGE_TAG`           | the image target        | Image version; `scripts/deploy.sh` sets it to the commit                                    |
+| `S3_ENDPOINT`         | `http://rustfs:9000`    | S3 endpoint the API uses; set it to use a cloud provider's storage                         |
 | `S3_BROWSER_ENDPOINT` | `http://localhost:9000` | Browser-reachable S3 endpoint used when signing downloads; HTTPS is required in production |
 
 ## Stripe Billing
@@ -97,31 +100,35 @@ The tag triggers deployment; a GitHub Release is optional. Protect release tags 
 - Keep migrations backward-compatible.
 - Retain a known-good copy before each production deployment.
 
-## AWS Server (Optional)
+## Cloud Server (Optional)
 
-A second way to run production: the Docker images on one small AWS server. It is separate from the cPanel deployment above, and nothing here runs until you set it up. [TD-013](decisions.md#td-013---optional-aws-server) explains the choices.
+A second way to run production: the Docker images on one small AWS or Google Cloud server. It is separate from the cPanel deployment above, and nothing here runs until you set it up. [TD-013](decisions.md#td-013---optional-cloud-server) explains the choices.
 
 ```text
 Browser -> Caddy (HTTPS) -> web (nginx, React files) -> api -> pgsql, redis, ai
                                                          |
-                                                         +-> S3: documents, backups
+                                                         +-> object storage: documents, backups
 ```
 
-| Path                              | Purpose                                                           |
-| :-------------------------------- | :---------------------------------------------------------------- |
-| `cloud/aws/terraform/`            | Network, server, buckets, and permissions                         |
-| `scripts/compose.production.yaml` | What production changes in the root `compose.yaml`                |
-| `scripts/Caddyfile`               | HTTPS in front of the web container                               |
-| `scripts/deploy.sh`               | Backs up, migrates, and starts the checked-out commit             |
-| `scripts/backup.sh`               | Copies both databases to the backup bucket; also runs daily       |
-| `scripts/restore.sh`              | Lists, checks, or restores backups                                |
-| `.github/workflows/cloud.yml`     | Checks the files, builds the images, deploys, and runs smoke tests |
+| Path                          | Purpose                                                           |
+| :---------------------------- | :---------------------------------------------------------------- |
+| `cloud/aws/terraform/`        | AWS network, server, buckets, and permissions                     |
+| `cloud/gcp/terraform/`        | The same for Google Cloud                                         |
+| `compose.yaml`                | The same file as in development; `.env` switches it to production |
+| `scripts/cloud-init.yaml`     | First-boot setup of a new server                                  |
+| `scripts/Caddyfile`           | HTTPS in front of the web container                               |
+| `scripts/deploy.sh`           | Backs up, migrates, and starts the checked-out commit             |
+| `scripts/backup.sh`           | Copies both databases to the backup bucket; also runs daily       |
+| `scripts/restore.sh`          | Lists, checks, or restores backups                                |
+| `.github/workflows/cloud.yml` | Checks the files, builds the images, deploys, and runs smoke tests |
 
-The default server costs about $18 a month in `us-east-1`: the `t4g.small` instance, its public address, and a 30 GB disk. Storage and traffic are extra. Check current AWS prices first.
+Set up only one provider. The default server, its public address, and a 30 GB disk cost about $20 a month on either one (`us-east-1` or `us-central1`). Storage and traffic are extra. Check current prices first.
 
-### 1. Create the AWS resources
+### 1. Create the cloud resources
 
-You need Terraform and an AWS login with admin access on your computer. Terraform keeps its state in a bucket that you create once:
+You need Terraform and an admin login for the provider on your computer. Terraform keeps its state in a bucket that you create once. Review each plan, and type `yes` only if it is right.
+
+**AWS**
 
 ```bash
 export AWS_REGION=us-east-1
@@ -129,58 +136,89 @@ STATE_BUCKET=sendocs-terraform-$(aws sts get-caller-identity --query Account --o
 
 aws s3 mb "s3://$STATE_BUCKET"
 aws s3api put-bucket-versioning --bucket "$STATE_BUCKET" --versioning-configuration Status=Enabled
-```
 
-New buckets are private and encrypted by default. Then review the plan, and type `yes` only if it is right:
-
-```bash
 cd cloud/aws/terraform
 terraform init -backend-config="bucket=$STATE_BUCKET" -backend-config="region=$AWS_REGION"
 terraform apply -var="region=$AWS_REGION"
 ```
 
-- If the AWS account already has a GitHub OIDC provider, import it first: `terraform import -var="region=$AWS_REGION" aws_iam_openid_connect_provider.github <arn>`.
-- In a fork, set `github_subject` to the subject prefix shown in the repository's Actions OIDC settings.
-- The server and buckets are protected from deletion. A new Ubuntu image or an edited `cloud-init.yaml` does not replace a running server.
+If the account already has a GitHub OIDC provider, import it first: `terraform import -var="region=$AWS_REGION" aws_iam_openid_connect_provider.github <arn>`. In a fork, set `github_subject` to the subject prefix shown in the repository's Actions OIDC settings.
 
-Point the domain's `A` record at the `server_ip` output.
+**Google Cloud**
+
+```bash
+export PROJECT_ID=<project id>
+gcloud config set project "$PROJECT_ID"
+gcloud auth application-default login
+gcloud services enable compute.googleapis.com cloudresourcemanager.googleapis.com iam.googleapis.com \
+    iamcredentials.googleapis.com iap.googleapis.com oslogin.googleapis.com sts.googleapis.com
+
+gcloud storage buckets create "gs://sendocs-terraform-$PROJECT_ID" --location=us-central1 \
+    --uniform-bucket-level-access --public-access-prevention
+gcloud storage buckets update "gs://sendocs-terraform-$PROJECT_ID" --versioning
+
+cd cloud/gcp/terraform
+terraform init -backend-config="bucket=sendocs-terraform-$PROJECT_ID"
+terraform apply -var="project_id=$PROJECT_ID" -var="region=us-central1" -var="zone=us-central1-a"
+
+# Prints the storage key for the server's .env. The secret is shown only once.
+gcloud storage hmac create "$(terraform output -raw storage_service_account)"
+```
+
+In a fork, set `github_repository_id` to the repository's numeric id.
+
+On both providers, the server and buckets are protected from deletion, and a new Ubuntu image or an edited `cloud-init.yaml` does not replace a running server. Point the domain's `A` record at the `server_ip` output.
 
 ### 2. Configure the server
 
-Open a shell with `aws ssm start-session --target <instance_id>` (it needs the Session Manager plugin), then run `sudo -i`. The first boot takes a few minutes; `cloud-init status --wait` tells you when it is done.
+Open a shell, then run `sudo -i`:
 
-Create `.env` with `cp .env.example .env && chmod 600 .env` in `/opt/sendocs`, and set these values. Secrets live only in this file, never in Terraform or the images, so keep a copy in a password manager. Without `APP_KEY` and `AI_ENCRYPTION_KEY`, a restored database cannot be fully read.
+- **AWS:** `aws ssm start-session --target <instance_id>` (needs the Session Manager plugin)
+- **Google Cloud:** `gcloud compute ssh sendocs --zone <zone> --tunnel-through-iap`
 
-| Variable                                         | Value                                                       |
-| :----------------------------------------------- | :---------------------------------------------------------- |
-| `DOMAIN`                                         | Public domain, such as `app.example.com`                    |
-| `APP_KEY`, `AI_ENCRYPTION_KEY`                   | A separate `base64:$(openssl rand -base64 32)` for each     |
-| `AI_SERVICE_TOKEN`                               | `openssl rand -hex 32`                                      |
-| `POSTGRES_PASSWORD`, `DB_PASSWORD`               | The same `openssl rand -hex 32` value in both               |
-| `AI_DB_PASSWORD`                                 | Another `openssl rand -hex 32` value                        |
-| `S3_REGION`                                      | The Terraform region                                        |
-| `S3_ENDPOINT`                                    | `https://s3.<region>.amazonaws.com`                         |
-| `S3_BUCKET`, `BACKUP_BUCKET`                     | The `documents_bucket` and `backups_bucket` outputs         |
-| `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`       | Leave unset on AWS; other storage providers need them       |
-| `COMPOSE_FILE`                                   | `compose.yaml:scripts/compose.production.yaml`              |
-| Mail, Stripe, Google, and AI provider settings   | As for any production environment                           |
+The first boot takes a few minutes; `cloud-init status --wait` tells you when it is done. Create `.env` with `cp .env.example .env && chmod 600 .env` in `/opt/sendocs`, and set these values. Secrets live only in this file, never in Terraform or the images, so keep a copy in a password manager. Without `APP_KEY` and `AI_ENCRYPTION_KEY`, a restored database cannot be fully read.
 
-The app's URLs, storage, and logging settings come from these in `scripts/compose.production.yaml`. The MCP server is not reachable in this setup.
+| Variable                                       | Value                                                        |
+| :--------------------------------------------- | :----------------------------------------------------------- |
+| `DOMAIN`                                       | Public domain, such as `app.example.com`; add the line       |
+| `APP_ENV`, `APP_DEBUG`, `LOG_CHANNEL`          | `production`, `false`, `stderr`                              |
+| `API_TARGET`, `WEB_TARGET`, `AI_TARGET`        | `prod` in each                                               |
+| `IMAGE_PREFIX`                                 | `ghcr.io/saeedhosan/`; add the line                          |
+| `APP_URL`, `WEB_URL`, `API_URL`                | `https://<domain>` in each                                   |
+| `GOOGLE_REDIRECT_URI`                          | `https://<domain>/auth/google/callback`                      |
+| `APP_KEY`, `AI_ENCRYPTION_KEY`                 | `base64:` and the output of `openssl rand -base64 32`, a different one for each |
+| `AI_SERVICE_TOKEN`                             | Output of `openssl rand -hex 32`                             |
+| `POSTGRES_PASSWORD`, `DB_PASSWORD`             | The same `openssl rand -hex 32` output in both               |
+| `AI_DB_PASSWORD`                               | Another `openssl rand -hex 32` output                        |
+| Mail, Stripe, Google, and AI provider settings | As for any production environment                            |
+
+Storage uses the same variables on both providers. Add the ones that are missing:
+
+| Variable                                                                  | AWS                                 | Google Cloud                     |
+| :------------------------------------------------------------------------ | :---------------------------------- | :------------------------------- |
+| `S3_ENDPOINT`, `S3_BROWSER_ENDPOINT`                                      | `https://s3.<region>.amazonaws.com` | `https://storage.googleapis.com` |
+| `S3_REGION`                                                               | The Terraform region                | `auto`                           |
+| `S3_BUCKET`                                                               | `documents_bucket` output           | `documents_bucket` output        |
+| `BACKUP_BUCKET`                                                           | `backups_bucket` output             | `backups_bucket` output          |
+| `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`                                | Add both and leave them empty       | The storage key from step 1      |
+| `AWS_REQUEST_CHECKSUM_CALCULATION`, `AWS_RESPONSE_CHECKSUM_VALIDATION`    | Not needed                          | `when_required` in both          |
+
+On AWS, the empty keys make the app use the server's own role instead of a stored key. The MCP server is not reachable in this setup.
 
 ### 3. Connect GitHub
 
-In **Settings → Environments**, create `production`, add yourself as a required reviewer, and allow only the `main` branch. Without a reviewer, a deploy started by hand does not wait for approval. Add these environment variables; none is secret:
+In **Settings → Environments**, create `production`, add yourself as a required reviewer, and allow only the `main` branch. Without a reviewer, a deploy started by hand does not wait for approval. Add `DOMAIN` with the same domain as in `.env`, and the variables of your provider; none is secret:
 
-| Variable              | Value                        |
-| :-------------------- | :--------------------------- |
-| `AWS_REGION`          | The Terraform region         |
-| `AWS_INSTANCE_ID`     | The `instance_id` output     |
-| `AWS_DEPLOY_ROLE_ARN` | The `deploy_role_arn` output |
-| `DOMAIN`              | The same domain as in `.env` |
+| AWS variable          | Value                        | Google Cloud variable            | Value                               |
+| :-------------------- | :--------------------------- | :------------------------------- | :---------------------------------- |
+| `AWS_REGION`          | The Terraform region         | `GCP_PROJECT_ID`                 | The project id                      |
+| `AWS_INSTANCE_ID`     | The `instance_id` output     | `GCP_ZONE`                       | The Terraform zone                  |
+| `AWS_DEPLOY_ROLE_ARN` | The `deploy_role_arn` output | `GCP_WORKLOAD_IDENTITY_PROVIDER` | The `workload_identity_provider` output |
+|                       |                              | `GCP_DEPLOY_SERVICE_ACCOUNT`     | The `deploy_service_account` output |
 
 ### 4. Deploy
 
-Run the **Cloud** workflow on `main` from the Actions tab. It checks the files, builds the images, and waits for your approval. It then deploys and checks the home page, `/health`, and the API. A push to `main` only runs the checks.
+Run the **Cloud** workflow on `main` from the Actions tab and choose the provider. It checks the files, builds the images, and waits for your approval. It then deploys and checks the home page, `/health`, and the API. A push to `main` only runs the checks.
 
 GitHub may create the three `sendocs-*` packages as private. In that case the first deploy cannot download them: make each package public in its settings, then run the failed job again.
 
@@ -188,7 +226,7 @@ To go back, open a shell on the server, check out an older commit in `/opt/sendo
 
 ### Backups and Recovery
 
-Backups run daily at 02:00 UTC and before each deploy. Backups expire after 30 days, so data deleted in the app stays in them until then. The server can add backups but not delete them. Uploaded documents live in S3 and are not in these backups.
+Backups run daily at 02:00 UTC and before each deploy. Backups expire after 30 days, so data deleted in the app stays in them until then. The server can add backups but not delete them. Uploaded documents live in object storage and are not in these backups.
 
 ```bash
 scripts/restore.sh                    # list backups
@@ -199,9 +237,10 @@ journalctl -t sendocs-backup          # results of the daily backup
 
 Run `--check` after setup and once a month. If the server is lost, everything since the last backup is lost too, except uploaded files. To recover:
 
-1. Run `terraform state rm aws_instance.server`, then `terraform apply` to create a new server. The address stays the same. Delete the old server in the AWS console.
-2. Repeat step 2 with the saved `.env`, and update `AWS_INSTANCE_ID` in GitHub.
-3. Run the **Cloud** workflow, then `scripts/restore.sh --replace <name>`.
+1. Turn off deletion protection on the old server and delete it in the provider's console.
+2. Run `terraform state rm aws_instance.server` (or `google_compute_instance.server`), then `terraform apply` as in step 1 to create a new server. The address stays the same.
+3. Repeat step 2 with the saved `.env`. On AWS, also update `AWS_INSTANCE_ID` in GitHub.
+4. Run the **Cloud** workflow, then `scripts/restore.sh --replace <name>`.
 
 ### Monitoring
 
@@ -210,10 +249,10 @@ Run `--check` after setup and once a month. If the server is lost, everything si
 
 ### When to Upgrade
 
-| Signal                                                   | Next step                                                    |
-| :------------------------------------------------------- | :----------------------------------------------------------- |
-| Memory stays above 80%, or the server swaps during use   | Set `instance_type` to `t4g.medium` (a short restart)        |
-| CPU stays above 60%, or CPU credits run out              | Move to a larger or non-burstable Arm instance               |
-| Disk above 70%                                           | Raise `disk_size_gb`                                         |
-| Losing up to a day of data becomes unacceptable          | Move PostgreSQL to a managed service                         |
-| Deploy interruptions or one server become unacceptable   | Move PostgreSQL and Redis off the server, then add a second  |
+| Signal                                                 | Next step                                                                       |
+| :----------------------------------------------------- | :------------------------------------------------------------------------------ |
+| Memory stays above 80%, or the server swaps during use | Set `instance_type` to `t3a.medium`, or `machine_type` to `e2-medium` (a short restart) |
+| CPU stays above 60%                                    | Move to a larger x86 server                                                     |
+| Disk above 70%                                         | Raise `disk_size_gb` on AWS, or run `gcloud compute disks resize`               |
+| Losing up to a day of data becomes unacceptable        | Move PostgreSQL to a managed service                                            |
+| Deploy interruptions or one server become unacceptable | Move PostgreSQL and Redis off the server, then add a second                     |

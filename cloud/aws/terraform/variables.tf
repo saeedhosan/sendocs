@@ -4,9 +4,9 @@ variable "region" {
 }
 
 variable "instance_type" {
-  description = "Server size. Must be an Arm (Graviton) type, as the images are built for Arm."
+  description = "Server size. Must be an x86 type, as the images are built for x86."
   type        = string
-  default     = "t4g.small"
+  default     = "t3a.small"
 }
 
 variable "disk_size_gb" {

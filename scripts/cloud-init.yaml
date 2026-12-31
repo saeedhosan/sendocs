@@ -1,5 +1,5 @@
 #cloud-config
-# Prepares a new server. It runs once, at the first boot.
+# Prepares a new server on any cloud. It runs once, at the first boot.
 package_update: true
 package_upgrade: true
 
