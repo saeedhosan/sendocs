@@ -49,6 +49,7 @@ it('restores the demo account after testers changed it', function (): void {
     $restored = demoUser();
 
     expect(Hash::check('alex7890', $restored->password))->toBeTrue()
+        ->and($restored->email_verified_at)->not->toBeNull()
         ->and($restored->free_requests_used)->toBe(0)
         ->and(Session::query()->count())->toBe(0)
         ->and(DocumentRequest::query()->where('title', 'Left by a tester')->exists())->toBeFalse()
