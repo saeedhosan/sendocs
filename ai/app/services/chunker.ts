@@ -31,6 +31,27 @@ function join(window: Word[]): string {
 }
 
 /**
+ * How many of a chunk's last words the next chunk repeats: as many as fit
+ * in `overlap` tokens, but never all of them, so chunking moves forward.
+ */
+function overlapLength(window: Word[], overlap: number): number {
+  let length = 0
+  let carried = 0
+
+  while (length < window.length - 1) {
+    carried += window[window.length - 1 - length]?.tokens ?? 0
+
+    if (carried > overlap) {
+      break
+    }
+
+    length++
+  }
+
+  return length
+}
+
+/**
  * Split pages into chunks of about `size` tokens, each starting with the
  * last `overlap` tokens of the one before. A chunk never crosses a page,
  * so every citation points at one page. Positions count from 1 across
@@ -67,18 +88,46 @@ export function chunk(pages: Page[], size = config.chunks.size, overlap = config
         break
       }
 
-      // Step back over the last words for the overlap, always moving forward.
-      let next = end
-      let carried = 0
-
-      while (next > start + 1 && carried + (all[next - 1]?.tokens ?? 0) <= overlap) {
-        carried += all[next - 1]?.tokens ?? 0
-        next--
-      }
-
-      start = next
+      start = end - overlapLength(all.slice(start, end), overlap)
     }
   }
 
   return chunks
+}
+
+/**
+ * The text a chunk adds to the one before it on the same page, starting
+ * with the whitespace between them, so joining the results gives the page's
+ * text back. The repeat is worked out as chunk() did it: only looking for
+ * the longest match would also drop real text that repeats itself, such as
+ * equal rows. Chunks made with another overlap fall back to that match.
+ */
+export function withoutOverlap(previous: string, next: string, overlap = config.chunks.overlap): string {
+  const before = words(previous)
+  const after = words(next)
+  let longest: number | undefined
+  let repeated: number | undefined
+
+  for (let length = Math.min(before.length, after.length); length > 0 && repeated === undefined; length--) {
+    const tail = before.slice(-length)
+
+    if (!tail.every((word, index) => word.text.trimEnd() === after[index]?.text.trimEnd())) {
+      continue
+    }
+
+    longest ??= length
+
+    // A stored chunk is trimmed; the repeat still has its last word's whitespace.
+    const last = after[length - 1]
+
+    if (last !== undefined && overlapLength([...before.slice(0, -1), last], overlap) === length) {
+      repeated = length
+    }
+  }
+
+  const length = repeated ?? longest ?? 0
+  const gap = /\s*$/.exec(after[length - 1]?.text ?? ' ')?.[0] ?? ''
+  const added = join(after.slice(length))
+
+  return added === '' ? '' : gap + added
 }

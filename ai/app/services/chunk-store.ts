@@ -1,5 +1,5 @@
 import { cosineSimilarity } from 'ai'
-import { type SQL, and, asc, count, desc, eq, gt, gte, inArray, isNull, ne, not, notExists, or, sql } from 'drizzle-orm'
+import { type SQL, and, asc, between, count, desc, eq, gt, gte, inArray, isNull, ne, not, notExists, or, sql } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
 
 import { type DeletionScope, deletions } from '../models/deletion.js'
@@ -187,6 +187,43 @@ export async function storedTexts(
     .orderBy(asc(documentChunks.position))
 
   return rows.map((row) => ({ ...row, content: decryptText(row.content, textContext(scope.ownerId, documentId)) }))
+}
+
+/**
+ * The chunk texts of a document in one index version, from one position to
+ * another, and how many chunks it has. One query checks the file's checksum
+ * and reads the text, so text of another file is never returned. Empty when
+ * that file's text is not stored.
+ */
+export async function textsBetween(
+  scope: ChunkScope,
+  documentId: string,
+  checksum: string,
+  version: string,
+  first: number,
+  last: number,
+): Promise<{ position: number; page: number | null; content: string; total: number }[]> {
+  const rows = await db()
+    .select({
+      documentId: documentChunks.documentId,
+      position: documentChunks.position,
+      page: documentChunks.page,
+      content: documentChunks.content,
+      total: indexedDocuments.chunks,
+    })
+    .from(documentChunks)
+    .innerJoin(
+      indexedDocuments,
+      and(
+        eq(indexedDocuments.indexVersion, documentChunks.indexVersion),
+        eq(indexedDocuments.documentId, documentChunks.documentId),
+        eq(indexedDocuments.generation, documentChunks.generation),
+      ),
+    )
+    .where(and(scoped(scope, documentId, version), eq(indexedDocuments.checksum, checksum), between(documentChunks.position, first, last)))
+    .orderBy(asc(documentChunks.position))
+
+  return rows.map((row) => readable(scope.ownerId, row))
 }
 
 /**

@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify'
 
 import { answer } from '../app/http/controllers/answer-controller.js'
 import { deleteDocument, deleteOwner, deleteRequest } from '../app/http/controllers/delete-controller.js'
+import { readText } from '../app/http/controllers/document-text-controller.js'
 import { activateIndex, pruneIndex, showIndex } from '../app/http/controllers/index-controller.js'
 import { ingest } from '../app/http/controllers/ingest-controller.js'
 import { findMissingDocuments, showIngestions } from '../app/http/controllers/ingestion-controller.js'
@@ -29,6 +30,7 @@ export function v1Routes(app: FastifyInstance): void {
       v1.post('/ingest', ingest)
       v1.post('/reembed', reembed)
       v1.post('/documents/missing', findMissingDocuments)
+      v1.post('/documents/text', readText)
       v1.get('/documents/:id/ingestions', showIngestions)
       v1.post('/answer', answer)
       v1.delete('/documents/:id', deleteDocument)
