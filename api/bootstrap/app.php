@@ -14,6 +14,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Middleware\HandleCors;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
+use League\OAuth2\Server\Exception\OAuthServerException;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 return Application::configure(basePath: dirname(__DIR__))
@@ -41,13 +42,16 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
+        // An expired or revoked OAuth token is a routine 401, not a fault to log.
+        $exceptions->dontReport(OAuthServerException::class);
+
         $exceptions->shouldRenderJsonWhen(
-            fn (Request $request): bool => $request->is('api/*') || $request->expectsJson(),
+            fn (Request $request): bool => $request->is('api/*', 'mcp') || $request->expectsJson(),
         );
 
         // Every API error leaves as the one published envelope.
         $exceptions->render(function (ValidationException $e, Request $request): ?JsonResponse {
-            if (! $request->is('api/*')) {
+            if (! $request->is('api/*', 'mcp')) {
                 return null;
             }
 
@@ -55,7 +59,7 @@ return Application::configure(basePath: dirname(__DIR__))
         });
 
         $exceptions->render(function (AuthenticationException $e, Request $request): ?JsonResponse {
-            if (! $request->is('api/*')) {
+            if (! $request->is('api/*', 'mcp')) {
                 return null;
             }
 
@@ -63,7 +67,7 @@ return Application::configure(basePath: dirname(__DIR__))
         });
 
         $exceptions->render(function (ThrottleRequestsException $e, Request $request): ?JsonResponse {
-            if (! $request->is('api/*')) {
+            if (! $request->is('api/*', 'mcp')) {
                 return null;
             }
 
@@ -76,11 +80,12 @@ return Application::configure(basePath: dirname(__DIR__))
         });
 
         $exceptions->render(function (HttpExceptionInterface $e, Request $request): ?JsonResponse {
-            if (! $request->is('api/*')) {
+            if (! $request->is('api/*', 'mcp')) {
                 return null;
             }
 
             $exception = match ($e->getStatusCode()) {
+                403     => new ApiException('forbidden', 'Forbidden.', 403),
                 404     => new ApiException('not_found', 'Not found.', 404),
                 405     => new ApiException('method_not_allowed', 'Method not allowed.', 405),
                 default => null,

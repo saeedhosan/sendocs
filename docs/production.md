@@ -44,6 +44,15 @@ Set the production API environment with a Stripe Live secret key and webhook sig
 
 The setup command does not edit deployment secrets, configure the Customer Portal, or run migrations. Stripe does not reveal an existing endpoint's signing secret again, so copy a newly created secret into deployment secrets before enabling paid plans. Use a Test-mode key in staging and a Live-mode key only in production. Never use a Live key in staging.
 
+## MCP Server
+
+External AI apps connect to `/mcp` on the API's address. It is off by default. To turn it on:
+
+1. Run `php artisan passport:keys` once in the API directory. It writes the token signing keys to `storage/oauth-*.key`; keep them private and out of Git. On a host without persistent storage, such as the production image, set their contents as `PASSPORT_PRIVATE_KEY` and `PASSPORT_PUBLIC_KEY` instead.
+2. Set `MCP_ENABLED=true` in the API's `.env`, then run `php artisan optimize`.
+
+Replacing the keys disconnects every AI app.
+
 ## Deployment
 
 Two environments deploy over GitHub Actions using a cPanel SSH/SCP model.

@@ -142,6 +142,9 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('assistant.questions', fn (Request $request) => Limit::perMinute(10)
             ->by($request->user()?->getKey() ?? $request->ip()));
 
+        RateLimiter::for('mcp', fn (Request $request) => Limit::perMinute(120)
+            ->by($request->user()?->getKey() ?? $request->ip()));
+
         // The owner guard reads the opaque cookie from the sessions table.
         Auth::viaRequest('owner', function (Request $request) {
             $session = app(SessionService::class)->resolveFromRequest($request);
