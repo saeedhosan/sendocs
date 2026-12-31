@@ -80,7 +80,7 @@ async function main(): Promise<void> {
     { replaceChunks },
     { indexVersionFor },
     { retrieve },
-    { answer, buildPrompt, guidePrompt, systemPrompt },
+    { answer, buildPrompt, guidePrompt, instructions, systemPrompt },
     { splitSentences, validCitations },
     { db, migrateDatabase, closeDatabase },
     { recordUsage },
@@ -173,11 +173,11 @@ async function main(): Promise<void> {
   try {
     for (const item of dataset.cases) {
       if (live) {
-        // The most this case can cost: two embedding calls, and an answer plus a guidance call that each read every chunk.
-        const text = [systemPrompt, guidePrompt, item.question, ...item.history.flatMap((turn) => [turn.question, turn.answer]), ...item.chunks.map((chunk) => chunk.content)].join('\n')
+        // The most this case can cost: the embedding calls, and an answer plus a guidance call that each read every chunk.
+        const text = [instructions(systemPrompt), instructions(guidePrompt), item.question, ...item.history.flatMap((turn) => [turn.question, turn.answer]), ...item.chunks.map((chunk) => chunk.content)].join('\n')
         const tokens = 2 * countTokens(text)
         const worstCase = costOf(priceOf(chatName), 2 * tokens, config.answer.maxOutputTokens + config.answer.maxGuidanceTokens) +
-          costOf(priceOf(configuredModels.embeddingModelName), 2 * tokens, 0)
+          costOf(priceOf(configuredModels.embeddingModelName), 3 * tokens, 0)
         if ((await usageSoFar()).costUsd + worstCase > maxCost) {
           stoppedEarly = `Case ${item.id} could take the run over its $${String(maxCost)} cost limit.`
           break
@@ -408,7 +408,7 @@ async function main(): Promise<void> {
       /** The versions behind the configured chat model name, as the provider reports them. */
       servedChatModels: live ? [...servedModels] : [],
       // Changes whenever the instructions or the shape of the prompt do.
-      promptHash: createHash('sha256').update([systemPrompt, guidePrompt,
+      promptHash: createHash('sha256').update([instructions(systemPrompt), instructions(guidePrompt),
         buildPrompt('question', [{ documentId: 'document', page: 1, position: 1, content: 'content', score: 1 }], [{ question: 'earlier', answer: 'answer' }])
       ].join('\n')).digest('hex').slice(0, 12),
       embeddingDims: config.embeddingDims, chunksVersion: config.chunks.version, retrieval: config.retrieval, answer: config.answer

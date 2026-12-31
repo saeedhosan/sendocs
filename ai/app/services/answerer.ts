@@ -56,6 +56,18 @@ export const systemPrompt = [
   'Write plain text only: no links, HTML, or Markdown. Be brief.',
 ].join('\n')
 
+/** Added to both prompts while contextual replies are on. */
+const contextual = [
+  'Read the question together with the earlier conversation before calling it unclear. A short message, such as "and May?", "why?", "yes", or "the second one", usually continues it or answers what you last asked.',
+  'If one meaning is likely, go with it. If several remain, name them and ask which one they mean.',
+  'If you answered the same question before, answer it again. If you could not answer it, do not send the same reply again: say briefly that you still do not find it, then ask about a different detail or suggest a question you have not suggested yet.',
+].join('\n')
+
+/** The instructions sent with a prompt. */
+export function instructions(prompt: string): string {
+  return config.answer.contextual ? `${prompt}\n${contextual}` : prompt
+}
+
 export type AnswerEvent =
   /** The excerpts were found, and the chat model is now working. */
   | { event: 'stage'; data: { stage: 'thinking' } }
@@ -140,7 +152,7 @@ async function guide(prompt: string, signal?: AbortSignal, scope?: UsageScope, l
   try {
     const { text, usage } = await generateText({
       model: chat,
-      instructions: guidePrompt,
+      instructions: instructions(guidePrompt),
       prompt,
       maxOutputTokens: config.answer.maxGuidanceTokens,
       providerOptions: chatOptions,
@@ -188,7 +200,7 @@ export async function* answer(question: string, hits: SearchHit[], signal?: Abor
   let firstTokenMs: number | null = null
   const result = streamText({
     model: chat,
-    instructions: systemPrompt,
+    instructions: instructions(systemPrompt),
     prompt,
     maxOutputTokens: config.answer.maxOutputTokens,
     providerOptions: chatOptions,
