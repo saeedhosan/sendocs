@@ -67,7 +67,7 @@ tags:
   - name: Connected Apps
     description: |
       Approve an AI app that connects over MCP. The OAuth and MCP endpoints themselves follow
-      their own standards and are described at `/.well-known/oauth-authorization-server`.
+      their own standards and are described at /.well-known/oauth-authorization-server.
   - name: Contact
     description: Send a message from the public contact form.
 
