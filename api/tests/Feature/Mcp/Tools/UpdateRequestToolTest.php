@@ -14,12 +14,10 @@ beforeEach(function (): void {
     $this->owner   = User::factory()->create();
     $this->server  = SendocsServer::actingAs(withMcpWriteScope($this->owner));
     $this->request = DocumentRequestFactory::new()->for($this->owner, 'owner')->create(['title' => 'Tax']);
-    uploadMcpDocument($this->request, 'Passport');
-    $this->uploaded = $this->request->items()->sole();
-    $this->waiting  = $this->request->items()->create(['label' => 'Bank statement', 'position' => 2]);
+    $this->waiting = $this->request->items()->create(['label' => 'Bank statement', 'position' => 2]);
 });
 
-it('renames the request and an item without a file', function (): void {
+it('renames the request and an item', function (): void {
     $this->server->tool(UpdateRequestTool::class, [
         'requestId' => $this->request->getKey(),
         'title'     => ' Tax  2026 ',
@@ -27,8 +25,7 @@ it('renames the request and an item without a file', function (): void {
     ])
         ->assertName('requests_update')
         ->assertHasNoErrors()
-        ->assertStructuredContentPaths(['title' => 'Tax 2026', 'items.0.label' => 'Passport', 'items.1.label' => 'Pay slip'])
-        ->assertStructuredContentMissingPath('items.0.document.downloadUrl');
+        ->assertStructuredContentPaths(['title' => 'Tax 2026', 'items.0.label' => 'Pay slip']);
 
     expect($this->request->fresh()->title)->toBe('Tax 2026')
         ->and($this->waiting->fresh()->label)->toBe('Pay slip');
@@ -48,26 +45,35 @@ it('keeps what is left out', function (array $change, string $title, string $lab
     'only an item'   => [['items' => [['label' => 'Pay slip']]], 'Tax', 'Pay slip'],
 ]);
 
-it('saves nothing when one item cannot be renamed', function (Closure $itemId, string $message): void {
+it('saves nothing when an item is of another request', function (): void {
+    $other = DocumentRequestFactory::new()->for($this->owner, 'owner')->create()
+        ->items()->create(['label' => 'Other', 'position' => 1]);
+
     $this->server->tool(UpdateRequestTool::class, [
         'requestId' => $this->request->getKey(),
         'title'     => 'Visa',
         'items'     => [
             ['id' => $this->waiting->getKey(), 'label' => 'Pay slip'],
-            ['id' => $itemId(), 'label' => 'Licence'],
+            ['id' => $other->getKey(), 'label' => 'Licence'],
         ],
-    ])->assertHasErrors([$message]);
+    ])->assertHasErrors(['Not found.']);
+
+    expect($this->request->fresh()->title)->toBe('Tax')
+        ->and($this->waiting->fresh()->label)->toBe('Bank statement')
+        ->and($other->fresh()->label)->toBe('Other');
+});
+
+it('changes nothing once the client has uploaded a file', function (): void {
+    uploadMcpDocument($this->request, 'Passport');
+
+    foreach ([['title' => 'Visa'], ['items' => [['id' => $this->waiting->getKey(), 'label' => 'Pay slip']]]] as $change) {
+        $this->server->tool(UpdateRequestTool::class, ['requestId' => $this->request->getKey(), ...$change])
+            ->assertHasErrors(['The client has already uploaded a file, so this request can no longer be changed.']);
+    }
 
     expect($this->request->fresh()->title)->toBe('Tax')
         ->and($this->waiting->fresh()->label)->toBe('Bank statement');
-})->with([
-    'it has a file'            => [fn (): string => test()->uploaded->getKey(), '"Passport" already has a file, so it cannot be renamed.'],
-    'it is of another request' => [
-        fn (): string => DocumentRequestFactory::new()->for(test()->owner, 'owner')->create()
-            ->items()->create(['label' => 'Other', 'position' => 1])->getKey(),
-        'Not found.',
-    ],
-]);
+});
 
 it("reports another owner's request exactly like a missing one", function (): void {
     $foreign = DocumentRequestFactory::new()->create(['title' => 'Foreign']);

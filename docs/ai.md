@@ -98,7 +98,7 @@ The Backend serves MCP at `/mcp` with the official `laravel/mcp` package, over H
 - Limit: 120 calls per minute per owner.
 - Tools that change data also need the `mcp:write` scope, which the approval page spells out. Without it an app neither sees nor can call them. An app connected before a scope was offered must connect again to get it.
 - `requests_create` follows the same validation, plan limits, and quota as the web app, and returns the client link once. The AI app therefore sees that link.
-- `requests_update` renames a request and those of its items that have no file yet, all or nothing. It cannot add or remove items or change the link's expiry.
+- `requests_update` renames a request, its items, or both, all or nothing, until the client uploads the first file. It cannot add or remove items or change the link's expiry.
 - `requests_delete` deletes a request with its files, exactly as the web app does. It carries the destructive hint.
 - `requests_list` and `requests_get` return the owner's requests with item and file details, never a download link. They run the same owner-scoped queries as the web app, so another owner's request is reported as not found.
 - MCP tool names use underscores, because several AI providers reject the dots used in the planned names above.

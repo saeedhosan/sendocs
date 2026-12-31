@@ -272,7 +272,7 @@ Owner Reads, Downloads, Revokes, or Deletes
 **Document Items**
 
 - Count must be between 1 and the current plan's item limit, checked in the same transaction.
-- Items cannot be added, removed, or reordered after creation. An item can be renamed only until it has a file.
+- Items cannot be added, removed, or reordered after creation. The title and item names can change only until the first file is uploaded, so they do not change under a client who has started.
 - Database enforces position between 1–20 and uniqueness per position.
 - position comes from array order, renumbered from 1.
 - Labels are trimmed and capped at 200 characters; empties return 422.
