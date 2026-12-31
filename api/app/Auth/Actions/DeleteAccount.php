@@ -66,38 +66,47 @@ final readonly class DeleteAccount
                 );
             }
 
-            // Lock every item, including empty ones, so an upload cannot insert
-            // metadata after the cleanup keys have been collected.
-            $itemIds = RequestItem::query()
-                ->join('document_requests', 'document_requests.id', '=', 'request_items.request_id')
-                ->where('document_requests.owner_id', $lockedUser->getKey())
-                ->orderBy('request_items.id')
-                ->lockForUpdate()
-                ->pluck('request_items.id')
-                ->all();
-
-            $documents = DB::table('documents')
-                ->whereIn('request_item_id', $itemIds)
-                ->get(['storage_key', 'size_bytes']);
-
-            $entries = $documents->map(
-                static fn (object $document): array => [
-                    'storage_key' => $document->storage_key,
-                    'owner_id'    => (string) $lockedUser->getKey(),
-                    'size_bytes'  => (int) $document->size_bytes,
-                ],
-            )->all();
-
-            $this->storageDeletionOutbox->enqueue($entries);
-            $this->aiDeletionOutbox->enqueue('owner', (string) $lockedUser->getKey());
-
             $email = $lockedUser->email;
 
-            $lockedUser->delete();
+            $this->erase($lockedUser);
 
             DB::afterCommit(fn () => $this->mailer->sendAccountDeleted($email));
         });
 
         $this->sessions->forgetCookie();
+    }
+
+    /**
+     * Delete a locked owner and everything they own, inside the caller's
+     * transaction. Stored objects and AI data follow through their outboxes.
+     */
+    public function erase(User $lockedUser): void
+    {
+        // Lock every item, including empty ones, so an upload cannot insert
+        // metadata after the cleanup keys have been collected.
+        $itemIds = RequestItem::query()
+            ->join('document_requests', 'document_requests.id', '=', 'request_items.request_id')
+            ->where('document_requests.owner_id', $lockedUser->getKey())
+            ->orderBy('request_items.id')
+            ->lockForUpdate()
+            ->pluck('request_items.id')
+            ->all();
+
+        $documents = DB::table('documents')
+            ->whereIn('request_item_id', $itemIds)
+            ->get(['storage_key', 'size_bytes']);
+
+        $entries = $documents->map(
+            static fn (object $document): array => [
+                'storage_key' => $document->storage_key,
+                'owner_id'    => (string) $lockedUser->getKey(),
+                'size_bytes'  => (int) $document->size_bytes,
+            ],
+        )->all();
+
+        $this->storageDeletionOutbox->enqueue($entries);
+        $this->aiDeletionOutbox->enqueue('owner', (string) $lockedUser->getKey());
+
+        $lockedUser->delete();
     }
 }

@@ -12,14 +12,17 @@ class UserSeeder extends Seeder
 {
     use WithoutModelEvents;
 
+    /** The shared demo login published in the README. */
+    public const string DEMO_EMAIL = 'alex@example.com';
+
     /**
-     * Seed a couple of demo users.
+     * Seed the demo user.
      */
     public function run(): void
     {
         User::query()->create([
             'name'     => 'Alex Nouri',
-            'email'    => 'alex@example.com',
+            'email'    => self::DEMO_EMAIL,
             'password' => 'alex7890',
         ]);
     }
