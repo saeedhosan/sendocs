@@ -98,9 +98,9 @@ it('keeps the current demo account when the sample data cannot be restored', fun
     expect(demoUser()->getKey())->toBe($demo->getKey());
 });
 
-it('runs every night at 3 AM in Dhaka', function (): void {
+it('runs every day at 03:00 UTC', function (): void {
     $event = collect(app(Schedule::class)->events())
         ->sole(fn ($event): bool => str_contains((string) $event->command, 'demo:reset'));
 
-    expect($event->nextRunDate('2027-01-01 12:00:00')->utc()->toDateTimeString())->toBe('2027-01-01 21:00:00');
+    expect($event->nextRunDate('2027-01-01 12:00:00')->utc()->toDateTimeString())->toBe('2027-01-02 03:00:00');
 });
