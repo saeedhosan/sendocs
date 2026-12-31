@@ -20,19 +20,20 @@ it('offers only read-only tools without the write scope', function (): void {
 });
 
 it('labels the tools that change data, so AI apps can ask first', function (): void {
-    $tools = postMcp('tools/list', token: mcpTokenFor($this->owner, ['mcp:use', 'mcp:write']))->assertOk()->json('result.tools');
+    $tools = postMcp('tools/list', token: mcpTokenFor($this->owner, ['mcp:use', 'mcp:write', 'mcp:files']))->assertOk()->json('result.tools');
     $hints = array_map(
         fn (array $tool): array => [$tool['annotations']['readOnlyHint'], $tool['annotations']['destructiveHint'] ?? null],
         array_column($tools, null, 'name'),
     );
 
     expect($hints)->toBe([
-        'requests_list'   => [true, null],
-        'requests_get'    => [true, null],
-        'requests_create' => [false, false],
-        'requests_update' => [false, true],
-        'requests_revoke' => [false, true],
-        'requests_delete' => [false, true],
+        'requests_list'      => [true, null],
+        'requests_get'       => [true, null],
+        'requests_create'    => [false, false],
+        'requests_update'    => [false, true],
+        'requests_revoke'    => [false, true],
+        'requests_delete'    => [false, true],
+        'documents_get_file' => [true, false],
     ]);
 });
 

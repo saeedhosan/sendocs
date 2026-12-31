@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Mcp\Middleware;
 
+use App\Mcp\Tools\GetFileTool;
 use App\Mcp\Tools\WriteTool;
 use Closure;
 use Illuminate\Http\JsonResponse;
@@ -12,10 +13,10 @@ use Laravel\Mcp\Server\Registrar;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Tell apps about the write scope. Laravel MCP names only its own scope in the
+ * Tell apps about the write and files scopes. Laravel MCP names only its own scope in the
  * OAuth metadata and the registration answer.
  */
-final class OfferWriteScope
+final class OfferScopes
 {
     /**
      * Handle an incoming request.
@@ -25,7 +26,7 @@ final class OfferWriteScope
         $response = $next($request);
 
         if ($response instanceof JsonResponse && $response->isSuccessful()) {
-            $scopes = [Registrar::OAUTH_SCOPE, WriteTool::SCOPE];
+            $scopes = [Registrar::OAUTH_SCOPE, WriteTool::SCOPE, GetFileTool::SCOPE];
 
             $response->setData([
                 ...$response->getData(true),

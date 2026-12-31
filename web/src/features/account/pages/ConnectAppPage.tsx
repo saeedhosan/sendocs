@@ -92,10 +92,23 @@ export function ConnectAppPage() {
           <>
             <li>It can create, change, and permanently delete requests and their files.</li>
             <li>It receives the private client link of each request it creates.</li>
-            <li>It cannot open files.</li>
           </>
         ) : (
-          <li>It cannot open files, or change or delete anything.</li>
+          <li>It cannot change or delete anything.</li>
+        )}
+        {app.canReadFiles ? (
+          <>
+            <li>
+              It can read the text of a file and send it to its AI provider. Sendocs has the app ask you
+              the first time for each file.
+            </li>
+            <li>
+              A client’s file can hold hidden instructions. If this app also has other tools, such as
+              email, they could trick it into sharing the text.
+            </li>
+          </>
+        ) : (
+          <li>It cannot open files.</li>
         )}
       </ul>
 

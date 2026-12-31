@@ -4,7 +4,7 @@ paths:
       - { name: response_type, in: query, required: true, schema: { type: string, enum: [code] } }
       - { name: client_id, in: query, required: true, schema: { type: string, format: uuid } }
       - { name: redirect_uri, in: query, required: true, schema: { type: string }, description: Must match a URI the app registered. }
-      - { name: scope, in: query, schema: { type: string, default: "mcp:use" }, description: "`mcp:use`, `mcp:write`, or both separated by a space." }
+      - { name: scope, in: query, schema: { type: string, default: "mcp:use" }, description: "`mcp:use`, `mcp:write`, and `mcp:files`, separated by spaces." }
       - { name: state, in: query, schema: { type: string }, description: Returned to the app unchanged. }
       - { name: code_challenge, in: query, required: true, schema: { type: string } }
       - { name: code_challenge_method, in: query, required: true, schema: { type: string, enum: [S256] } }
@@ -22,11 +22,12 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [appName, redirectUri, canWrite]
+                required: [appName, redirectUri, canWrite, canReadFiles]
                 properties:
                   appName: { type: string, description: Chosen by the app and not verified. }
                   redirectUri: { type: string }
                   canWrite: { type: boolean, description: Whether the app asks for the `mcp:write` scope. }
+                  canReadFiles: { type: boolean, description: Whether the app asks for the `mcp:files` scope. }
         "400": { $ref: "#/components/responses/InvalidAuthorizationRequest" }
         "401": { $ref: "./components/responses.yml#/Unauthorized" }
         "404": { $ref: "./components/responses.yml#/NotFound" }
@@ -97,7 +98,7 @@ paths:
       tags: [Connected Apps]
       operationId: disconnectApp
       summary: Disconnect an AI app.
-      description: Its access ends at once. An app that is not connected gets the same answer.
+      description: Its access ends at once, and the files it was allowed to read are forgotten. An app that is not connected gets the same answer.
       security: [{ sessionCookie: [], csrfToken: [] }]
       x-rate-limit: { limit: 30, window: 60, key: user }
       parameters:

@@ -7,6 +7,7 @@ namespace App\Mcp\Tools;
 use App\DocumentRequests\Actions\DeleteRequest;
 use App\DocumentRequests\Actions\ShowRequest;
 use App\Exceptions\ApiException;
+use App\Mcp\Tools\Concerns\AsksOwner;
 use App\Mcp\Tools\Concerns\ConfirmationForm;
 use App\Models\DocumentRequest;
 use Illuminate\Contracts\Encryption\DecryptException;
@@ -28,6 +29,8 @@ use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 #[IsDestructive]
 class DeleteRequestTool extends WriteTool
 {
+    use AsksOwner;
+
     private const int CONFIRMATION_MINUTES = 10;
 
     /**
@@ -85,21 +88,11 @@ class DeleteRequestTool extends WriteTool
         ];
     }
 
-    /**
-     * Whether the app said, on this call, that it can show a form. An app that names
-     * no kind of question supports forms.
-     */
-    private function canShowForm(Request $request): bool
-    {
-        return $request->clientSupports('elicitation.form')
-            || ($request->clientSupports('elicitation') && ! $request->clientSupports('elicitation.url'));
-    }
-
     private function askOwner(DocumentRequest $documentRequest): ConfirmationForm
     {
         return new ConfirmationForm(
             "Type \"{$documentRequest->title}\" to permanently delete this request and every file uploaded to it.",
-            'Request title',
+            ['type' => 'string', 'title' => 'Request title'],
             Crypt::encryptString(json_encode([
                 'delete'    => $documentRequest->getKey(),
                 'owner'     => $documentRequest->owner_id,

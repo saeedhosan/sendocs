@@ -15,8 +15,8 @@ const answer = vi.mocked(connectedAppsApi.answer)
 const search = '?client_id=app-1&state=xyz'
 const assign = vi.fn()
 
-function renderPage(redirectUri = 'https://app.example/callback', canWrite = false) {
-  authorization.mockResolvedValue({ appName: 'AI app', redirectUri, canWrite })
+function renderPage(redirectUri = 'https://app.example/callback', canWrite = false, canReadFiles = false) {
+  authorization.mockResolvedValue({ appName: 'AI app', redirectUri, canWrite, canReadFiles })
 
   return renderConnectApp()
 }
@@ -70,9 +70,18 @@ describe('ConnectAppPage', () => {
 
   it.each([
     [true, /permanently delete requests/],
-    [false, /cannot open files, or change or delete anything/],
+    [false, /cannot change or delete anything/],
   ])('says what the app may do when canWrite is %s', async (canWrite, text) => {
     renderPage(undefined, canWrite)
+
+    expect(await screen.findByText(text)).toBeInTheDocument()
+  })
+
+  it.each([
+    [true, /read the text of a file/],
+    [false, /cannot open files/],
+  ])('says whether the app may read files when canReadFiles is %s', async (canReadFiles, text) => {
+    renderPage(undefined, true, canReadFiles)
 
     expect(await screen.findByText(text)).toBeInTheDocument()
   })

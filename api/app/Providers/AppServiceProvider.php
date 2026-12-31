@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Providers;
 
 use App\Auth\Services\SessionService;
+use App\Mcp\Tools\GetFileTool;
 use App\Mcp\Tools\WriteTool;
 use App\Models\Subscription;
 use DateInterval;
@@ -46,6 +47,7 @@ class AppServiceProvider extends ServiceProvider
         Passport::tokensCan([
             Registrar::OAUTH_SCOPE => 'View requests',
             WriteTool::SCOPE       => 'Create, change and delete requests',
+            GetFileTool::SCOPE     => 'Read files the owner allows, one by one',
         ]);
         Passport::defaultScopes(Registrar::OAUTH_SCOPE);
         Passport::tokensExpireIn(new DateInterval('PT1H'));

@@ -89,7 +89,7 @@ it('leads an unauthorized client to every endpoint it needs', function (): void 
 
     $server = $this->getJson($matches[1])
         ->assertOk()
-        ->assertJsonPath('scopes_supported', ['mcp:use', 'mcp:write'])
+        ->assertJsonPath('scopes_supported', ['mcp:use', 'mcp:write', 'mcp:files'])
         ->json('authorization_servers.0');
 
     $this->getJson($server.'/.well-known/oauth-authorization-server')
@@ -99,7 +99,7 @@ it('leads an unauthorized client to every endpoint it needs', function (): void 
             'token_endpoint'                   => url('/oauth/token'),
             'registration_endpoint'            => url('/oauth/register'),
             'code_challenge_methods_supported' => ['S256'],
-            'scopes_supported'                 => ['mcp:use', 'mcp:write'],
+            'scopes_supported'                 => ['mcp:use', 'mcp:write', 'mcp:files'],
         ]);
 });
 
@@ -112,7 +112,7 @@ it('connects an app from registration to a tool call', function (): void {
     billingCsrfFor($this->owner);
     $this->getJson('/api/v1/mcp/authorization?'.$query)
         ->assertOk()
-        ->assertExactJson(['appName' => 'AI app', 'redirectUri' => MCP_CALLBACK, 'canWrite' => false]);
+        ->assertExactJson(['appName' => 'AI app', 'redirectUri' => MCP_CALLBACK, 'canWrite' => false, 'canReadFiles' => false]);
 
     $tokens = connectMcpApp($clientId)->assertOk()->assertJsonPath('expires_in', 3600)->json();
 
@@ -120,13 +120,14 @@ it('connects an app from registration to a tool call', function (): void {
 });
 
 it('lets an app change requests once the owner approves the write scope', function (): void {
-    $app   = registerMcpApp()->assertJsonPath('scope', 'mcp:use mcp:write')->json();
+    $app   = registerMcpApp()->assertJsonPath('scope', 'mcp:use mcp:write mcp:files')->json();
     $scope = ['scope' => $app['scope']];
 
     billingCsrfFor($this->owner);
     $this->getJson('/api/v1/mcp/authorization?'.mcpAuthorizationQuery($app['client_id'], $scope))
         ->assertOk()
-        ->assertJsonPath('canWrite', true);
+        ->assertJsonPath('canWrite', true)
+        ->assertJsonPath('canReadFiles', true);
 
     $token = connectMcpApp($app['client_id'], query: $scope)->assertOk()->json('access_token');
 
