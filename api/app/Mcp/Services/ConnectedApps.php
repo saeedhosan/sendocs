@@ -38,13 +38,13 @@ final class ConnectedApps
     }
 
     /**
-     * End the access of one app, or of every app when none is given.
+     * End the access of one app.
      */
-    public function disconnect(User $owner, ?string $appId = null): void
+    public function disconnect(User $owner, string $appId): void
     {
         $issued = fn (Builder $query): Builder => $query
             ->where('user_id', $owner->getKey())
-            ->when($appId !== null, fn (Builder $query): Builder => $query->where('client_id', $appId));
+            ->where('client_id', $appId);
 
         DB::transaction(function () use ($issued): void {
             AuthCode::query()->where($issued)->update(['revoked' => true]);

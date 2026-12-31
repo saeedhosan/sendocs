@@ -65,23 +65,22 @@ it('needs a CSRF token to disconnect', function (): void {
     $this->deleteJson('/api/v1/account/connected-apps/'.$appId)->assertForbidden();
 });
 
-it('disconnects every app when the password changes', function (): void {
-    storeOAuthTokens($this->owner, 'first');
-    storeOAuthTokens($this->owner, 'second');
+it('keeps apps connected when the password changes', function (): void {
+    storeOAuthTokens($this->owner, 'kept', appName: 'Kept');
 
     $this->postJson('/api/v1/auth/password/change', [
         'currentPassword' => 'analytical-engine',
         'password'        => 'difference-engine',
     ], ['X-CSRF-Token' => billingCsrfFor($this->owner)])->assertNoContent();
 
-    expect(connectedAppNames($this->owner))->toBe([]);
+    expect(connectedAppNames($this->owner))->toBe(['Kept']);
 });
 
-it('disconnects every app when the password is reset', function (): void {
-    storeOAuthTokens($this->owner, 'first');
+it('keeps apps connected when the password is reset', function (): void {
+    storeOAuthTokens($this->owner, 'kept', appName: 'Kept');
     $token = app(AccountTokenService::class)->issue($this->owner, AccountToken::PURPOSE_PASSWORD_RESET);
 
     $this->postJson('/api/v1/auth/password/reset', ['token' => $token, 'password' => 'difference-engine'])->assertOk();
 
-    expect(connectedAppNames($this->owner))->toBe([]);
+    expect(connectedAppNames($this->owner))->toBe(['Kept']);
 });

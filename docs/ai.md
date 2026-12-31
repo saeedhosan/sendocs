@@ -117,7 +117,7 @@ Remote MCP clients need bearer-token authentication; the browser's same-origin c
 **Disconnecting**
 
 - The owner lists connected apps at `GET /api/v1/account/connected-apps` and disconnects one with `DELETE /api/v1/account/connected-apps/{appId}`. Both work while `MCP_ENABLED` is off, so access can always be removed. An app counts as connected while it holds a usable refresh token.
-- Changing or resetting the password disconnects every app. Deleting an account deletes its tokens.
+- Changing or resetting the password keeps apps connected; the owner disconnects an app they no longer trust. Deleting an account deletes its tokens.
 
 Laravel MCP's documented Passport integration uses one `mcp:use` scope, not per-tool scopes. Sendocs policies must enforce resource-level permissions on every call. Token abilities, if used with Sanctum, are an additional restriction. Invalid, expired, revoked, or suspended-user credentials fail closed. Rate-limit dynamic client registration and validate redirect URIs.
 
