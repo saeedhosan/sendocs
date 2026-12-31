@@ -71,7 +71,7 @@ Backend owns tools that read or change Sendocs data. Tool arguments must never s
 | --- | --- |
 | Documents | `documents.list`, `documents.get`, `documents.create`, `documents.update`, `documents.delete` |
 | Requests | `requests.list`, `requests.get`, `requests.create`, `requests.update`, `requests.delete`, `requests.revoke` |
-| Files | `documents.list_files`, `documents.get_file`, `documents.upload_file`, `documents.update_file`, `documents.delete_file` |
+| Files | `documents.list_files`, `documents.get_file`, `documents.delete_file` |
 | Account (read-only) | `account.get_profile`, `account.get_details`, `account.get_billing`, `account.get_usage`, `account.list_invoices` |
 | Sendocs | `system.get_about`, `system.get_contact`, `system.submit_feedback`, `system.create_ticket` |
 
