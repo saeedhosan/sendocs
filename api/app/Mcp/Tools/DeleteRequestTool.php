@@ -61,7 +61,11 @@ class DeleteRequestTool extends WriteTool
             return $unconfirmed;
         }
 
-        $delete->execute($documentRequest);
+        try {
+            $delete->execute($documentRequest);
+        } catch (ApiException $apiException) {
+            return Response::error($apiException->getMessage());
+        }
 
         return Response::text('The request and its files were deleted.');
     }

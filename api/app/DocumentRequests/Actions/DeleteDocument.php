@@ -42,7 +42,10 @@ final readonly class DeleteDocument
 
             $this->aiDeletionOutbox->enqueue('document', (string) $document->getKey());
 
-            $item->document()->delete();
+            // Only this file: the client may have uploaded another one meanwhile.
+            if ($item->document()->whereKey($document->getKey())->delete() !== 1) {
+                throw new ApiException('not_found', 'Not found.', 404);
+            }
         });
     }
 }

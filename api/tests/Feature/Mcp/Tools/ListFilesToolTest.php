@@ -67,4 +67,6 @@ it('refuses invalid arguments', function (array $arguments): void {
 })->with([
     'limit too large' => [['limit' => 101]],
     'broken cursor'   => [['cursor' => 'nonsense']],
+    'made-up id'      => [['cursor' => base64_encode('{"uploaded_at":"2026-12-31 00:00:00","id":"1","_pointsToNextItems":true}')]],
+    'made-up date'    => [['cursor' => base64_encode('{"uploaded_at":"soon-ish","id":"019b0000-0000-7000-8000-000000000000","_pointsToNextItems":true}')]],
 ]);

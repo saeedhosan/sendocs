@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Mcp\Tools;
 
+use App\Billing\Plan;
 use App\DocumentRequests\Actions\UpdateRequest;
 use App\DocumentRequests\Requests\CreateRequest as CreateRequestInput;
 use App\Exceptions\ApiException;
@@ -34,7 +35,7 @@ class UpdateRequestTool extends WriteTool
         $input = $request->merge(CreateRequestInput::normalize($request->all()))->validate([
             'requestId'     => ['required', 'uuid'],
             'title'         => ['required_without:items', 'string', 'min:1', 'max:200'],
-            'items'         => ['sometimes', 'array', 'min:1'],
+            'items'         => ['sometimes', 'array', 'min:1', 'max:'.Plan::Max->itemsPerRequestLimit()],
             'items.*'       => ['required', 'array'],
             'items.*.id'    => ['required', 'uuid', 'distinct'],
             'items.*.label' => ['required', 'string', 'min:1', 'max:200'],

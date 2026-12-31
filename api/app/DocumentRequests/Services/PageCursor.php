@@ -6,6 +6,7 @@ namespace App\DocumentRequests\Services;
 
 use App\Exceptions\ApiException;
 use Illuminate\Pagination\Cursor;
+use Illuminate\Support\Str;
 
 final class PageCursor
 {
@@ -22,7 +23,8 @@ final class PageCursor
 
         if (
             ! is_string($parameters[$dateColumn] ?? null)
-            || ! is_string($parameters['id'] ?? null)
+            || strtotime($parameters[$dateColumn]) === false
+            || ! Str::isUuid($parameters['id'] ?? null)
             || ! is_bool($parameters['_pointsToNextItems'] ?? null)
         ) {
             throw new ApiException(
