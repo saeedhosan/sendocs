@@ -15,8 +15,10 @@ use Laravel\Passport\Token;
 /**
  * The AI apps an owner has given access to over MCP.
  */
-final class ConnectedApps
+final readonly class ConnectedApps
 {
+    public function __construct(private FilePermissions $permissions) {}
+
     /**
      * The newest token of each app that can still renew its access.
      *
@@ -38,7 +40,7 @@ final class ConnectedApps
     }
 
     /**
-     * End the access of one app.
+     * End the access of one app, and forget the files it was allowed to read.
      */
     public function disconnect(User $owner, string $appId): void
     {
@@ -46,7 +48,9 @@ final class ConnectedApps
             ->where('user_id', $owner->getKey())
             ->where('client_id', $appId);
 
-        DB::transaction(function () use ($issued): void {
+        DB::transaction(function () use ($issued, $owner, $appId): void {
+            $this->permissions->forget($owner, $appId);
+
             AuthCode::query()->where($issued)->update(['revoked' => true]);
             RefreshToken::query()
                 ->whereIn('access_token_id', Token::query()->select('id')->where($issued))
