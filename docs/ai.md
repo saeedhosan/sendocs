@@ -148,7 +148,7 @@ Laravel MCP's documented Passport integration uses one `mcp:use` scope, which Se
 
 **Public guide**
 
-The web app explains how to connect and what an app can do at `/ai-apps`, linked from the footer and the Connected apps page. Change it when the tools, their permissions, or the server address (`mcpUrl` in `web/src/config/app.ts`) change.
+The web app explains how to connect and what an app can do at `/ai-apps`, linked from the public footer (never the client portal) and the Connected apps page. Change it when the tools, their permissions, or the server address (`mcpUrl` in `web/src/config/app.ts`) change.
 
 **Outbound client**
 
