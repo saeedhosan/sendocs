@@ -31,14 +31,14 @@ This system does one job, one request, one link, one place for the files, with e
 
 Try the live Sendocs preview at [sendocs.app](https://sendocs.app).
 
-_This is a demo environment. Please avoid uploading sensitive or real client documents._
-
 Demo credentials:
 
 ```txt
 Email: alex@example.com
 Password: alex7890
 ```
+
+_ Use the demo credentials. Please avoid uploading sensitive or real client documents._
 
 Browse the application's interface in the [screenshots](./docs/screenshots/).
 
