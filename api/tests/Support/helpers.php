@@ -19,6 +19,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
+use Laravel\Passport\AccessToken;
 use Laravel\Passport\ClientRepository;
 use Laravel\Passport\RefreshToken;
 use Laravel\Passport\Token;
@@ -422,6 +423,14 @@ function mcpTokenFor(User $owner, array $scopes = ['mcp:use']): string
     app(ClientRepository::class)->createPersonalAccessGrantClient('Test client', 'users');
 
     return $owner->createToken('Test', $scopes)->accessToken;
+}
+
+/**
+ * The owner as an MCP call with the write scope sees them.
+ */
+function withMcpWriteScope(User $owner): User
+{
+    return $owner->withAccessToken(new AccessToken(['oauth_scopes' => ['mcp:use', 'mcp:write']]));
 }
 
 /**

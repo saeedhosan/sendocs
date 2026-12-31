@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace App\Mcp\Controllers;
 
 use App\Exceptions\ApiException;
+use App\Mcp\Tools\WriteTool;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Laravel\Passport\Bridge\User as OAuthUser;
 use League\OAuth2\Server\AuthorizationServer;
+use League\OAuth2\Server\Entities\ScopeEntityInterface;
 use League\OAuth2\Server\Exception\OAuthServerException;
 use League\OAuth2\Server\RequestTypes\AuthorizationRequestInterface;
 use Psr\Http\Message\ResponseInterface;
@@ -47,6 +49,8 @@ final readonly class OAuthAuthorizationController
         return response()->json([
             'appName'     => $authorization->getClient()->getName(),
             'redirectUri' => $authorization->getRedirectUri(),
+            'canWrite'    => collect($authorization->getScopes())
+                ->contains(fn (ScopeEntityInterface $scope): bool => $scope->getIdentifier() === WriteTool::SCOPE),
         ]);
     }
 

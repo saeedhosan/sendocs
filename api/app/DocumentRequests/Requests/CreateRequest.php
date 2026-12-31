@@ -11,16 +11,13 @@ use Illuminate\Foundation\Http\FormRequest;
 
 class CreateRequest extends FormRequest
 {
-    public function authorize(): bool
+    /**
+     * The rules for an owner on this plan, shared with the MCP tool.
+     *
+     * @return array<string, list<string>>
+     */
+    public static function rulesFor(Plan $plan): array
     {
-        return true;
-    }
-
-    public function rules(): array
-    {
-        $user = $this->user();
-        $plan = $user instanceof User ? $user->effectivePlan() : Plan::Free;
-
         return [
             'title'         => ['required', 'string', 'min:1', 'max:200'],
             'items'         => ['required', 'array', 'min:1', 'max:'.$plan->itemsPerRequestLimit()],
@@ -30,29 +27,49 @@ class CreateRequest extends FormRequest
         ];
     }
 
+    /**
+     * Trim and collapse the spaces in the title and labels.
+     *
+     * @param  array<string, mixed>  $input
+     * @return array<string, mixed>
+     */
+    public static function normalize(array $input): array
+    {
+        if (is_string($input['title'] ?? null)) {
+            $input['title'] = self::collapse($input['title']);
+        }
+
+        if (is_array($input['items'] ?? null)) {
+            $input['items'] = array_map(
+                static fn (mixed $item): mixed => is_array($item) && is_string($item['label'] ?? null)
+                    ? [...$item, 'label' => self::collapse($item['label'])]
+                    : $item,
+                $input['items'],
+            );
+        }
+
+        return $input;
+    }
+
+    public function authorize(): bool
+    {
+        return true;
+    }
+
+    public function rules(): array
+    {
+        $user = $this->user();
+
+        return self::rulesFor($user instanceof User ? $user->effectivePlan() : Plan::Free);
+    }
+
     protected function prepareForValidation(): void
     {
-        $title = $this->input('title');
+        $this->merge(self::normalize($this->only(['title', 'items'])));
+    }
 
-        if (is_string($title)) {
-            $this->merge(['title' => preg_replace('/\s+/u', ' ', trim($title)) ?? '']);
-        }
-
-        $items = $this->input('items');
-
-        if (is_array($items)) {
-            $this->merge([
-                'items' => array_map(
-                    static function (mixed $item): mixed {
-                        if (! is_array($item) || ! is_string($item['label'] ?? null)) {
-                            return $item;
-                        }
-
-                        return [...$item, 'label' => preg_replace('/\s+/u', ' ', trim($item['label'])) ?? ''];
-                    },
-                    $items,
-                ),
-            ]);
-        }
+    private static function collapse(string $text): string
+    {
+        return preg_replace('/\s+/u', ' ', trim($text)) ?? '';
     }
 }

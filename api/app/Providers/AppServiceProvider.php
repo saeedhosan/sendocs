@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Providers;
 
 use App\Auth\Services\SessionService;
+use App\Mcp\Tools\WriteTool;
 use App\Models\Subscription;
 use DateInterval;
 use Illuminate\Cookie\Middleware\EncryptCookies;
@@ -42,6 +43,10 @@ class AppServiceProvider extends ServiceProvider
 
         Passport::ignoreRoutes();
         Passport::$deviceCodeGrantEnabled = false;
+        Passport::tokensCan([
+            Registrar::OAUTH_SCOPE => 'View requests',
+            WriteTool::SCOPE       => 'Create, change and delete requests',
+        ]);
         Passport::defaultScopes(Registrar::OAUTH_SCOPE);
         Passport::tokensExpireIn(new DateInterval('PT1H'));
         Passport::refreshTokensExpireIn(new DateInterval('P30D'));
