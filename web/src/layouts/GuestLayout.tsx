@@ -1,4 +1,5 @@
 import { Outlet } from "react-router-dom";
+import { PUBLIC_FOOTER_ITEMS } from "../components/navigation/menu-items";
 import { cn } from "../lib/cn";
 import { Footer } from "./components/Footer";
 import { Header } from "./components/Header";
@@ -22,7 +23,7 @@ export function GuestLayout() {
           <Outlet />
         </div>
       </main>
-      <Footer />
+      <Footer items={PUBLIC_FOOTER_ITEMS} />
     </div>
   );
 }

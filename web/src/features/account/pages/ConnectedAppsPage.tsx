@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { EmptyState, ErrorState, LoadingState } from '@/components/feedback'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -94,7 +95,10 @@ export function ConnectedAppsPage() {
       <div className="mb-8">
         <h1 className="text-2xl font-semibold tracking-tight text-foreground">Connected apps</h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          AI apps that can see your requests and file details. Disconnecting one ends its access right away.
+          AI apps that can see your requests and file details. Disconnecting one ends its access right away.{' '}
+          <Link to="/docs/mcp" className="font-medium text-primary hover:underline">
+            How to connect an app
+          </Link>
         </p>
       </div>
 

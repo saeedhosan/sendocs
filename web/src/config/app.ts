@@ -15,6 +15,8 @@ export const app = {
     title: getEnv("VITE_APP_TITLE", "Sendocs"),
     slug: getEnv("VITE_APP_SLUG", "sendocs"),
     version: getEnv("VITE_APP_VERSION", "0.0.0"),
+    /** Where AI apps connect; the public address of the API, never the web origin. */
+    mcpUrl: "https://api.sendocs.app/mcp",
     description: getEnv("VITE_APP_DESCRIPTION", "Document request platform"),
     emails: {
         contact: getEnv("VITE_EMAIL_CONTACT", "saeedhosansh@gmail.com"),

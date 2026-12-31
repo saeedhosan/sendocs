@@ -58,6 +58,13 @@ export const router = createBrowserRouter([
             ),
           },
           {
+            path: 'docs/mcp',
+            lazy: lazyPage(
+              () => import('../features/landing/pages/AiAppsPage'),
+              'AiAppsPage',
+            ),
+          },
+          {
             path: 'upgrade',
             lazy: lazyPage(
               () => import('../features/landing/pages/PlansPage'),
