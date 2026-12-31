@@ -6,6 +6,7 @@ namespace App\Providers;
 
 use App\Auth\Services\SessionService;
 use App\Models\Subscription;
+use DateInterval;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Http\Request;
@@ -13,6 +14,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Laravel\Cashier\Cashier;
+use Laravel\Passport\Passport;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -26,6 +28,10 @@ class AppServiceProvider extends ServiceProvider
      * by App\Billing\Controllers\StripeWebhookController. A past-due
      * subscription keeps its plan while Stripe retries the payment; Stripe
      * cancels it once retries run out.
+     *
+     * Passport's own routes are not loaded either, and its device flow is off:
+     * only Authorization Code with PKCE is used. The token lifetimes are owned
+     * by docs/ai.md.
      */
     public function register(): void
     {
@@ -34,6 +40,11 @@ class AppServiceProvider extends ServiceProvider
         Cashier::ignoreRoutes();
         Cashier::useSubscriptionModel(Subscription::class);
         Cashier::keepPastDueSubscriptionsActive();
+
+        Passport::ignoreRoutes();
+        Passport::$deviceCodeGrantEnabled = false;
+        Passport::tokensExpireIn(new DateInterval('PT1H'));
+        Passport::refreshTokensExpireIn(new DateInterval('P30D'));
     }
 
     /**

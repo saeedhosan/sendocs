@@ -35,7 +35,7 @@ return [
     | users are actually retrieved out of your database or other storage
     | system used by the application. Typically, Eloquent is utilized.
     |
-    | Supported: "session"
+    | Supported: "session", "passport"
     |
     | The API does not use the "web" guard: an owner session is an opaque
     | cookie backed by the sessions table, so the "owner" guard resolves the
@@ -51,6 +51,12 @@ return [
 
         'owner' => [
             'driver'   => 'owner',
+            'provider' => 'users',
+        ],
+
+        // External MCP clients: an OAuth access token, never the cookie.
+        'mcp' => [
+            'driver'   => 'passport',
             'provider' => 'users',
         ],
     ],

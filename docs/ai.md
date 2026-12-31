@@ -97,7 +97,7 @@ Use the official `laravel/mcp` package in the Laravel Backend. Expose approved t
 
 Remote MCP clients need bearer-token authentication; the browser's same-origin cookie and CSRF flow is not suitable.
 
-- **OAuth (primary):** Laravel Passport with Laravel MCP's `Mcp::oauthRoutes()` integration and Authorization Code + PKCE. The user signs in to Sendocs and authorizes the client. Passport is not currently installed.
+- **OAuth (primary):** Laravel Passport with Laravel MCP's `Mcp::oauthRoutes()` integration and Authorization Code + PKCE. The user signs in to Sendocs and authorizes the client. Access tokens last 1 hour and refresh tokens 30 days; each refresh token works once. Deleting an account deletes its tokens. Passport is installed ([TD-012](decisions.md#td-012---oauth-for-mcp-clients)), but no OAuth route exists yet.
 - **Personal access tokens (optional):** Laravel Sanctum tokens can support clients that require manual bearer-token setup. Treat them as user-managed API keys: show the secret once, restrict their use, and allow revocation. Sanctum is not currently installed.
 
 Laravel MCP's documented Passport integration uses one `mcp:use` scope, not per-tool scopes. Sendocs policies must enforce resource-level permissions on every call. Token abilities, if used with Sanctum, are an additional restriction. Invalid, expired, revoked, or suspended-user credentials fail closed. Rate-limit dynamic client registration and validate redirect URIs.
@@ -106,7 +106,7 @@ Laravel MCP's documented Passport integration uses one `mcp:use` scope, not per-
 
 The outbound MCP client is separate from the inbound server. Add it only for approved integrations, with explicit per-user connection and credential handling. Treat remote tools and results as untrusted.
 
-Neither MCP direction nor Passport/Sanctum authentication is currently implemented.
+Neither MCP direction is currently implemented.
 
 ## Data and Security
 
@@ -145,7 +145,6 @@ Do not add another service or a general agent framework without a demonstrated n
 ## Open Questions
 
 - Which model capabilities must all supported providers implement?
-- What token lifetimes and account controls should apply to MCP credentials?
 - What server-enforced confirmation flow should protect consequential writes?
 - Which external MCP integrations justify an outbound client?
 
