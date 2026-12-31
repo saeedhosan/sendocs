@@ -6,33 +6,37 @@ namespace App\DocumentRequests\Actions;
 
 use App\Exceptions\ApiException;
 use App\Models\DocumentRequest;
-use App\Models\RequestItem;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 
 final readonly class UpdateRequest
 {
-    public function __construct(private ShowRequest $show) {}
-
     /**
-     * Rename a request, its items, or both, until the client uploads the first
-     * file. Either every change is saved or none is.
+     * Rename a request, its items, or both, until the client link is first
+     * opened. Either every change is saved or none is.
      *
      * @param  array{title?: string, items?: list<array{id: string, label: string}>}  $attributes
      */
     public function handle(User $owner, string $requestId, array $attributes): DocumentRequest
     {
         return DB::transaction(function () use ($owner, $requestId, $attributes): DocumentRequest {
-            // Uploads take the same lock, so a file cannot arrive between the
-            // check below and the new names.
-            User::query()->whereKey($owner->getKey())->lockForUpdate()->firstOrFail();
+            // Opening the link writes to this row, so the client cannot open it
+            // between the check below and the new names.
+            $request = DocumentRequest::query()
+                ->whereKey($requestId)
+                ->where('owner_id', $owner->getKey())
+                ->with('items.document.ingestion')
+                ->lockForUpdate()
+                ->first();
 
-            $request = $this->show->handle($owner, $requestId);
+            if ($request === null) {
+                throw new ApiException('not_found', 'Not found.', 404);
+            }
 
-            if ($request->items->contains(fn (RequestItem $item): bool => $item->document !== null)) {
+            if ($request->first_opened_at !== null) {
                 throw new ApiException(
-                    'request_already_started',
-                    'The client has already uploaded a file, so this request can no longer be changed.',
+                    'request_already_opened',
+                    'The client link has already been opened, so this request can no longer be changed.',
                     409,
                 );
             }

@@ -19,7 +19,7 @@ use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 
 #[Name('requests_update')]
-#[Description('Rename a document request, its items, or both. This works only until the client uploads the first file. Items cannot be added or removed. The client sees the new names under the same link.')]
+#[Description('Rename a document request, its items, or both. This works only until the client link is first opened. Items cannot be added or removed. The client sees the new names under the same link.')]
 #[IsReadOnly(false)]
 #[IsDestructive]
 class UpdateRequestTool extends WriteTool

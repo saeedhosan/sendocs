@@ -63,12 +63,16 @@ it('saves nothing when an item is of another request', function (): void {
         ->and($other->fresh()->label)->toBe('Other');
 });
 
-it('changes nothing once the client has uploaded a file', function (): void {
-    uploadMcpDocument($this->request, 'Passport');
+it('changes nothing once the client link has been opened', function (): void {
+    $token = str_repeat('a', 43);
+    $this->request->update(['token_hash' => hash('sha256', $token)]);
+    $this->getJson('/api/v1/portal/'.$token)->assertOk();
+    // The portal call signs the owner out of this test.
+    $server = SendocsServer::actingAs(withMcpWriteScope($this->owner));
 
     foreach ([['title' => 'Visa'], ['items' => [['id' => $this->waiting->getKey(), 'label' => 'Pay slip']]]] as $change) {
-        $this->server->tool(UpdateRequestTool::class, ['requestId' => $this->request->getKey(), ...$change])
-            ->assertHasErrors(['The client has already uploaded a file, so this request can no longer be changed.']);
+        $server->tool(UpdateRequestTool::class, ['requestId' => $this->request->getKey(), ...$change])
+            ->assertHasErrors(['The client link has already been opened, so this request can no longer be changed.']);
     }
 
     expect($this->request->fresh()->title)->toBe('Tax')
