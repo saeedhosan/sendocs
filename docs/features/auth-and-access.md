@@ -352,7 +352,7 @@ Only the guard boundary is noted here; the endpoint itself is defined in secure-
 - Redemption is one conditional update: used_at IS NULL AND expires_at > now().
 - A replay loses the race and gets 410.
 - Issuing a new token for the same purpose deletes the previous one.
-- A successful reset or change revokes every other session for that owner, and disconnects their AI apps ([ai.md](../ai.md)).
+- A successful reset or change revokes every other session for that owner.
 - forgot-password returns the same 202 for known and unknown addresses.
 - It sends nothing when the address is unknown so it cannot enumerate accounts.
 - Sessions carry no trust level, so unverified owner can use the product immediately.
