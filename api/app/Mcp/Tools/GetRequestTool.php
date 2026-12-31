@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace App\Mcp\Tools;
 
 use App\DocumentRequests\Actions\ShowRequest;
-use App\DocumentRequests\Resources\RequestDetailResource;
 use App\Exceptions\ApiException;
+use App\Mcp\Tools\Concerns\DescribesRequest;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\JsonSchema\Types\Type;
 use Laravel\Mcp\Request;
@@ -22,6 +22,8 @@ use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 #[IsReadOnly]
 class GetRequestTool extends Tool
 {
+    use DescribesRequest;
+
     /**
      * Handle the tool request.
      */
@@ -30,15 +32,10 @@ class GetRequestTool extends Tool
         $input = $request->validate(['requestId' => ['required', 'uuid']]);
 
         try {
-            $detail = RequestDetailResource::make($show->handle($request->user(), $input['requestId']))->resolve();
+            return $this->describe($show->handle($request->user(), $input['requestId']));
         } catch (ApiException $apiException) {
             return Response::error($apiException->getMessage());
         }
-
-        // A signed download link would hand the file itself to the AI app.
-        data_forget($detail, 'items.*.document.downloadUrl');
-
-        return Response::structured($detail);
     }
 
     /**

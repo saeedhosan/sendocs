@@ -235,6 +235,7 @@ Expired or Revoked by Owner
 
 - Benefit: opening a link notifies nobody and sends nothing to third parties.
 - Cost: the owner cannot see whether the client opened it.
+- Exception: the first open time is stored with the request, only to warn before a rename ([document-requests.md](document-requests.md)). Sendocs does not show it, but that warning tells the owner that the link was opened.
 - Rejected tracking beacons because they would expose the URL externally.
 
 ## Security

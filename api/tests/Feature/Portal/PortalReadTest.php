@@ -53,6 +53,27 @@ test('returns the portal view for a valid token', function (): void {
     expect($request->token_hash)->toHaveLength(64);
 });
 
+test('records only the first time the link is opened', function (): void {
+    $this->freezeSecond();
+    [$request, $token] = portalRequestFixture(User::factory()->create());
+    $firstOpen         = now();
+
+    getPortal($token)->assertOk();
+    $this->travel(5)->minutes();
+    getPortal($token)->assertOk();
+
+    expect($request->fresh()->first_opened_at->equalTo($firstOpen))->toBeTrue();
+});
+
+test('does not record an open of a revoked link', function (): void {
+    [$request, $token] = portalRequestFixture(User::factory()->create());
+    $request->update(['revoked_at' => now()]);
+
+    getPortal($token)->assertStatus(410);
+
+    expect($request->fresh()->first_opened_at)->toBeNull();
+});
+
 test('returns the same 410 error for malformed unknown expired and revoked tokens', function (): void {
     [$request, $token] = portalRequestFixture(User::factory()->create());
 
