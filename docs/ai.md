@@ -3,30 +3,126 @@
 Sendocs uses AI to help owners understand and work with their documents. This document describes the current implementation and planned architecture. Planned capabilities are not implemented features.
 
 References:
-[Ask AI](ask-ai.md),
 [Technical Design](design.md),
 [Development](development.md),
 [TD-011](decisions.md#td-011---ai-service-and-embedding-storage)
 
 ## Scope
 
-- Current AI service and its boundaries.
+- Ask AI: ingestion, retrieval, answers, limits, and the AI service.
 - Planned orchestration, tools, and MCP integration.
 - AI-specific security and testing requirements.
 
-Ask AI endpoints, ingestion, retrieval, and UI are documented in [ask-ai.md](ask-ai.md). Authentication and authorization are documented in the relevant API documents.
+Authentication and authorization are documented in the relevant API documents.
 
-## Current Implementation
+## Ask AI
 
-[Ask AI](ask-ai.md) is the current AI feature:
+An owner opens a chat on one uploaded file and asks about it. The answer streams in, cites the file and page, and uses only that request's enabled files. When they do not hold the answer, the AI says so and asks what is meant.
 
-- The Backend authenticates the owner, checks document access and readiness, and enforces quotas and rate limits.
-- The browser calls the Backend. The Backend calls the internal TypeScript AI service over authenticated HTTP.
-- The AI service extracts content, creates embeddings, retrieves relevant chunks, and streams cited answers.
-- The Backend owns conversations, ingestion state, question counts, and the deletion outbox.
-- The AI service owns chunks, embeddings, deletion records, and AI usage events.
+- The Backend authenticates the owner, checks access and readiness, enforces quotas and rate limits, and owns conversations and ingestion state.
+- The AI service reads files, creates embeddings, searches, and streams cited answers.
+- The browser calls only the Backend. The client portal has no trace of the feature.
+- The model has no tools. For questions about the files themselves, the Backend sends the request's file list (label, name, type, size, upload time, status) with the question.
 
-The current system has no general tool execution. Questions about the files themselves need no tool: the Backend sends the request's file list with the question (see [ask-ai.md](ask-ai.md)).
+Columns are defined by the migrations in `api/` and `ai/`, and the public endpoints by [the OpenAPI contract](../api/docs/openapi/ask-ai.yml). Monthly questions per plan are in [subscription.md](subscription.md).
+
+### Enabling and Ingestion
+
+- **Opt-in per file:** nothing is sent to the AI service until the owner asks the first question about a file, or allows an AI app to read it over MCP. A `document_ingestions` row is that opt-in; no row means the file must never be sent.
+- **Status:** `pending`, `processing`, `ready`, `failed`, `unsupported`, or `stale`, shown as `qaStatus`. `failed` means the service or provider was down; `unsupported` means the file has no readable text or breaks a limit.
+- **Transfer:** a job on the `ai` queue sends the file itself in the request body. The AI service never fetches a URL and has no storage access.
+- **Generations:** each dispatch raises `generation`, and an older run never overwrites a newer one. Jobs hold a 15-minute lease; timeouts must stay in the order ingest call 240 s, job 260 s, queue `retry_after` 300 s.
+- **Retries:** 3 attempts, 30 s and then 2 min apart, then `failed`. An owner can retry a file once a minute and 3 times a day. Texts already read are kept, encrypted, so a retry does not pay for a scan twice.
+- **Extraction:** PDF by page, DOCX and TXT as text, XLSX and CSV as rows. Chunks are about 800 tokens with 100 overlap and never cross a page.
+- **Scans and photos:** JPEG, PNG, and PDFs with no text at all are read by the chat model, so its provider must accept files. Limits: 20 pages, 14 MB, 16,000 output tokens, 90 s. A PDF with some text keeps only that text.
+- **Parsing limits:** 300 PDF pages, 2 million characters, and 50 MB, 5,000 entries, and a 100x ratio for zipped formats. The detected type must match the declared one. PDF, DOCX, and XLSX are parsed in a child process with no secrets, 512 MB memory, and 60 s.
+
+| Command (`php artisan`) | Purpose |
+| --- | --- |
+| `ai:ingestions:status {document?}` | Counts by status and error, or one file's stages. |
+| `ai:ingestions:retry --failed` | Gives up to 100 failed files new attempts. |
+| `ai:ingestions:reconcile` | Hourly: marks `ready` files the AI service no longer holds as `stale`; the next question prepares them again. |
+| `ai:index:status`, `ai:index:migrate`, `ai:index:prune {version}` | Show, run (every minute), and clean up an index migration. |
+
+### Retrieval
+
+- Every search filters by owner, request, and the `ready` document ids the Backend sends. `ChunkStore` is the only code that queries chunks.
+- **Hybrid search:** cosine similarity and PostgreSQL full-text search each give their best 20 chunks, reciprocal-rank fusion (`weight / (60 + rank)`) merges them, and the top 8 go to the model.
+- A chunk holding the question's exact value, such as `INV-105` or `2026-03-15`, ranks first, so a near miss never outranks it.
+- A follow-up is searched alone and together with the two questions before it, so "and in May?" finds the right page.
+- With one file, its first chunk and best matches are always sent. With several, weak matches are dropped (`AI_MIN_SIMILARITY`, default 0.70, and `AI_MIN_LEXICAL_MATCH`); none left means "not found".
+- `AI_RETRIEVAL_*` settings tune this; `AI_RETRIEVAL_MODE=vector` turns full-text search off.
+- **`pgvector` is optional** and only makes long files faster. Turn it on with `CREATE EXTENSION vector;` in the AI database as a superuser and off with `DROP EXTENSION vector;`; neither needs a migration or restart. There is no approximate index: search never crosses requests, so comparing every chunk is exact and small.
+
+**Changing the embedding model.** The provider, model, vector length, and `chunks.version` together form an index version. Changing one builds a new version beside the active one, which keeps serving until every `ready` file has moved, then the switch is atomic. Keep the old provider's key until then. Text already stored is re-embedded without sending the file again. Retired versions stay, so switching back is cheap, until `ai:index:prune` removes them.
+
+### Answers and Conversations
+
+- The model may use only the numbered excerpts and must cite each sentence as `[n]`. A sentence without a valid citation is dropped before it is shown; with none left, the answer is `found: false`. The one exception is a last line naming what the file does not cover.
+- This proves that the source exists, not that it says the same thing.
+- A `found: false` answer can carry a `message` of up to 1,000 characters: what is missing, what is meant, or an answer about the file list. It must not guess or cite.
+- Questions are 1 to 500 characters and answers at most 800 output tokens.
+- **Stream:** Server-Sent Events `stage`, `citation`, `token`, then `done` or `error`. Errors before the first byte use the normal envelope.
+- **Conversation:** one per file, stored encrypted in `assistant_messages` and deleted with the file or by "Clear chat". The last 30 completed exchanges are sent with a question, cut to the newest 6,000 tokens. A question without an `itemId` is not saved.
+- **Quota:** a question is reserved under a lock before the AI call and counts only when the answer completes. Failed or closed answers give it back, and clearing a chat does not. An `Idempotency-Key` stops a question from being sent twice.
+
+### Costs and Models
+
+- Daily budgets stop new questions and files at $1 per owner and $10 in total, until midnight UTC (`429 ai_budget_exceeded`). Simultaneous work can pass them slightly.
+- Questions are limited to 10 per minute per owner. A model without a price in `ai/config/ai.ts` or `AI_MODEL_PRICES` is refused.
+- `AI_PROVIDER` writes answers and `AI_EMBEDDING_PROVIDER` embeds; `AI_CHAT_MODEL`, `AI_EMBEDDING_MODEL`, and `AI_EMBEDDING_DIMS` override the defaults. Anthropic, xAI, Groq, and DeepSeek serve chat only. Keys live only in the AI service.
+- Each provider call writes one `ai_usage_events` row with tokens, cost, latency, and status, never content.
+- `AI_SANDBOX=true` skips the monthly quota, only when `APP_ENV=local`.
+
+### Stored Data
+
+- Chunk text is encrypted with AES-256-GCM and bound to its owner and document. Search words are stored only as keyed hashes per owner. Embeddings stay as plain numbers, which can hint at meaning.
+- Back up `AI_ENCRYPTION_KEY` with the AI database: without it, chunks cannot be read and files must be ingested again. When `APP_KEY` changes, keep the old one in `APP_PREVIOUS_KEYS`, or saved chats become unreadable.
+- Deleting a file, request, or account writes an `ai_deletion_outbox` row in the same transaction; the scheduler calls the AI service every minute until it confirms. Pending deletes are never searched.
+
+### Internal Service API
+
+Called only by the Backend, with `Authorization: Bearer <AI_SERVICE_TOKEN>`. The service has no published port and no proxy route.
+
+| Endpoint | Purpose |
+| --- | --- |
+| `POST /v1/ingest` | Read, chunk, embed, and store one file, sent as the body. |
+| `POST /v1/reembed` | Embed stored text into another index version; `file_needed` if it holds none. |
+| `POST /v1/answer` | Stream a cited answer. |
+| `POST /v1/documents/text` | Return a file's stored text, 10 chunks a call. |
+| `POST /v1/documents/missing` | Which of up to 500 ids the active index lacks. |
+| `GET /v1/documents/{id}/ingestions` | Stages, durations, and errors. |
+| `DELETE /v1/documents/{id}`, `/v1/requests/{id}`, `/v1/owners/{id}` | Delete stored data; safe to repeat. |
+| `GET /v1/index`, `POST /v1/index/activate`, `POST /v1/index/prune` | Manage index versions. |
+| `GET /health` | Health check, without the token. |
+
+### Attacks and Defenses
+
+| Threat | Defense |
+| --- | --- |
+| Prompt injection in a file, name, or earlier answer | Passed as escaped, quoted data; fixed system prompt; no tools. |
+| Leaking the prompt or keys | Keys and ids are never given to the model; sentences without a valid citation are dropped. |
+| Reading another owner's files | Owner from the session, ids from the Backend, and an owner filter in the AI service. |
+| Forged citations | Unknown numbers are dropped, and the Backend rebuilds citations from its own rows. |
+| Unsafe output | Shown as escaped plain text, without links or HTML. |
+
+These reduce the risk but do not remove it: a file can still mislead answers about its own request.
+
+### Evaluation
+
+The cases in `ai/eval/cases.json` measure retrieval, citations, answers, and security. Minimums are in `ai/eval/baseline.json`, and a security failure always fails the run. Reports go to `ai/eval/reports/`.
+
+- `bun run eval` uses mock models, runs on every PR, and checks the application, not a model's quality.
+- `bun run eval:live` uses the configured models, costs money, and stops at `--max-cost` (default $0.50). To judge a model or prompt change, run it before, and after with `--compare=<report.json>`. The live minimums are starting points, set before any real run.
+- `bun run bench:retrieval` compares hybrid and vector search. With mock embeddings (Dec 30, 2026), hybrid found 100% of the answerable cases and vector search alone 93.3%.
+- Never write expected answers or change the baseline from model output. Raise `version` with every change to a case.
+
+### Why It Works This Way
+
+- **Prepared on the first question,** not on upload: no cost and no data sent for files nobody asks about. The first answer waits longer.
+- **Separate service and database:** slow AI calls stay off the API, and each service owns its data ([TD-011](decisions.md#td-011---ai-service-and-embedding-storage)). Deletes need an outbox.
+- **PostgreSQL for all search:** a separate vector or search engine would split isolation and deletion over two systems.
+- **Simple daily budgets:** one query on usage data. Reserving each call's cost first was dropped as too complex.
 
 ## Architecture
 
@@ -120,7 +216,7 @@ The Backend serves MCP at `/mcp` with the official `laravel/mcp` package, over H
 - Each question is stored in `mcp_file_questions`, expires after 10 minutes, and works once, for the same owner, app, and file.
 - Using a question and saving its permission happen in one transaction that locks the owner's row. Disconnecting the app takes the same lock and removes its permissions and open questions, so a removed permission never comes back.
 - Deleting the document, request, app, or account removes both by cascade. A file uploaded again is a new document and asks again.
-- The text is what Ask AI extracted ([ask-ai.md](ask-ai.md)). A file that is not prepared yet is prepared after the owner allows it, which also turns on Ask AI for it; meanwhile the tool says to try again. Long files come in parts, with an encrypted `nextCursor` tied to the app and file.
+- The text is what Ask AI extracted ([Ask AI](#ask-ai)). A file that is not prepared yet is prepared after the owner allows it, which also turns on Ask AI for it; meanwhile the tool says to try again. Long files come in parts, with an encrypted `nextCursor` tied to the app and file.
 - The text is in its own `fileText` field, beside a notice that a client wrote it. This does not stop every injection: an app with other tools, such as email, could still be tricked into sharing the text, and the approval page says so.
 - Limits per owner: 30 reads per minute and 20 questions per hour. Reads use no Ask AI question.
 - Each question, answer, and read is logged with the owner, app, and document ids, never the text.
@@ -166,7 +262,7 @@ The outbound client is not implemented.
 | Chunks, embeddings, deletion records, and AI usage | AI database |
 | File contents | Private object storage |
 
-The AI service receives trusted resource scope and short-lived file URLs for authorized ingestion. It must not store storage keys or decide document access.
+The AI service receives trusted resource scope and the file itself for authorized ingestion. It must not store storage keys or decide document access.
 
 Treat model output, document content, and external tool results as untrusted. Validate inputs, enforce ownership in the service that owns each resource, apply least privilege and execution limits, and fail closed when authorization cannot be verified. Never log prompts, document contents, credentials, or signed URLs.
 

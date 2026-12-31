@@ -439,7 +439,7 @@ Response
 - **Owner auth** - server-managed secure session cookie plus a CSRF token, same origin.
 - **Client auth** - no auth; the magic link in the URL path authenticates each request.
 - **Boundary** - auth sessions and magic links are separate; each reaches its own data.
-- **AI boundary** - the browser talks only to Laravel. Laravel calls the internal AI service over authenticated HTTP; neither service reads the other's database. See [Ask AI](ask-ai.md) and [AI architecture](ai.md).
+- **AI boundary** - the browser talks only to Laravel. Laravel calls the internal AI service over authenticated HTTP; neither service reads the other's database. See [AI architecture](ai.md).
 
 ### Request Lifecycle
 
