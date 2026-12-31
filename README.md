@@ -25,6 +25,7 @@ This system does one job, one request, one link, one place for the files, with e
 4. The API validates each file, stores it privately, and saves metadata in the database.
 5. The owner sees progress and downloads files through short-lived signed URLs.
 6. The owner can ask AI about an uploaded file and get an answer that cites its source.
+7. The owner can connect an AI app over MCP to manage requests and read the files they allow.
 
 ## Live Preview
 
