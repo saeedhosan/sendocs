@@ -15,8 +15,8 @@ beforeEach(function (): void {
 it('offers only read-only tools without the write scope', function (): void {
     $tools = postMcp('tools/list', token: $this->token)->assertOk()->json('result.tools');
 
-    expect(array_column($tools, 'name'))->toBe(['requests_list', 'requests_get'])
-        ->and(array_column(array_column($tools, 'annotations'), 'readOnlyHint'))->toBe([true, true]);
+    expect(array_column($tools, 'name'))->toBe(['requests_list', 'requests_get', 'documents_list_files'])
+        ->and(array_column(array_column($tools, 'annotations'), 'readOnlyHint'))->toBe([true, true, true]);
 });
 
 it('labels the tools that change data, so AI apps can ask first', function (): void {
@@ -33,6 +33,7 @@ it('labels the tools that change data, so AI apps can ask first', function (): v
         'requests_update'       => [false, true],
         'requests_revoke'       => [false, true],
         'requests_delete'       => [false, true],
+        'documents_list_files'  => [true, null],
         'documents_get_file'    => [true, false],
         'account_get_profile'   => [true, null],
         'account_get_billing'   => [true, null],

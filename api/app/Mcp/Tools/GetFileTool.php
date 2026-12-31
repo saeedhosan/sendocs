@@ -11,7 +11,6 @@ use App\Mcp\Tools\Concerns\AsksOwner;
 use App\Mcp\Tools\Concerns\ConfirmationForm;
 use App\Models\Document;
 use App\Models\User;
-use Illuminate\Contracts\Database\Eloquent\Builder;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Http\Request as HttpRequest;
@@ -83,7 +82,7 @@ class GetFileTool extends Tool
         $appId    = $token->oauth_client_id;
         $document = Document::query()
             ->whereKey($input['documentId'])
-            ->whereHas('requestItem.request', fn (Builder $query): Builder => $query->where('owner_id', $owner->getKey()))
+            ->ownedBy($owner)
             ->first();
 
         if ($document === null) {
@@ -115,7 +114,7 @@ class GetFileTool extends Tool
     public function schema(JsonSchema $schema): array
     {
         return [
-            'documentId'     => $schema->string()->required()->description('The id of an uploaded document, from requests_get.'),
+            'documentId'     => $schema->string()->required()->description('The id of an uploaded document, from documents_list_files or requests_get.'),
             'cursor'         => $schema->string()->description('The nextCursor of the call before, to read on in a long file.'),
             'confirmationId' => $schema->string()->description('The id from the warning. Send it only after the owner was asked and agreed that you may read this file.'),
         ];
