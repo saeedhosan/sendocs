@@ -8,7 +8,7 @@ This system does one job, one request, one link, one place for the files, with e
 
 ## Core features
 
-- **AI Features:** chat with an uploaded file and get answers that cite their source, or connect Claude, ChatGPT, or another AI app over [MCP](https://sendocs.app/docs/mcp) to manage requests and read files with your permission.
+- **AI Features:** RAG chat with uploaded files, and an MCP server with tools for any MCP client.
 - **Auth and Access:** authentication and access control for owner accounts.
 - **Owner Dashboard:** list requests, view progress, revoke links, download files.
 - **Document Requests:** Pro and Max receive monthly request quotas; Free available.
