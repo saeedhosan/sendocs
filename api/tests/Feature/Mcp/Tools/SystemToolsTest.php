@@ -38,6 +38,8 @@ it('finds the answer in the FAQ', function (string $query, string $question): vo
         ->assertStructuredContentPath('results.0.question', $question);
 })->with([
     ['how long do links stay active', 'How long does a client link stay active?'],
+    ['client link expiry', 'How long does a client link stay active?'],
+    ['When does my link expire?', 'How long does a client link stay active?'],
     ['Which files can be uploaded?', 'Which files can clients upload?'],
     ['cancel free plan', 'Is there a free plan, and can I cancel anytime?'],
 ]);
