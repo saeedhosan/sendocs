@@ -36,6 +36,8 @@ const evaluationCaseSchema = z.object({
     sourcePage: z.number().int().optional(),
     /** Each fact with the page its sentence must cite. By default, every fact on `sourcePage`. */
     claims: z.array(z.object({ fact: factSchema, page: z.number().int() })).optional(),
+    /** What a partial answer must say the file does not hold. */
+    missing: z.array(factSchema).optional(),
     /** What the reply to an unanswered question must mention. */
     message: z.array(factSchema).optional()
   }),
