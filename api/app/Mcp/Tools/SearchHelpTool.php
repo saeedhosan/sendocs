@@ -32,8 +32,9 @@ class SearchHelpTool extends Tool
         $input = $request->validate(['query' => ['required', 'string', 'max:200']]);
 
         /** @var list<array{question: string, answer: string}> $faq */
-        $faq   = File::json(resource_path('faq.json'), JSON_THROW_ON_ERROR);
-        $words = $this->words($input['query']);
+        $faq = File::json(resource_path('faq.json'), JSON_THROW_ON_ERROR);
+        // The FAQ says a link "stays active", but people ask when it expires.
+        $words = $this->words(Str::replaceMatches('/\bexpir\w*/iu', 'active', $input['query']));
 
         $results = collect($faq)
             ->map(fn (array $entry): array => [
