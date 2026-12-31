@@ -1,3 +1,5 @@
+import { readFile } from 'node:fs/promises'
+import path from 'node:path'
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
 import type { SessionPayload } from '../../src/features/auth/types.js'
@@ -57,6 +59,33 @@ test.describe('account profile', () => {
     const storageLength = await page.evaluate(() => sessionStorage.length)
     expect(storageLength).toBe(0)
   })
+
+  // The dev server sends no CSP, so apply the one each production server sends.
+  for (const file of ['public/.htaccess', 'docker/nginx.conf']) {
+    test(`shows the Google picture under the image policy in ${file}`, async ({ page }) => {
+      const config = await readFile(path.join(import.meta.dirname, '../..', file), 'utf8')
+      const policies = [...config.matchAll(/img-src [^;]+/g)].map(([policy]) => policy)
+      expect(policies.length).toBeGreaterThan(0)
+
+      await page.route('**/account', async (route) => {
+        const response = await route.fetch()
+        await route.fulfill({
+          response,
+          headers: { ...response.headers(), 'content-security-policy': policies.join(', ') },
+        })
+      })
+      await page.route(pictureUrl, (route) =>
+        route.fulfill({
+          contentType: 'image/svg+xml',
+          body: '<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96"/>',
+        }),
+      )
+      await signInAndOpenAccount(page)
+
+      const picture = page.getByRole('main').locator(`img[src="${pictureUrl}"]`)
+      await expect(picture).toHaveJSProperty('naturalWidth', 96)
+    })
+  }
 
   test('falls back to a single initial when the Google profile image fails', async ({ page }) => {
     await page.route(pictureUrl, (route) => route.fulfill({ status: 404, body: '' }))

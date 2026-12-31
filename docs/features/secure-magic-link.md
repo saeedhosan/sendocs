@@ -119,7 +119,7 @@ Expired or Revoked by Owner
 
 - The token is in the path; the entire URL is secret.
 - Access logs redact the token segment.
-- Portal responses require no-referrer and a strict CSP with no external sources.
+- Portal responses require no-referrer and a strict CSP. The app is one static shell, so the portal shares its single external source: the Google profile picture host. The portal never loads an image from it.
 - Browser history and the client's machine can still retain the URL.
 
 **No Ambient Credential**
@@ -262,7 +262,7 @@ Expired or Revoked by Owner
 
 - no-referrer and strict CSP are mandatory.
 - No analytics, trackers, or third-party assets.
-- CSP blocks inline scripts and external sources.
+- CSP blocks inline scripts and external sources, except that image host.
 - Chat apps may still fetch pasted links.
 
 **Transport**
