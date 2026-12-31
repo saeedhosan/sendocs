@@ -6,7 +6,7 @@ import { termsOfService } from '../../../src/features/landing/content/termsOfSer
 describe('legal content', () => {
   it('transcribes every privacy section with non-empty content', () => {
     expect(privacyPolicy.title).toBe('Privacy Policy')
-    expect(privacyPolicy.sections).toHaveLength(9)
+    expect(privacyPolicy.sections).toHaveLength(10)
 
     for (const section of privacyPolicy.sections) {
       expect(section.heading).not.toBe('')
