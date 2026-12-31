@@ -131,6 +131,13 @@ export const router = createBrowserRouter([
             ),
           },
           {
+            path: 'connect-app',
+            lazy: lazyPage(
+              () => import('../features/account/pages/ConnectAppPage'),
+              'ConnectAppPage',
+            ),
+          },
+          {
             path: 'settings/delete',
             lazy: lazyPage(
               () => import('../features/auth/pages/DeleteAccountPage'),

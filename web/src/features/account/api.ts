@@ -1,5 +1,5 @@
 import { apiRequest } from '@/lib/api/client'
-import type { AccountUsage, PaidPlanId } from './types'
+import type { AccountUsage, AppAuthorization, PaidPlanId } from './types'
 
 export const accountApi = {
   usage(signal?: AbortSignal): Promise<AccountUsage> {
@@ -15,5 +15,15 @@ export const billingApi = {
   /** Stripe's Customer Portal, where a paying owner changes plan, cancels, or resumes. */
   openPortal(): Promise<{ url: string }> {
     return apiRequest<{ url: string }>('/billing/portal', { method: 'POST' })
+  },
+}
+
+/** `search` is the query string an AI app opened the approval page with. */
+export const connectedAppsApi = {
+  authorization(search: string, signal?: AbortSignal): Promise<AppAuthorization> {
+    return apiRequest<AppAuthorization>(`/mcp/authorization${search}`, { signal })
+  },
+  answer(search: string, approved: boolean): Promise<{ redirectUrl: string }> {
+    return apiRequest<{ redirectUrl: string }>(`/mcp/authorization${search}`, { method: 'POST', body: { approved } })
   },
 }
