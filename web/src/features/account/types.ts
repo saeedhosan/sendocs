@@ -35,3 +35,10 @@ export type AppAuthorization = {
   appName: string
   redirectUri: string
 }
+
+/** An AI app the owner has given access to. Its name is self-chosen. */
+export type ConnectedApp = {
+  id: string
+  name: string
+  lastActiveAt: string
+}

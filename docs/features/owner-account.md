@@ -10,6 +10,7 @@ Authenticated users get one Account page to view and update their application-ow
 - Users can update their display name, except email address.
 - Google users see their provider picture URL, resolved from the linked identity on every session.
 - Users without a usable provider picture get a generated avatar using the first character of their display name.
+- Owners can see their connected AI apps and disconnect each one ([ai.md](../ai.md)).
 - Account settings navigation is grouped in a card alongside the profile card.
 
 ### Out of Scope

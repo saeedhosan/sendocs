@@ -92,7 +92,8 @@ export function ConnectAppPage() {
       </ul>
 
       <p className="mt-6 text-sm text-muted-foreground">
-        Sendocs has not checked this app. Only allow it if you started this from an app you trust.
+        Sendocs has not checked this app. Only allow it if you started this from an app you trust. You
+        can disconnect it later under Connected apps in your account settings.
       </p>
 
       {answerError === null ? null : (
