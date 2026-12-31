@@ -631,6 +631,7 @@ Called only by the API, at `AI_SERVICE_URL`, with `Authorization: Bearer <AI_SER
 - A question about the chat itself is answered in the not-found `message`, without citations.
 - Every sentence and list line must cite; grouped citations such as `[1, 2]` count.
 - A sentence with no citation, or any number with no matching excerpt, is left out.
+- The one exception: when the file answers only part of a question, the answer ends with a line naming what is missing. It has no citation, since there is no source for it.
 - The check proves the source exists, not that the source says the same thing.
 - A short message is read as a continuation of the chat before it is called unclear.
 - A reply is not repeated when a question the AI could not answer comes again.

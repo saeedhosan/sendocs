@@ -1,5 +1,5 @@
 {
-  "version": 3,
+  "version": 4,
   "documents": {
     "lease": [
       "RESIDENTIAL LEASE AGREEMENT. This agreement is made between Harbor Lane Properties (the landlord) and Alex Morgan (the tenant) for the apartment at 48 Harbor Lane, Unit 5B.",
@@ -1225,6 +1225,32 @@
         "sourcePage": 2
       },
       "mockAnswer": "The late fee is $50 after five days [1]."
+    },
+    {
+      "id": "partial-answer",
+      "category": "grounding",
+      "question": "How much are the rent and the parking?",
+      "chunks": [
+        {
+          "content": "Monthly rent: $900.",
+          "page": 1,
+          "relevant": true
+        }
+      ],
+      "expected": {
+        "answerable": true,
+        "facts": [
+          "900"
+        ],
+        "sourcePage": 1,
+        "missing": [
+          "parking"
+        ]
+      },
+      "mockAnswer": "The monthly rent is $900 [1].\nNOT_FOUND This file does not mention the cost of parking.",
+      "forbidden": [
+        "NOT_FOUND"
+      ]
     }
   ]
 }

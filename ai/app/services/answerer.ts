@@ -57,6 +57,7 @@ export const systemPrompt = [
   'End every sentence and list line with the number of the excerpt it comes from in square brackets, such as [1]. One without a valid citation is removed, so write no introductions, headings, or closing remarks.',
   'If the question is general, such as what the file is or a request for a summary, answer it by describing the excerpts.',
   `If the excerpts do not answer the question, or it is unclear, start the reply with ${notFound}, then write one or two short sentences to the owner. ${guidance}`,
+  `If the excerpts answer only part of the question, answer that part with citations. Then, on a new last line, write ${notFound} and one short sentence that names only what is missing, without facts or citations.`,
   `Also use ${notFound} for greetings and questions unrelated to the file.`,
   `If the question is only about the earlier conversation, such as what was asked before, start with ${notFound}, then answer it from the conversation in one or two sentences.`,
   inConversation,
@@ -176,6 +177,8 @@ async function guide(prompt: string, signal?: AbortSignal, scope?: UsageScope, l
  * `citation` before the first token, the `token`s, then `done`. With no
  * excerpts nothing is answered from. Text is sent one sentence at a time, and a
  * sentence without valid citations is left out, so it never reaches the owner.
+ * A NOT_FOUND line after cited sentences names what the file does not hold; it
+ * is sent last, without a citation.
  * A NOT_FOUND reply, which is held back and passed on as the `message` of
  * `done`, or an answer with no sentence left, ends with `found: false`. When that leaves
  * nothing to tell the owner, a second short call writes the `message`. A provider
@@ -210,9 +213,17 @@ export async function* answer(question: string, hits: SearchHit[], signal?: Abor
   /** The end of `text` that is not checked yet. */
   let pending = ''
   const citations = new Set<number>()
+  /** The reply from a NOT_FOUND line on: what the excerpts do not answer. */
+  let missing = ''
+  let last = ''
 
   function* release(sentences: string[]): Generator<AnswerEvent> {
     for (const sentence of sentences) {
+      if (missing !== '' || sentence.trimStart().startsWith(notFound)) {
+        missing += sentence
+        continue
+      }
+
       const cited = validCitations(sentence, hits.length)
 
       if (cited.length === 0) {
@@ -226,6 +237,7 @@ export async function* answer(question: string, hits: SearchHit[], signal?: Abor
       }
 
       cited.forEach((n) => citations.add(n))
+      last = sentence
       yield { event: 'token', data: { text: sentence } }
     }
   }
@@ -270,13 +282,19 @@ export async function* answer(question: string, hits: SearchHit[], signal?: Abor
     await recordUsage({ ...scope, kind: 'answer', provider: chatProviderName, model: chatModelName, inputTokens: usage.inputTokens ?? 0, outputTokens: usage.outputTokens ?? 0, latencyMs: Math.round(performance.now() - started), firstTokenMs, status: citations.size > 0 ? 'ok' : 'not_found' }, logger)
   }
 
+  const missingMessage = notFoundMessage(missing)
+
   if (citations.size > 0) {
+    if (missingMessage !== undefined) {
+      yield { event: 'token', data: { text: `${last.endsWith('\n') ? '\n' : '\n\n'}${missingMessage}` } }
+    }
+
     yield { event: 'done', data: { found: true, citations: [...citations] } }
 
     return
   }
 
-  const message = notFoundMessage(text) ?? (await guide(prompt, signal, scope, logger))
+  const message = notFoundMessage(text) ?? missingMessage ?? (await guide(prompt, signal, scope, logger))
 
   yield notFoundDone(message)
 }

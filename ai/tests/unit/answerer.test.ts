@@ -302,3 +302,31 @@ describe('answers about the files themselves', () => {
     expect(JSON.stringify(chat.doGenerateCalls[0]?.prompt)).toContain('invoice.pdf')
   })
 })
+
+describe('answers to only part of a question', () => {
+  afterEach(() => {
+    useModels()
+  })
+
+  it.each([
+    ['on a new line', 'Rent is due on the 1st [1].\n'],
+    ['on the same line', 'Rent is due on the 1st [1]. '],
+  ])('says last what the file does not hold, without a citation, %s', async (_name, cited) => {
+    useChat(`${cited}NOT_FOUND This file does not mention parking [2].`.split(/(?=.)/u))
+
+    const events = await collect('When is rent due, and where do I park?')
+
+    expect(tokens(events)).toMatch(/^Rent is due on the 1st \[1\]\. ?\n\nThis file does not mention parking\.$/)
+    expect(events.at(-1)).toEqual({ event: 'done', data: { found: true, citations: [1] } })
+  })
+
+  it('uses that line as the message when no sentence is cited', async () => {
+    const chat = useChat(['Rent is due.\nNOT_FOUND This file does not mention parking.'])
+
+    expect((await collect('Where do I park?')).at(-1)).toEqual({
+      event: 'done',
+      data: { found: false, citations: [], message: 'This file does not mention parking.' },
+    })
+    expect(chat.doGenerateCalls).toHaveLength(0)
+  })
+})

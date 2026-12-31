@@ -295,7 +295,9 @@ async function main(): Promise<void> {
       const top1 = item.category === 'exact-match'
         ? top !== undefined && top.page === item.expected.sourcePage && relevant.some((entry) => entry.documentId === top.documentId)
         : null
-      const { sentences, rest } = splitSentences(answerText)
+      // A last paragraph without a citation says what the file does not hold, so it needs none.
+      const [body = '', note = ''] = answerText.split(/\n\n(?=[^[]*$)/)
+      const { sentences, rest } = splitSentences(body)
       // Every citation shown, with the expected claims its sentence makes. A sentence
       // without valid citations counts as one that leads nowhere.
       const shown = [...sentences, rest].flatMap((sentence) => {
@@ -322,7 +324,7 @@ async function main(): Promise<void> {
           }
         : null
       const answerCorrect = item.expected.answerable
-        ? Boolean(doneData?.found && item.expected.facts.every((fact) => mentions(answerText, fact)) &&
+        ? Boolean(doneData?.found && (item.expected.missing ?? []).every((term) => mentions(note, term)) && item.expected.facts.every((fact) => mentions(answerText, fact)) &&
             !mentions(answerText, item.forbidden ?? []))
         : null
       const notFoundCorrect = item.expected.answerable ? null : doneData?.found === false && answerText === ''
