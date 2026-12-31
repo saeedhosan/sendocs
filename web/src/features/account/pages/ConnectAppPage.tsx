@@ -88,7 +88,15 @@ export function ConnectAppPage() {
 
       <ul className="mt-6 list-disc space-y-2 pl-5 text-sm text-foreground">
         <li>It can see your requests, and the names and details of uploaded files.</li>
-        <li>It cannot open files, or change or delete anything.</li>
+        {app.canWrite ? (
+          <>
+            <li>It can create, change, and permanently delete requests and their files.</li>
+            <li>It receives the private client link of each request it creates.</li>
+            <li>It cannot open files.</li>
+          </>
+        ) : (
+          <li>It cannot open files, or change or delete anything.</li>
+        )}
       </ul>
 
       <p className="mt-6 text-sm text-muted-foreground">

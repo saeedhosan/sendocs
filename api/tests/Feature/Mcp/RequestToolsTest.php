@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Models\DocumentRequest;
 use App\Models\User;
 use Database\Factories\DocumentRequestFactory;
 
@@ -11,12 +12,37 @@ beforeEach(function (): void {
     $this->token = mcpTokenFor($this->owner);
 });
 
-it('offers only read-only tools', function (): void {
+it('offers only read-only tools without the write scope', function (): void {
     $tools = postMcp('tools/list', token: $this->token)->assertOk()->json('result.tools');
 
     expect(array_column($tools, 'name'))->toBe(['requests_list', 'requests_get'])
         ->and(array_column(array_column($tools, 'annotations'), 'readOnlyHint'))->toBe([true, true]);
 });
+
+it('labels the tools that change data, so AI apps can ask first', function (): void {
+    $tools = postMcp('tools/list', token: mcpTokenFor($this->owner, ['mcp:use', 'mcp:write']))->assertOk()->json('result.tools');
+    $hints = array_map(
+        fn (array $tool): array => [$tool['annotations']['readOnlyHint'], $tool['annotations']['destructiveHint'] ?? null],
+        array_column($tools, null, 'name'),
+    );
+
+    expect($hints)->toBe([
+        'requests_list'   => [true, null],
+        'requests_get'    => [true, null],
+        'requests_create' => [false, false],
+        'requests_delete' => [false, true],
+    ]);
+});
+
+it('refuses to change data without the write scope', function (string $tool): void {
+    $request   = DocumentRequestFactory::new()->for($this->owner, 'owner')->create();
+    $arguments = ['requestId' => $request->getKey(), 'title' => 'Tax', 'items' => [['label' => 'Passport']]];
+
+    postMcp('tools/call', ['name' => $tool, 'arguments' => $arguments], $this->token)
+        ->assertJsonPath('error.message', "Tool [{$tool}] not found.");
+
+    expect(DocumentRequest::query()->pluck('id')->all())->toBe([$request->getKey()]);
+})->with(['requests_create', 'requests_delete']);
 
 it('takes the owner from the token, not from the arguments', function (): void {
     $foreign = DocumentRequestFactory::new()->create();

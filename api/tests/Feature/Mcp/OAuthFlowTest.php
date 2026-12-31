@@ -44,12 +44,13 @@ function mcpAuthorizationQuery(string $clientId, array $overrides = []): string
 /**
  * Answer the approval page as the owner, and return the query sent to the app.
  *
+ * @param  array<string, string>  $query
  * @return array<string, string>
  */
-function answerMcpApp(string $clientId, bool $approved): array
+function answerMcpApp(string $clientId, bool $approved, array $query = []): array
 {
     $url = test()->postJson(
-        '/api/v1/mcp/authorization?'.mcpAuthorizationQuery($clientId),
+        '/api/v1/mcp/authorization?'.mcpAuthorizationQuery($clientId, $query),
         ['approved' => $approved],
         ['X-CSRF-Token' => billingCsrfFor(test()->owner)],
     )->assertOk()->json('redirectUrl');
@@ -70,13 +71,15 @@ function requestMcpToken(string $clientId, array $input): TestResponse
 
 /**
  * Exchange an approved code for tokens.
+ *
+ * @param  array<string, string>  $query
  */
-function connectMcpApp(string $clientId, ?string $verifier = null): TestResponse
+function connectMcpApp(string $clientId, ?string $verifier = null, array $query = []): TestResponse
 {
     return requestMcpToken($clientId, [
         'grant_type'    => 'authorization_code',
         'redirect_uri'  => MCP_CALLBACK,
-        'code'          => answerMcpApp($clientId, approved: true)['code'],
+        'code'          => answerMcpApp($clientId, approved: true, query: $query)['code'],
         'code_verifier' => $verifier ?? test()->verifier,
     ]);
 }
@@ -84,7 +87,10 @@ function connectMcpApp(string $clientId, ?string $verifier = null): TestResponse
 it('leads an unauthorized client to every endpoint it needs', function (): void {
     preg_match('/resource_metadata="([^"]+)"/', (string) postMcp('ping')->headers->get('WWW-Authenticate'), $matches);
 
-    $server = $this->getJson($matches[1])->assertOk()->json('authorization_servers.0');
+    $server = $this->getJson($matches[1])
+        ->assertOk()
+        ->assertJsonPath('scopes_supported', ['mcp:use', 'mcp:write'])
+        ->json('authorization_servers.0');
 
     $this->getJson($server.'/.well-known/oauth-authorization-server')
         ->assertOk()
@@ -93,6 +99,7 @@ it('leads an unauthorized client to every endpoint it needs', function (): void 
             'token_endpoint'                   => url('/oauth/token'),
             'registration_endpoint'            => url('/oauth/register'),
             'code_challenge_methods_supported' => ['S256'],
+            'scopes_supported'                 => ['mcp:use', 'mcp:write'],
         ]);
 });
 
@@ -105,11 +112,28 @@ it('connects an app from registration to a tool call', function (): void {
     billingCsrfFor($this->owner);
     $this->getJson('/api/v1/mcp/authorization?'.$query)
         ->assertOk()
-        ->assertExactJson(['appName' => 'AI app', 'redirectUri' => MCP_CALLBACK]);
+        ->assertExactJson(['appName' => 'AI app', 'redirectUri' => MCP_CALLBACK, 'canWrite' => false]);
 
     $tokens = connectMcpApp($clientId)->assertOk()->assertJsonPath('expires_in', 3600)->json();
 
     postMcp('tools/list', token: $tokens['access_token'])->assertOk();
+});
+
+it('lets an app change requests once the owner approves the write scope', function (): void {
+    $app   = registerMcpApp()->assertJsonPath('scope', 'mcp:use mcp:write')->json();
+    $scope = ['scope' => $app['scope']];
+
+    billingCsrfFor($this->owner);
+    $this->getJson('/api/v1/mcp/authorization?'.mcpAuthorizationQuery($app['client_id'], $scope))
+        ->assertOk()
+        ->assertJsonPath('canWrite', true);
+
+    $token = connectMcpApp($app['client_id'], query: $scope)->assertOk()->json('access_token');
+
+    postMcp('tools/call', [
+        'name'      => 'requests_create',
+        'arguments' => ['title' => 'Tax', 'items' => [['label' => 'Passport']]],
+    ], $token)->assertJsonPath('result.structuredContent.request.title', 'Tax');
 });
 
 it("returns the state with the owner's answer", function (bool $approved, string $key): void {

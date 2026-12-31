@@ -77,7 +77,7 @@ Backend owns tools that read or change Sendocs data. Tool arguments must never s
 
 These are planned capabilities, not existing public API endpoints. Lists and content must be bounded. File operations verify parent-document ownership and use supported upload and cleanup flows. Account tools are read-only. Feedback and issue submission validate input and follow the applicable write policy.
 
-Deletion and other consequential writes must remain unavailable through MCP until a server-enforced confirmation mechanism or verified client approval flow exists. A model tool call or OAuth consent is not confirmation of an individual action.
+Tools that change data need their own OAuth scope and are labelled as writes, so the AI app can ask the owner before each call. The server does not confirm single actions: the owner accepted on 2026-12-31 that only the AI app's own prompt stands before a deletion. A tool call or OAuth consent is not confirmation of an individual action.
 
 ### Knowledge and Models
 
@@ -96,6 +96,9 @@ The Backend serves MCP at `/mcp` with the official `laravel/mcp` package, over H
 - `MCP_ENABLED` turns it on. It is off by default, and then every MCP route answers `404`. [production.md](production.md#mcp-server) has the setup steps.
 - Every call needs an OAuth access token with the `mcp:use` scope. A missing, invalid, expired, or revoked token gets `401`, a token without the scope `403`. The owner cookie is not accepted.
 - Limit: 120 calls per minute per owner.
+- Tools that change data also need the `mcp:write` scope, which the approval page spells out. Without it an app neither sees nor can call them. An app connected before a scope was offered must connect again to get it.
+- `requests_create` follows the same validation, plan limits, and quota as the web app, and returns the client link once. The AI app therefore sees that link.
+- `requests_delete` deletes a request with its files, exactly as the web app does. It carries the destructive hint.
 - `requests_list` and `requests_get` return the owner's requests with item and file details, never a download link. They run the same owner-scoped queries as the web app, so another owner's request is reported as not found.
 - MCP tool names use underscores, because several AI providers reject the dots used in the planned names above.
 
@@ -119,7 +122,7 @@ Remote MCP clients need bearer-token authentication; the browser's same-origin c
 - The owner lists connected apps at `GET /api/v1/account/connected-apps` and disconnects one with `DELETE /api/v1/account/connected-apps/{appId}`. Both work while `MCP_ENABLED` is off, so access can always be removed. An app counts as connected while it holds a usable refresh token.
 - Changing or resetting the password keeps apps connected; the owner disconnects an app they no longer trust. Deleting an account deletes its tokens.
 
-Laravel MCP's documented Passport integration uses one `mcp:use` scope, not per-tool scopes. Sendocs policies must enforce resource-level permissions on every call. Token abilities, if used with Sanctum, are an additional restriction. Invalid, expired, revoked, or suspended-user credentials fail closed. Rate-limit dynamic client registration and validate redirect URIs.
+Laravel MCP's documented Passport integration uses one `mcp:use` scope, which Sendocs keeps for reading; `mcp:write` is added on top. Sendocs policies must enforce resource-level permissions on every call. Token abilities, if used with Sanctum, are an additional restriction. Invalid, expired, revoked, or suspended-user credentials fail closed. Rate-limit dynamic client registration and validate redirect URIs.
 
 **Outbound client**
 
@@ -158,13 +161,12 @@ Do not add another service or a general agent framework without a demonstrated n
 - **Integration:** authenticated Backend-to-AI requests, ingestion, retrieval, and deletion across service boundaries.
 - **Authorization:** cross-owner and cross-resource access is denied; missing or invalid context fails closed.
 - **MCP:** OAuth discovery and PKCE, token validation and revocation, registration rate limits, and policy enforcement.
-- **Writes:** destructive and consequential tools remain disabled until confirmation is enforced and tested.
+- **Writes:** tools that change data are refused without the write scope and carry the right hints.
 - **Privacy:** prompts, document contents, credentials, and signed URLs never appear in logs.
 
 ## Open Questions
 
 - Which model capabilities must all supported providers implement?
-- What server-enforced confirmation flow should protect consequential writes?
 - Which external MCP integrations justify an outbound client?
 
 Record lasting decisions in [decisions.md](decisions.md).

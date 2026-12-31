@@ -142,7 +142,7 @@ test('returns to an app connection after signing in', async ({ page }) => {
         200,
         route.request().method() === 'POST'
           ? { redirectUrl: appUrl }
-          : { appName: 'AI app', redirectUri: 'https://app.example/callback' },
+          : { appName: 'AI app', redirectUri: 'https://app.example/callback', canWrite: true },
       ),
     ),
   )
