@@ -15,7 +15,7 @@ class DocumentRequestSeeder extends Seeder
     use WithoutModelEvents;
 
     /**
-     * Give every user a few realistic document requests and print the client
+     * Give the demo user a few realistic document requests and print the client
      * portal link for each one.
      */
     public function run(MagicLinkService $links): void
@@ -27,25 +27,24 @@ class DocumentRequestSeeder extends Seeder
             'University admission',
         ];
 
+        $user        = User::query()->where('email', UserSeeder::DEMO_EMAIL)->firstOrFail();
         $portalLinks = [];
 
-        foreach (User::all() as $user) {
-            foreach ($titles as $title) {
-                $token = $links->generate();
+        foreach ($titles as $title) {
+            $token = $links->generate();
 
-                DocumentRequest::create([
-                    'owner_id'   => $user->getKey(),
-                    'title'      => $title,
-                    'token_hash' => $links->hash($token),
-                    'expires_at' => $links->expiry(),
-                ]);
+            DocumentRequest::create([
+                'owner_id'   => $user->getKey(),
+                'title'      => $title,
+                'token_hash' => $links->hash($token),
+                'expires_at' => $links->expiry(),
+            ]);
 
-                $portalLinks[] = [
-                    $user->email,
-                    $title,
-                    $links->link($token),
-                ];
-            }
+            $portalLinks[] = [
+                $user->email,
+                $title,
+                $links->link($token),
+            ];
         }
 
         $this->command->table(['Owner', 'Request', 'Portal link'], $portalLinks);

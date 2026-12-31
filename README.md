@@ -40,6 +40,8 @@ Email: alex@example.com
 Password: alex7890
 ```
 
+The demo account is shared and resets every night, so anything you add is deleted.
+
 Browse the application's interface in the [screenshots](./docs/screenshots/).
 
 ## Architecture

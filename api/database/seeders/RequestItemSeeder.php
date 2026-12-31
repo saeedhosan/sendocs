@@ -14,7 +14,7 @@ class RequestItemSeeder extends Seeder
     use WithoutModelEvents;
 
     /**
-     * Attach a few requested documents to every document request.
+     * Attach a few requested documents to each of the demo user's requests.
      */
     public function run(): void
     {
@@ -27,7 +27,12 @@ class RequestItemSeeder extends Seeder
             'Reference letter',
         ];
 
-        foreach (DocumentRequest::all() as $index => $request) {
+        $requests = DocumentRequest::query()
+            ->whereRelation('owner', 'email', UserSeeder::DEMO_EMAIL)
+            ->orderBy('id')
+            ->get();
+
+        foreach ($requests as $index => $request) {
             $items = array_slice($labels, $index % 4, 3);
 
             foreach ($items as $position => $label) {

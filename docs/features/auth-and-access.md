@@ -801,6 +801,12 @@ Only the guard boundary is noted here; the endpoint itself is defined in secure-
 - Stored-object cleanup is handled by the durable outbox documented in `document-requests.md`.
 - Failed cleanup remains queued and is retried by the scheduler; it does not reverse account deletion.
 
+**Demo Account**
+
+- `php artisan demo:reset` restores the shared demo login published in the README, and the scheduler runs it every night at 03:00 Asia/Dhaka.
+- It deletes the account with everything it owns and recreates it from the database seeders in one transaction, so a failed run keeps the old account.
+- It signs out every demo session and cancels any plan a tester started. No other account is touched.
+
 **Argon2id Work Factors**
 
 - Memory, time, and threads are placeholders, not measured targets.
