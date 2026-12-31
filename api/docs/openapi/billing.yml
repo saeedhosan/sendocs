@@ -54,9 +54,16 @@ paths:
         Returns a Stripe Customer Portal URL for the owner's Stripe customer.
         Plan changes, cancellation, resuming, payment methods, and invoices are
         handled there; the changes reach Sendocs as verified webhooks. Opening
-        the portal changes nothing.
+        the portal changes nothing. With `plan`, the page opens on Stripe's
+        confirmation of that change, or on the portal's home page when there is
+        nothing to confirm or Stripe refuses the change.
       security: [{ sessionCookie: [], csrfToken: [] }]
       x-rate-limit: { limit: 10, window: 60, key: user }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/OpenPortalInput" }
       responses:
         "200":
           description: The Stripe-hosted portal page (`https://billing.stripe.com/...`) to redirect to.
@@ -74,6 +81,7 @@ paths:
                 error:
                   code: no_subscription
                   message: You do not have a paid subscription.
+        "422": { $ref: "./components/responses.yml#/ValidationFailed" }
         "429": { $ref: "./components/responses.yml#/RateLimited" }
         "502": { $ref: "#/components/responses/BillingProviderError" }
         "503": { $ref: "#/components/responses/BillingUnavailable" }
@@ -153,6 +161,11 @@ components:
     StartCheckoutInput:
       type: object
       required: [plan]
+      properties:
+        plan: { type: string, enum: [pro, max] }
+
+    OpenPortalInput:
+      type: object
       properties:
         plan: { type: string, enum: [pro, max] }
 

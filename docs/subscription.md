@@ -246,10 +246,12 @@ Plan changes, cancellation, resuming, payment methods, and invoices are handled 
 
 **POST /api/v1/billing/portal**: Open the Customer Portal for the owner's Stripe customer.
 
-- **Payload:** None; requires owner session cookie and CSRF token.
+- **Payload:** Optional `{ plan }`, `pro` or `max`; requires owner session cookie and CSRF token.
 - **Success:** `200` with `{ url }`, the Stripe-hosted portal page to redirect to. It returns to `/account/billing`.
+- With `plan`, the page opens on Stripe's confirmation of that change. It opens on the portal's home page when there is nothing to confirm (same plan, canceling, or no active subscription) or Stripe refuses the change.
 - **Failure:** `401`: no valid owner session. `403`: CSRF token missing or invalid.
 - **Failure:** `409` `no_subscription`: the owner has never had a Stripe customer.
+- **Failure:** `422`: plan is not a paid plan.
 - **Failure:** `429`: more than 10 attempts per minute per owner.
 - **Failure:** `503` `billing_unavailable`: Stripe is not configured.
 - The returned `url` must be `https://billing.stripe.com/...` with no port or credentials; the API answers `502` `billing_provider_error` otherwise, and the web app checks it again before redirecting.
@@ -277,7 +279,7 @@ Plan changes, cancellation, resuming, payment methods, and invoices are handled 
 
 **Pricing**
 
-- **Actions:** Show Free, Pro, and Max prices and plan limits. A Free owner gets "Upgrade to Pro/Max", which opens Checkout. An active subscriber gets "Switch to Pro/Max", which opens the Customer Portal.
+- **Actions:** Show Free, Pro, and Max prices and plan limits. A Free owner gets "Upgrade to Pro/Max", which opens Checkout. An active subscriber gets "Switch to Pro/Max", which opens the Customer Portal on the page that confirms that change.
 - **States:** Current plan and plan comparison; no plan action while past due or canceling.
 
 **Checkout**

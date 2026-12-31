@@ -10,7 +10,7 @@ import { ApiError } from '@/lib/api/client'
 import { accountApi, billingApi } from '../api'
 import { AccountNavigation } from '../components/AccountNavigation'
 import { formatBytes, isStripePortalUrl, planName, PLANS } from '../lib/plans'
-import type { AccountUsage, PlanId } from '../types'
+import type { AccountUsage, PaidPlanId, PlanId } from '../types'
 
 type Status = 'loading' | 'error' | 'ready'
 
@@ -174,8 +174,8 @@ export function BillingPage() {
     [],
   )
 
-  function openPortal() {
-    redirectTo('portal', () => billingApi.openPortal(), isStripePortalUrl)
+  function openPortal(plan?: PaidPlanId) {
+    redirectTo('portal', () => billingApi.openPortal(plan), isStripePortalUrl)
   }
 
   function planAction(planId: PlanId, current: AccountUsage['subscription']) {
@@ -200,9 +200,9 @@ export function BillingPage() {
       return null
     }
 
-    // Plan changes happen in Stripe's Customer Portal.
+    // Stripe's Customer Portal confirms the change and takes the payment.
     return (
-      <Button className="mt-4 w-full" variant="outline" disabled={busy} onClick={openPortal}>
+      <Button className="mt-4 w-full" variant="outline" disabled={busy} onClick={() => openPortal(planId)}>
         {pending === 'portal' ? 'Opening billing…' : `Switch to ${planName(planId)}`}
       </Button>
     )
@@ -264,7 +264,7 @@ export function BillingPage() {
                     ? `Ends on ${formatDate(subscription.currentPeriodEnd)}.`
                     : `Renews on ${formatDate(subscription.currentPeriodEnd)}.`}
               </p>
-              <Button variant="outline" disabled={pending !== null} onClick={openPortal}>
+              <Button variant="outline" disabled={pending !== null} onClick={() => openPortal()}>
                 {pending === 'portal' ? 'Opening billing…' : 'Manage billing'}
               </Button>
             </div>
