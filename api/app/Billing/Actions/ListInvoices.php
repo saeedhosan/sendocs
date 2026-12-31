@@ -16,7 +16,7 @@ use Laravel\Cashier\Invoice;
  */
 final readonly class ListInvoices
 {
-    private const int LIMIT = 24;
+    private const int LIMIT = 10;
 
     public function __construct(
         private StripeErrorBoundary $stripe,
