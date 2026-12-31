@@ -56,6 +56,13 @@ it('refuses a token that cannot be used', function (Closure $token): void {
     },
 ]);
 
+it('answers 401 to a client that sends no Accept header', function (string $method, string $path): void {
+    $this->call($method, $path)->assertUnauthorized()->assertJsonPath('error.code', 'unauthenticated');
+})->with([
+    'MCP'       => ['POST', '/mcp'],
+    'owner API' => ['GET', '/api/v1/account/usage'],
+]);
+
 it('refuses a token without the MCP scope', function (): void {
     Passport::defaultScopes('');
 

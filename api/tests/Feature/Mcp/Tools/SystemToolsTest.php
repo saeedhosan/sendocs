@@ -7,6 +7,7 @@ use App\Contact\Notifications\ContactMessageReceived;
 use App\Mcp\Servers\SendocsServer;
 use App\Mcp\Tools\GetAboutTool;
 use App\Mcp\Tools\GetContactTool;
+use App\Mcp\Tools\SearchHelpTool;
 use App\Mcp\Tools\SendMessageTool;
 use App\Models\User;
 use Illuminate\Notifications\AnonymousNotifiable;
@@ -29,6 +30,22 @@ it('describes Sendocs and its plans', function (): void {
             'planLimits.free.0' => '5 requests in total',
             'links.privacy'     => 'https://sendocs.test/privacy',
         ]);
+});
+
+it('finds the answer in the FAQ', function (string $query, string $question): void {
+    $this->server->tool(SearchHelpTool::class, ['query' => $query])
+        ->assertName('system_search_help')
+        ->assertStructuredContentPath('results.0.question', $question);
+})->with([
+    ['how long do links stay active', 'How long does a client link stay active?'],
+    ['Which files can be uploaded?', 'Which files can clients upload?'],
+    ['cancel free plan', 'Is there a free plan, and can I cancel anytime?'],
+]);
+
+it('lists the questions when nothing matches', function (): void {
+    $this->server->tool(SearchHelpTool::class, ['query' => 'zebra'])
+        ->assertStructuredContentPath('results', [])
+        ->assertStructuredContentCount(10, 'questions');
 });
 
 it('says how to reach the team, without the inbox address', function (): void {

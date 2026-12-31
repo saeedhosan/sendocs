@@ -1,0 +1,42 @@
+[
+    {
+        "question": "Who is Sendocs for?",
+        "answer": "Professionals who collect documents from clients: accountants, consultants, freelancers, and lawyers. Instead of chasing files over email, you send one link and see what has arrived."
+    },
+    {
+        "question": "Do my clients need an account?",
+        "answer": "No. Clients open the link you share and upload each requested document from any device, without signing up or remembering a password."
+    },
+    {
+        "question": "How do I send a request to a client?",
+        "answer": "Create a request, list the documents you need with optional instructions, and copy the secure link it gives you. Share that link with your client by email, chat, or any channel you already use."
+    },
+    {
+        "question": "What if I lose the client link?",
+        "answer": "For security, the link is shown only once, when you create the request, and is never stored in readable form. If it is lost, revoke the old link and create a new request."
+    },
+    {
+        "question": "How long does a client link stay active?",
+        "answer": "You choose when you create the request: 24 hours, 3 days, 7 days, or 15 days. The default is 3 days. You can also revoke it at any time from your dashboard, and it stops working immediately."
+    },
+    {
+        "question": "Which files can clients upload?",
+        "answer": "PDF, JPEG, PNG, DOCX, XLSX, CSV, or TXT, one file per requested document. Every file is checked to make sure its contents match its type. The maximum file size depends on your plan; see pricing."
+    },
+    {
+        "question": "Can a client replace a file they uploaded?",
+        "answer": "Yes, with your help. Delete the uploaded document from the request, and the client can upload a new one through the same link."
+    },
+    {
+        "question": "How are my files kept secure?",
+        "answer": "Files are stored privately and are never publicly accessible. Only you can download them, through signed links that expire within minutes. Client links are stored only as a one-way hash."
+    },
+    {
+        "question": "What happens when I delete a request?",
+        "answer": "The request and every file uploaded to it are permanently deleted from storage. You can also delete a single document and keep the rest of the request."
+    },
+    {
+        "question": "Is there a free plan, and can I cancel anytime?",
+        "answer": "Yes. The Free plan needs no credit card. Paid plans have no commitment: upgrade, switch, or cancel anytime from your billing page. Compare plans in pricing."
+    }
+]

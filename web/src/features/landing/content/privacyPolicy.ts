@@ -3,7 +3,7 @@ import type { LegalDocumentContent } from "./legal";
 
 export const privacyPolicy: LegalDocumentContent = {
     title: "Privacy Policy",
-    updated: "December 15, 2026",
+    updated: "December 31, 2026",
     intro: `${app.name} is operated from ${app.address}. This Privacy Policy explains what information we collect, why we use it, and the choices available to you when you use our document-request service.`,
     sections: [
         {
@@ -63,7 +63,24 @@ export const privacyPolicy: LegalDocumentContent = {
             ],
         },
         {
-            heading: "4. Cookies and Analytics",
+            heading: "4. AI Features and Connected Apps",
+            blocks: [
+                {
+                    type: "paragraph",
+                    text: "When an owner uses Ask AI on an uploaded file, we send the file or its text, and the question, to our AI provider to prepare the file and answer the question. We store the extracted text to answer later questions, and delete it when the file, the request, or the account is deleted. A file is not sent to our AI provider until the owner uses Ask AI on it or allows a connected app to read it.",
+                },
+                {
+                    type: "paragraph",
+                    text: "Owners can connect their own AI app, such as Claude or ChatGPT, to their account. The approval page lists what the app can access, which may include requests, file details, account and invoice details, and making changes. An app can read the text of an uploaded file only after the owner allows that file.",
+                },
+                {
+                    type: "paragraph",
+                    text: "Information a connected app receives is handled by that app and its provider under their own terms and privacy notices, and we cannot take it back. Owners can disconnect an app at any time in their account settings.",
+                },
+            ],
+        },
+        {
+            heading: "5. Cookies and Analytics",
             blocks: [
                 {
                     type: "paragraph",
@@ -72,11 +89,11 @@ export const privacyPolicy: LegalDocumentContent = {
             ],
         },
         {
-            heading: "5. Service Providers",
+            heading: "6. Service Providers",
             blocks: [
                 {
                     type: "paragraph",
-                    text: "We may use service providers for hosting, private object storage, email delivery, payment processing, and application operations. They may process information only as needed to provide those services and under their own applicable terms and privacy notices.",
+                    text: "We may use service providers for hosting, private object storage, email delivery, payment processing, AI processing, and application operations. They may process information only as needed to provide those services and under their own applicable terms and privacy notices.",
                 },
                 {
                     type: "paragraph",
@@ -85,7 +102,7 @@ export const privacyPolicy: LegalDocumentContent = {
             ],
         },
         {
-            heading: "6. Retention and Deletion",
+            heading: "7. Retention and Deletion",
             blocks: [
                 {
                     type: "paragraph",
@@ -98,7 +115,7 @@ export const privacyPolicy: LegalDocumentContent = {
             ],
         },
         {
-            heading: "7. Security",
+            heading: "8. Security",
             blocks: [
                 {
                     type: "paragraph",
@@ -107,7 +124,7 @@ export const privacyPolicy: LegalDocumentContent = {
             ],
         },
         {
-            heading: "8. Your Choices and Contact",
+            heading: "9. Your Choices and Contact",
             blocks: [
                 {
                     type: "paragraph",
@@ -116,7 +133,7 @@ export const privacyPolicy: LegalDocumentContent = {
             ],
         },
         {
-            heading: "9. Changes to This Policy",
+            heading: "10. Changes to This Policy",
             blocks: [
                 {
                     type: "paragraph",

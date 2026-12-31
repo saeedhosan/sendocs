@@ -121,3 +121,10 @@ it('refuses invalid arguments', function (array $arguments): void {
     'item without id'   => [['title' => 'Visa', 'items' => [['label' => 'Pay slip']]]],
     'id not a uuid'     => [['title' => 'Visa', 'requestId' => 'nonsense']],
 ]);
+
+it('refuses more items than a request can have', function (): void {
+    $items = array_map(fn (): array => ['id' => (string) Str::uuid7(), 'label' => 'Pay slip'], range(1, 21));
+
+    $this->server->tool(UpdateRequestTool::class, ['requestId' => $this->request->getKey(), 'items' => $items])
+        ->assertHasErrors(['must not have more than 20 items']);
+});

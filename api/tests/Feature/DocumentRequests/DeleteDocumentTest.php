@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 use App\Auth\Services\CsrfTokenService;
 use App\Auth\Services\SessionService;
+use App\DocumentRequests\Actions\DeleteDocument;
+use App\Exceptions\ApiException;
+use App\Models\Document;
 use App\Models\DocumentRequest;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
@@ -163,4 +166,25 @@ test('rate limits document deletion', function (): void {
     test()->deleteJson("/api/v1/requests/{$request->getKey()}/items/{$item->getKey()}/document")
         ->assertStatus(429)
         ->assertJsonPath('error.code', 'rate_limited');
+});
+
+test('never deletes a file uploaded after the owner chose the old one', function (): void {
+    $request = makeDeleteDocumentRequest(User::factory()->create(), 'Tax', 1);
+    uploadMcpDocument($request, 'Old');
+    $item  = $request->items()->where('label', 'Old')->sole();
+    $stale = $request->fresh()->load('items.document');
+
+    $item->document()->delete();
+    $new = $item->document()->create([
+        'storage_key'   => 'private/new-key',
+        'original_name' => 'new.pdf',
+        'mime_type'     => 'application/pdf',
+        'size_bytes'    => 1024,
+        'sha256'        => hash('sha256', 'new'),
+        'uploaded_at'   => now(),
+    ]);
+
+    expect(fn () => app(DeleteDocument::class)->execute($stale, $item->getKey()))->toThrow(ApiException::class)
+        ->and(Document::query()->pluck('id')->all())->toBe([$new->getKey()]);
+    $this->assertDatabaseCount('storage_deletion_outbox', 0);
 });
