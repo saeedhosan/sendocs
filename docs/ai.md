@@ -100,8 +100,23 @@ The Backend serves MCP at `/mcp` with the official `laravel/mcp` package, over H
 - `requests_update` renames a request, its items that have no file yet, or both, all or nothing. Once the client link was opened it refuses with a warning, and saves only when called again with `evenIfOpened`, which the AI app must send only after the owner agrees. The server cannot check that the owner was asked. It cannot add or remove items or change the link's expiry.
 - `requests_revoke` turns off a request's client link for good, as the web app does, and keeps its files.
 - `requests_delete` deletes a request with its files, exactly as the web app does, but only after the owner confirms. The first call deletes nothing: it has the AI app show the owner a form ([MCP elicitation](https://modelcontextprotocol.io/specification/2026-07-28/client/elicitation)) to type the request's title, and the app calls again with the answer. The question is encrypted, tied to the owner and the request, and expires after 10 minutes. An app that cannot show forms gets an error, and the owner deletes in the web app instead.
+- `documents_get_file` returns the text of one uploaded file, never the file itself, a link, or a storage path. It needs the `mcp:files` scope and the owner's permission for that file; see File Access below.
 - `requests_list` and `requests_get` return the owner's requests with item and file details, never a download link. They run the same owner-scoped queries as the web app, so another owner's request is reported as not found.
 - MCP tool names use underscores, because several AI providers reject the dots used in the planned names above.
+
+**File access**
+
+- A permission binds one owner, one app (the OAuth client of the token), and one version of one file (document id and `sha256`). It is stored in `mcp_file_permissions`, unique per owner, app, and document, and has no expiry.
+- It is checked on every call, and again just before the text is returned. Until it exists the app gets no text, page count, or reading error, and Sendocs does not send the file to its own AI provider.
+- The first call for a file asks the owner. An app that can show forms gets a form that names the app, its redirect host, the file, and the request.
+- An app that cannot show forms gets a warning with a `confirmationId`, and must call again with it after the owner agrees. The owner chose this on 2026-12-31, knowing that the server cannot check that the owner was asked. An app that can show forms cannot use it.
+- Each question is stored in `mcp_file_questions`, expires after 10 minutes, and works once, for the same owner, app, and file.
+- Using a question and saving its permission happen in one transaction that locks the owner's row. Disconnecting the app takes the same lock and removes its permissions and open questions, so a removed permission never comes back.
+- Deleting the document, request, app, or account removes both by cascade. A file uploaded again is a new document and asks again.
+- The text is what Ask AI extracted ([ask-ai.md](ask-ai.md)). A file that is not prepared yet is prepared after the owner allows it, which also turns on Ask AI for it; meanwhile the tool says to try again. Long files come in parts, with an encrypted `nextCursor` tied to the app and file.
+- The text is in its own `fileText` field, beside a notice that a client wrote it. This does not stop every injection: an app with other tools, such as email, could still be tricked into sharing the text, and the approval page says so.
+- Limits per owner: 30 reads per minute and 20 questions per hour. Reads use no Ask AI question.
+- Each question, answer, and read is logged with the owner, app, and document ids, never the text.
 
 **Authentication**
 
@@ -120,10 +135,10 @@ Remote MCP clients need bearer-token authentication; the browser's same-origin c
 
 **Disconnecting**
 
-- The owner lists connected apps at `GET /api/v1/account/connected-apps` and disconnects one with `DELETE /api/v1/account/connected-apps/{appId}`. Both work while `MCP_ENABLED` is off, so access can always be removed. An app counts as connected while it holds a usable refresh token.
+- The owner lists connected apps at `GET /api/v1/account/connected-apps` and disconnects one with `DELETE /api/v1/account/connected-apps/{appId}`, which also forgets the files it was allowed to read. Both work while `MCP_ENABLED` is off, so access can always be removed. An app counts as connected while it holds a usable refresh token.
 - Changing or resetting the password keeps apps connected; the owner disconnects an app they no longer trust. Deleting an account deletes its tokens.
 
-Laravel MCP's documented Passport integration uses one `mcp:use` scope, which Sendocs keeps for reading; `mcp:write` is added on top. Sendocs policies must enforce resource-level permissions on every call. Token abilities, if used with Sanctum, are an additional restriction. Invalid, expired, revoked, or suspended-user credentials fail closed. Rate-limit dynamic client registration and validate redirect URIs.
+Laravel MCP's documented Passport integration uses one `mcp:use` scope, which Sendocs keeps for reading; `mcp:write` and `mcp:files` are added on top. Sendocs policies must enforce resource-level permissions on every call. Token abilities, if used with Sanctum, are an additional restriction. Invalid, expired, revoked, or suspended-user credentials fail closed. Rate-limit dynamic client registration and validate redirect URIs.
 
 **Outbound client**
 

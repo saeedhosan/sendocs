@@ -276,7 +276,7 @@ The latest ingest of a document into an index version.
 
 **Rules:**
 
-- A `document_ingestions` row is the explicit per-document Ask AI opt-in. No row means the document must never be sent to the AI service.
+- A `document_ingestions` row is the explicit per-document Ask AI opt-in. No row means the document must never be sent to the AI service. Allowing an AI app to read the file over MCP ([ai.md](ai.md)) opts it in too.
 - Laravel migrations own the Laravel tables; Drizzle (`drizzle-kit`) owns the AI database.
 - `sendocs_ai` lives on the same PostgreSQL server, with its own role and `AI_DB_*` keys.
 - The AI database has no foreign keys to Laravel; ids come from the API.

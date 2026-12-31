@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 use App\Mcp\Controllers\OAuthAuthorizationController;
 use App\Mcp\Middleware\EnsureMcpEnabled;
-use App\Mcp\Middleware\OfferWriteScope;
+use App\Mcp\Middleware\OfferScopes;
 use App\Mcp\Servers\SendocsServer;
 use Illuminate\Support\Facades\Route;
 use Laravel\Mcp\Facades\Mcp;
@@ -19,7 +19,7 @@ Route::middleware(EnsureMcpEnabled::class)->group(function (): void {
         ->name('mcp');
 
     // The OAuth endpoints and names Laravel MCP advertises in its metadata.
-    Route::middleware(OfferWriteScope::class)->group(function (): void {
+    Route::middleware(OfferScopes::class)->group(function (): void {
         Mcp::oauthRoutes(registration: false);
 
         Route::post('/oauth/register', OAuthRegisterController::class)

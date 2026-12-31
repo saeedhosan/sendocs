@@ -36,6 +36,8 @@ export type AppAuthorization = {
   redirectUri: string
   /** Whether the app also asks to create, change, and delete requests. */
   canWrite: boolean
+  /** Whether it also asks to read files, which the owner allows one by one. */
+  canReadFiles: boolean
 }
 
 /** An AI app the owner has given access to. Its name is self-chosen. */

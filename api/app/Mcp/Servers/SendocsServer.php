@@ -6,6 +6,7 @@ namespace App\Mcp\Servers;
 
 use App\Mcp\Tools\CreateRequestTool;
 use App\Mcp\Tools\DeleteRequestTool;
+use App\Mcp\Tools\GetFileTool;
 use App\Mcp\Tools\GetRequestTool;
 use App\Mcp\Tools\ListRequestsTool;
 use App\Mcp\Tools\RevokeRequestTool;
@@ -18,11 +19,11 @@ use Laravel\Mcp\Server\Attributes\Version;
 /**
  * The MCP server external AI apps connect to on an owner's behalf.
  *
- * Tools that change data need the write scope; see docs/ai.md.
+ * Tools that change data need the write scope, and reading a file the files scope; see docs/ai.md.
  */
 #[Name('Sendocs')]
 #[Version('1.0.0')]
-#[Instructions('Sendocs collects documents from clients through document requests. Access is limited to the signed-in owner. Tools that change data are available only if the owner allowed it when connecting.')]
+#[Instructions('Sendocs collects documents from clients through document requests. Access is limited to the signed-in owner. Tools that change data or read files are available only if the owner allowed it when connecting.')]
 class SendocsServer extends Server
 {
     protected array $tools = [
@@ -32,5 +33,6 @@ class SendocsServer extends Server
         UpdateRequestTool::class,
         RevokeRequestTool::class,
         DeleteRequestTool::class,
+        GetFileTool::class,
     ];
 }
