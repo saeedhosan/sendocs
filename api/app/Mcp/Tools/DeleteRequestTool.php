@@ -7,14 +7,11 @@ namespace App\Mcp\Tools;
 use App\DocumentRequests\Actions\DeleteRequest;
 use App\DocumentRequests\Actions\ShowRequest;
 use App\Exceptions\ApiException;
-use App\Mcp\Tools\Concerns\AsksOwner;
-use App\Mcp\Tools\Concerns\ConfirmationForm;
-use App\Models\DocumentRequest;
-use Illuminate\Contracts\Encryption\DecryptException;
+use App\Mcp\Tools\Concerns\ConfirmsDeletion;
+use App\Models\User;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Http\Request as HttpRequest;
 use Illuminate\JsonSchema\Types\Type;
-use Illuminate\Support\Facades\Crypt;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\ResponseFactory;
@@ -29,13 +26,10 @@ use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 #[IsDestructive]
 class DeleteRequestTool extends WriteTool
 {
-    use AsksOwner;
-
-    private const int CONFIRMATION_MINUTES = 10;
+    use ConfirmsDeletion;
 
     /**
-     * Handle the tool request. Nothing is deleted until the owner answers the form,
-     * which the AI app shows; the model itself cannot answer it.
+     * Handle the tool request. Nothing is deleted until the owner answers the form.
      */
     public function handle(Request $request, HttpRequest $http, ShowRequest $show, DeleteRequest $delete): Response|ResponseFactory
     {
@@ -45,30 +39,26 @@ class DeleteRequestTool extends WriteTool
             return Response::error('This app cannot show the confirmation form, so nothing was deleted. The owner can delete the request in Sendocs.');
         }
 
+        /** @var User $owner */
+        $owner = $request->user();
+
         try {
-            $documentRequest = $show->handle($request->user(), $input['requestId']);
+            $documentRequest = $show->handle($owner, $input['requestId']);
         } catch (ApiException $apiException) {
             return Response::error($apiException->getMessage());
         }
 
-        $answer = $http->json('params.inputResponses.'.ConfirmationForm::KEY);
+        $unconfirmed = $this->unconfirmed(
+            $http,
+            $owner,
+            $documentRequest->getKey(),
+            "Type \"{$documentRequest->title}\" to permanently delete this request and every file uploaded to it.",
+            'title',
+            $documentRequest->title,
+        );
 
-        if (! is_array($answer)) {
-            return $this->askOwner($documentRequest);
-        }
-
-        if (! $this->wasAsked($documentRequest, $http->json('params.requestState'))) {
-            return Response::error('The confirmation is invalid or has expired. Nothing was deleted.');
-        }
-
-        if (($answer['action'] ?? null) !== 'accept') {
-            return Response::text('The owner did not confirm. Nothing was deleted.');
-        }
-
-        $typed = data_get($answer, 'content.'.ConfirmationForm::KEY);
-
-        if (! is_string($typed) || trim($typed) !== $documentRequest->title) {
-            return Response::error('The title did not match. Nothing was deleted.');
+        if ($unconfirmed !== null) {
+            return $unconfirmed;
         }
 
         $delete->execute($documentRequest);
@@ -86,36 +76,5 @@ class DeleteRequestTool extends WriteTool
         return [
             'requestId' => $schema->string()->required()->description('The id of a request, from requests_list.'),
         ];
-    }
-
-    private function askOwner(DocumentRequest $documentRequest): ConfirmationForm
-    {
-        return new ConfirmationForm(
-            "Type \"{$documentRequest->title}\" to permanently delete this request and every file uploaded to it.",
-            ['type' => 'string', 'title' => 'Request title'],
-            Crypt::encryptString(json_encode([
-                'delete'    => $documentRequest->getKey(),
-                'owner'     => $documentRequest->owner_id,
-                'expiresAt' => now()->addMinutes(self::CONFIRMATION_MINUTES)->getTimestamp(),
-            ], JSON_THROW_ON_ERROR)),
-        );
-    }
-
-    /**
-     * Whether Sendocs asked this owner about this request, recently. The state comes
-     * back through the app, so it is encrypted and signed.
-     */
-    private function wasAsked(DocumentRequest $documentRequest, mixed $state): bool
-    {
-        try {
-            $asked = json_decode(Crypt::decryptString(is_string($state) ? $state : ''), true);
-        } catch (DecryptException) {
-            return false;
-        }
-
-        return is_array($asked)
-            && ($asked['delete'] ?? null) === $documentRequest->getKey()
-            && ($asked['owner'] ?? null)  === $documentRequest->owner_id
-            && ($asked['expiresAt'] ?? 0) > now()->getTimestamp();
     }
 }

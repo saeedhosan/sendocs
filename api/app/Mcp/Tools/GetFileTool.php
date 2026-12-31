@@ -17,7 +17,6 @@ use Illuminate\Http\Request as HttpRequest;
 use Illuminate\JsonSchema\Types\Type;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\RateLimiter;
-use Illuminate\Support\Str;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\ResponseFactory;
@@ -182,11 +181,6 @@ class GetFileTool extends Tool
 
         return "Allow {$name} to read \"{$file}\" from \"{$title}\"? Its text will be sent to that app's AI provider, and Sendocs cannot take it back."
             .($document->ingestion()->where('status', 'ready')->exists() ? '' : ' Sendocs also prepares the file for Ask AI, with its own AI provider.');
-    }
-
-    private function plain(string $name): string
-    {
-        return Str::limit(Str::squish((string) preg_replace('/[\p{C}"]+/u', ' ', $name)), 80);
     }
 
     private function read(User $owner, string $appId, Document $document, ?string $cursor): Response|ResponseFactory

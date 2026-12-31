@@ -35,6 +35,7 @@ it('labels the tools that change data, so AI apps can ask first', function (): v
         'requests_delete'       => [false, true],
         'documents_list_files'  => [true, null],
         'documents_get_file'    => [true, false],
+        'documents_delete_file' => [false, true],
         'account_get_profile'   => [true, null],
         'account_get_billing'   => [true, null],
         'account_get_usage'     => [true, null],
