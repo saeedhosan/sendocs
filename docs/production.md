@@ -38,11 +38,11 @@ Compose reads these from the root `.env`; the application does not.
 Set the production API environment with a Stripe Live secret key and webhook signing secret before enabling paid plans.
 
 1. Set `STRIPE_SECRET` in the production API environment.
-2. Run `php artisan app:setup --webhook-url=https://your-domain.com/api/v1/billing/webhooks/stripe` from the API application directory. The command detects Live mode and asks for confirmation before creating or updating Stripe products, prices, and the webhook endpoint. A newly created endpoint's signing secret is saved to the API's `.env` as `STRIPE_WEBHOOK_SECRET` (or printed when there is no `.env`). To replace only the webhook and its secret, run `php artisan cashier:webhook --url=https://your-domain.com/api/v1/billing/webhooks/stripe`. Omit the option if the endpoint is configured in the Stripe Dashboard.
+2. Run `php artisan app:setup` from the API application directory. The webhook uses the API's `APP_URL`; pass `--webhook-url` for another address. The command detects Live mode and asks for confirmation before creating or updating Stripe products, prices, and the webhook endpoint. A newly created endpoint's signing secret is saved to the API's `.env` as `STRIPE_WEBHOOK_SECRET` (or printed when there is no `.env`). To replace only the webhook and its secret, run `php artisan cashier:webhook`.
 3. Run `php artisan app:setup --check` in the production API environment and ensure the active monthly Stripe prices are present.
 4. Configure the Customer Portal in the Stripe Dashboard as documented in [subscription.md](subscription.md).
 
-The setup command does not edit deployment secrets, configure the Customer Portal, or run migrations. Stripe does not reveal an existing endpoint's signing secret again, so copy a newly created secret into deployment secrets before enabling paid plans. Use a Test-mode key in staging and a Live-mode key only in production. Never use a Live key in staging.
+The setup command does not configure the Customer Portal, or run migrations. Stripe does not reveal an existing endpoint's signing secret again, so when the command prints a new secret instead of saving it, copy it into deployment secrets before enabling paid plans. Use a Test-mode key in staging and a Live-mode key only in production. Never use a Live key in staging.
 
 ## MCP Server
 

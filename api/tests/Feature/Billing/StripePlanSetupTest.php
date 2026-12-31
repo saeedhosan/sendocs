@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\URL;
 
 function stripeProductFixture(string $id, string $plan): array
 {
@@ -154,12 +155,21 @@ test('check mode accepts the Stripe catalog without local price configuration', 
         ->and(fakeStripe()->sent('POST /v1/prices'))->toBe([]);
 });
 
-test('does not configure a Stripe webhook when no URL is provided', function (): void {
+test('creates the webhook for this API under APP_URL when no URL is provided', function (): void {
+    URL::forceRootUrl('https://api.example.com');
+    URL::forceScheme('https');
+    $url = 'https://api.example.com/api/v1/billing/webhooks/stripe';
+    file_put_contents($this->envDir.'/.env', "STRIPE_WEBHOOK_SECRET=whsec_old\n");
+
     stubWebhookSetupCatalog();
+    fakeStripe()
+        ->on('GET /v1/webhook_endpoints', stripeListFixture([]))
+        ->on('POST /v1/webhook_endpoints', stripeWebhookEndpointFixture('we_1', $url, secret: 'whsec_new'));
 
     test()->artisan('app:setup')->assertExitCode(Command::SUCCESS);
 
-    expect(webhookSetupRequests())->toBe([]);
+    expect(fakeStripe()->sent('POST /v1/webhook_endpoints')[0]['url'])->toBe($url)
+        ->and(file_get_contents($this->envDir.'/.env'))->toBe("STRIPE_WEBHOOK_SECRET=whsec_new\n");
 });
 
 test('creates the Stripe webhook endpoint and prints its signing secret when a URL is provided', function (): void {
