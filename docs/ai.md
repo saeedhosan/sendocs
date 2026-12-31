@@ -71,7 +71,7 @@ Backend owns tools that read or change Sendocs data. Tool arguments must never s
 | --- | --- |
 | Requests | `requests.list`, `requests.get`, `requests.create`, `requests.update`, `requests.delete`, `requests.revoke` |
 | Files | `documents.list_files`, `documents.get_file`, `documents.delete_file` |
-| Account (read-only) | `account.get_profile`, `account.get_details`, `account.get_billing`, `account.get_usage`, `account.list_invoices` |
+| Account (read-only) | `account.get_profile`, `account.get_billing`, `account.get_usage`, `account.list_invoices` |
 | Sendocs | `system.get_about`, `system.search_docs`, `system.get_contact`, `system.submit_feedback`, `system.create_ticket` |
 
 In Sendocs a document is an uploaded file, so the Files tools cover documents. These are planned capabilities, not existing public API endpoints. Lists and content must be bounded. File operations verify parent-document ownership and use supported upload and cleanup flows. Account tools are read-only. Feedback and issue submission validate input and follow the applicable write policy.
@@ -101,6 +101,7 @@ The Backend serves MCP at `/mcp` with the official `laravel/mcp` package, over H
 - `requests_revoke` turns off a request's client link for good, as the web app does, and keeps its files.
 - `requests_delete` deletes a request with its files, exactly as the web app does, but only after the owner confirms. The first call deletes nothing: it has the AI app show the owner a form ([MCP elicitation](https://modelcontextprotocol.io/specification/2026-07-28/client/elicitation)) to type the request's title, and the app calls again with the answer. The question is encrypted, tied to the owner and the request, and expires after 10 minutes. An app that cannot show forms gets an error, and the owner deletes in the web app instead.
 - `documents_get_file` returns the text of one uploaded file, never the file itself, a link, or a storage path. It needs the `mcp:files` scope and the owner's permission for that file; see File Access below.
+- `account_get_profile`, `account_get_billing`, and `account_get_usage` are read-only and need the `mcp:account` scope. They return the name, email address, plan, subscription status, and usage, never payment details or Stripe ids.
 - `requests_list` and `requests_get` return the owner's requests with item and file details, never a download link. They run the same owner-scoped queries as the web app, so another owner's request is reported as not found.
 - MCP tool names use underscores, because several AI providers reject the dots used in the planned names above.
 
@@ -138,7 +139,7 @@ Remote MCP clients need bearer-token authentication; the browser's same-origin c
 - The owner lists connected apps at `GET /api/v1/account/connected-apps` and disconnects one with `DELETE /api/v1/account/connected-apps/{appId}`, which also forgets the files it was allowed to read. Both work while `MCP_ENABLED` is off, so access can always be removed. An app counts as connected while it holds a usable refresh token.
 - Changing or resetting the password keeps apps connected; the owner disconnects an app they no longer trust. Deleting an account deletes its tokens.
 
-Laravel MCP's documented Passport integration uses one `mcp:use` scope, which Sendocs keeps for reading; `mcp:write` and `mcp:files` are added on top. Sendocs policies must enforce resource-level permissions on every call. Token abilities, if used with Sanctum, are an additional restriction. Invalid, expired, revoked, or suspended-user credentials fail closed. Rate-limit dynamic client registration and validate redirect URIs.
+Laravel MCP's documented Passport integration uses one `mcp:use` scope, which Sendocs keeps for reading; `mcp:write`, `mcp:files`, and `mcp:account` are added on top. Sendocs policies must enforce resource-level permissions on every call. Token abilities, if used with Sanctum, are an additional restriction. Invalid, expired, revoked, or suspended-user credentials fail closed. Rate-limit dynamic client registration and validate redirect URIs.
 
 **Outbound client**
 

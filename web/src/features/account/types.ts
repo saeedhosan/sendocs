@@ -38,6 +38,8 @@ export type AppAuthorization = {
   canWrite: boolean
   /** Whether it also asks to read files, which the owner allows one by one. */
   canReadFiles: boolean
+  /** Whether it also asks to see the profile, plan, and usage. */
+  canViewAccount: boolean
 }
 
 /** An AI app the owner has given access to. Its name is self-chosen. */

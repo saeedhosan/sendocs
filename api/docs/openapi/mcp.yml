@@ -4,7 +4,7 @@ paths:
       - { name: response_type, in: query, required: true, schema: { type: string, enum: [code] } }
       - { name: client_id, in: query, required: true, schema: { type: string, format: uuid } }
       - { name: redirect_uri, in: query, required: true, schema: { type: string }, description: Must match a URI the app registered. }
-      - { name: scope, in: query, schema: { type: string, default: "mcp:use" }, description: "`mcp:use`, `mcp:write`, and `mcp:files`, separated by spaces." }
+      - { name: scope, in: query, schema: { type: string, default: "mcp:use" }, description: "`mcp:use`, `mcp:write`, `mcp:files`, and `mcp:account`, separated by spaces." }
       - { name: state, in: query, schema: { type: string }, description: Returned to the app unchanged. }
       - { name: code_challenge, in: query, required: true, schema: { type: string } }
       - { name: code_challenge_method, in: query, required: true, schema: { type: string, enum: [S256] } }
@@ -22,12 +22,13 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [appName, redirectUri, canWrite, canReadFiles]
+                required: [appName, redirectUri, canWrite, canReadFiles, canViewAccount]
                 properties:
                   appName: { type: string, description: Chosen by the app and not verified. }
                   redirectUri: { type: string }
                   canWrite: { type: boolean, description: Whether the app asks for the `mcp:write` scope. }
                   canReadFiles: { type: boolean, description: Whether the app asks for the `mcp:files` scope. }
+                  canViewAccount: { type: boolean, description: Whether the app asks for the `mcp:account` scope. }
         "400": { $ref: "#/components/responses/InvalidAuthorizationRequest" }
         "401": { $ref: "./components/responses.yml#/Unauthorized" }
         "404": { $ref: "./components/responses.yml#/NotFound" }

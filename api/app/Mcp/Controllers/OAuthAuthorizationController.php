@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Mcp\Controllers;
 
 use App\Exceptions\ApiException;
+use App\Mcp\Tools\AccountTool;
 use App\Mcp\Tools\GetFileTool;
 use App\Mcp\Tools\WriteTool;
 use Illuminate\Http\JsonResponse;
@@ -49,10 +50,11 @@ final readonly class OAuthAuthorizationController
         $scopes        = array_map(fn (ScopeEntityInterface $scope): string => $scope->getIdentifier(), $authorization->getScopes());
 
         return response()->json([
-            'appName'      => $authorization->getClient()->getName(),
-            'redirectUri'  => $authorization->getRedirectUri(),
-            'canWrite'     => in_array(WriteTool::SCOPE, $scopes, true),
-            'canReadFiles' => in_array(GetFileTool::SCOPE, $scopes, true),
+            'appName'        => $authorization->getClient()->getName(),
+            'redirectUri'    => $authorization->getRedirectUri(),
+            'canWrite'       => in_array(WriteTool::SCOPE, $scopes, true),
+            'canReadFiles'   => in_array(GetFileTool::SCOPE, $scopes, true),
+            'canViewAccount' => in_array(AccountTool::SCOPE, $scopes, true),
         ]);
     }
 
