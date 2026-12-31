@@ -9,7 +9,7 @@ A client is authenticated using a magic lin in the URL path. Only the token's SH
 - Token generation, encoding, and hashing.
 - Link revealed once at creation; cannot be reproduced.
 - Validation on every link request: malformed, hash lookup, expiry, revocation.
-- Expiry policy: 14 days default, max 90 days.
+- Expiry policy: 3 days by default, 15 days at most.
 - Revocation: permanent, idempotent, cannot be regenerated.
 - Non-disclosure: dead link indistinguishable from wrong link.
 - URL credential leakage prevention.
@@ -97,7 +97,8 @@ Expired or Revoked by Owner
 
 **Expairation**
 
-- Default: 14 days; maximum: 90 days.
+- Default: 3 days; maximum: 15 days.
+- The owner picks 24 hours, 3, 7, or 15 days on the create form; the API accepts any whole number of days in range.
 - Set once at creation and never extended.
 - No expiry sweep is required; expired rows are pruned best-effort.
 
@@ -167,9 +168,7 @@ Expired or Revoked by Owner
 
 **LinkPolicy** - Owns expiry and liveness rules.
 
-- `defaultTtl(): Duration` - 14 days.
-- `maxTtl(): Duration` - 90 days.
-- `expiryFor(?int $ttlDays): Carbon` - clamps to max.
+- `expiry(int $days): Carbon` - the default applies when the owner picks nothing.
 - `isLive(DocumentRequest $r): bool` - not revoked or expired.
 
 **LinkRedactor** - Removes token material from logs.
@@ -331,7 +330,7 @@ Expired or Revoked by Owner
 - generate() returns 43 URL-safe characters and differs across 10,000 calls.
 - hash() matches a known SHA-256 vector and is stable for the same token.
 - A token contains no request id, no timestamp, no padding, and no separator.
-- expiryFor() defaults to 14 days and clamps both 90 and 365 to 90.
+- A request gets the chosen expiry, 3 days by default; anything outside 1 to 15 days is refused.
 - isLive() is true at expires_at - 1s and false one second later.
 - isLive() is false whenever revoked_at is set, whatever the expiry says.
 - Malformed input, empty or wrong charset or wrong length, is rejected without a query.
@@ -373,7 +372,7 @@ Expired or Revoked by Owner
 
 **Extending Expiry**
 
-- 14 days is a product guess for slow clients.
+- The default is short for safety, so a slow client can outlast the link.
 - Open: allow the owner to extend an unexpired link?
 - Option: Keep expiry fixed.
 - Option: Extend expiry and record the change.

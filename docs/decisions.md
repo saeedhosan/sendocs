@@ -137,7 +137,7 @@ Store only its SHA-256 hash.
 The token:
 
 - Uses 256 bits of randomness, as URL-safe Base64.
-- Expires after 14 days by default, and never past 90 days.
+- Expires after 3 days by default; the owner can choose up to 15 days.
 - Is reusable until it expires, and the owner can revoke it at any time.
 - Is never stored as plain text.
 - Sets no cookie and creates no recipient session.
@@ -175,7 +175,7 @@ Logs show redacted. The portal sends Referrer-Policy: no-referrer.
 **Negative**
 
 - A lost link cannot be recovered. The owner creates a new request.
-- A slow recipient needs a new link after 14 days.
+- A slow recipient needs a new link once the old one expires.
 - The token stays in browser history, so redaction is required.
 
 ## TD-004 - Backend Framework

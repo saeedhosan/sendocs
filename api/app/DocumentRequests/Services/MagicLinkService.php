@@ -9,6 +9,10 @@ use Illuminate\Support\Carbon;
 
 final readonly class MagicLinkService
 {
+    public const int DEFAULT_DAYS = 3;
+
+    public const int MAX_DAYS = 15;
+
     public function generate(): string
     {
         return SecureToken::generate();
@@ -19,9 +23,9 @@ final readonly class MagicLinkService
         return SecureToken::hash($token);
     }
 
-    public function expiry(): Carbon
+    public function expiry(int $days = self::DEFAULT_DAYS): Carbon
     {
-        return now()->addDays(14);
+        return now()->addDays($days);
     }
 
     public function link(string $token): string

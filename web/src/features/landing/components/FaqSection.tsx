@@ -36,7 +36,7 @@ const faqs: Faq[] = [
   {
     question: 'How long does a client link stay active?',
     answer:
-      'A link expires automatically after 14 days. You can also revoke it at any time from your dashboard, and it stops working immediately.',
+      'You choose when you create the request: 24 hours, 3 days, 7 days, or 15 days. The default is 3 days. You can also revoke it at any time from your dashboard, and it stops working immediately.',
   },
   {
     question: 'Which files can clients upload?',

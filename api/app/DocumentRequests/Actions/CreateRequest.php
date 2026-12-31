@@ -34,7 +34,7 @@ final readonly class CreateRequest
                 'owner_id'   => $lockedOwner->getKey(),
                 'title'      => $attributes['title'],
                 'token_hash' => $this->links->hash($token),
-                'expires_at' => $this->links->expiry(),
+                'expires_at' => $this->links->expiry((int) ($attributes['expiresInDays'] ?? MagicLinkService::DEFAULT_DAYS)),
             ]);
             $request->save();
 

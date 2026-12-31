@@ -73,7 +73,22 @@ describe('NewRequestForm', () => {
       expect(onSubmit).toHaveBeenCalledWith({
         title: 'Tax return',
         items: [{ label: 'W-2' }],
+        expiresInDays: 3,
       })
+    })
+  })
+
+  it('submits the chosen link expiry', async () => {
+    const user = userEvent.setup()
+    const onSubmit = renderForm()
+
+    await user.type(screen.getByLabelText('Title'), 'Tax return')
+    await user.type(screen.getByLabelText('Document 1'), 'W-2')
+    await user.selectOptions(screen.getByLabelText('Link expires in'), '15 days')
+    await user.click(screen.getByRole('button', { name: /create request/i }))
+
+    await waitFor(() => {
+      expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ expiresInDays: 15 }))
     })
   })
 

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\DocumentRequests\Requests;
 
 use App\Billing\Plan;
+use App\DocumentRequests\Services\MagicLinkService;
 use App\Models\User;
 use Illuminate\Foundation\Http\FormRequest;
 
@@ -25,6 +26,7 @@ class CreateRequest extends FormRequest
             'items'         => ['required', 'array', 'min:1', 'max:'.$plan->itemsPerRequestLimit()],
             'items.*'       => ['required', 'array'],
             'items.*.label' => ['required', 'string', 'min:1', 'max:200'],
+            'expiresInDays' => ['sometimes', 'integer', 'between:1,'.MagicLinkService::MAX_DAYS],
         ];
     }
 
