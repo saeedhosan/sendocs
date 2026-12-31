@@ -11,6 +11,7 @@ use App\Mcp\Tools\GetFileTool;
 use App\Mcp\Tools\GetProfileTool;
 use App\Mcp\Tools\GetRequestTool;
 use App\Mcp\Tools\GetUsageTool;
+use App\Mcp\Tools\ListInvoicesTool;
 use App\Mcp\Tools\ListRequestsTool;
 use App\Mcp\Tools\RevokeRequestTool;
 use App\Mcp\Tools\UpdateRequestTool;
@@ -40,5 +41,6 @@ class SendocsServer extends Server
         GetProfileTool::class,
         GetBillingTool::class,
         GetUsageTool::class,
+        ListInvoicesTool::class,
     ];
 }

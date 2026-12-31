@@ -38,7 +38,7 @@ export type AppAuthorization = {
   canWrite: boolean
   /** Whether it also asks to read files, which the owner allows one by one. */
   canReadFiles: boolean
-  /** Whether it also asks to see the profile, plan, and usage. */
+  /** Whether it also asks to see the profile, plan, usage, and invoices. */
   canViewAccount: boolean
 }
 

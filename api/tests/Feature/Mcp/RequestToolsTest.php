@@ -27,16 +27,17 @@ it('labels the tools that change data, so AI apps can ask first', function (): v
     );
 
     expect($hints)->toBe([
-        'requests_list'       => [true, null],
-        'requests_get'        => [true, null],
-        'requests_create'     => [false, false],
-        'requests_update'     => [false, true],
-        'requests_revoke'     => [false, true],
-        'requests_delete'     => [false, true],
-        'documents_get_file'  => [true, false],
-        'account_get_profile' => [true, null],
-        'account_get_billing' => [true, null],
-        'account_get_usage'   => [true, null],
+        'requests_list'         => [true, null],
+        'requests_get'          => [true, null],
+        'requests_create'       => [false, false],
+        'requests_update'       => [false, true],
+        'requests_revoke'       => [false, true],
+        'requests_delete'       => [false, true],
+        'documents_get_file'    => [true, false],
+        'account_get_profile'   => [true, null],
+        'account_get_billing'   => [true, null],
+        'account_get_usage'     => [true, null],
+        'account_list_invoices' => [true, null],
     ]);
 });
 

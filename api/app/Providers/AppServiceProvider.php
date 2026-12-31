@@ -49,7 +49,7 @@ class AppServiceProvider extends ServiceProvider
             Registrar::OAUTH_SCOPE => 'View requests',
             WriteTool::SCOPE       => 'Create, change and delete requests',
             GetFileTool::SCOPE     => 'Read files the owner allows, one by one',
-            AccountTool::SCOPE     => 'View the account, plan and usage',
+            AccountTool::SCOPE     => 'View the account, plan, usage and invoices',
         ]);
         Passport::defaultScopes(Registrar::OAUTH_SCOPE);
         Passport::tokensExpireIn(new DateInterval('PT1H'));
