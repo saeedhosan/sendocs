@@ -7,6 +7,7 @@ namespace App\Auth\Services;
 use App\Auth\Notifications\AccountDeletedNotification;
 use App\Auth\Notifications\ConfirmAccountDeletionNotification;
 use App\Auth\Notifications\CreatePasswordNotification;
+use App\Auth\Notifications\GoogleConnectedNotification;
 use App\Auth\Notifications\PasswordChangedNotification;
 use App\Auth\Notifications\PasswordCreatedNotification;
 use App\Auth\Notifications\ResetPasswordNotification;
@@ -79,6 +80,15 @@ final class AuthMailer
     {
         Notification::route('mail', $user->email)
             ->notify(new PasswordCreatedNotification);
+    }
+
+    /**
+     * Tell an owner that Google sign-in was connected to their account.
+     */
+    public function sendGoogleConnected(User $user): void
+    {
+        Notification::route('mail', $user->email)
+            ->notify(new GoogleConnectedNotification);
     }
 
     /**

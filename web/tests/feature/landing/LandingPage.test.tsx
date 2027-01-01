@@ -171,6 +171,7 @@ describe('LandingPage', () => {
               email: 'alex@example.com',
               emailVerifiedAt: null,
               hasPassword: true,
+              googleConnected: false,
             },
             csrfToken: 'csrf-123',
             expiresAt: '2099-01-01T00:00:00Z',

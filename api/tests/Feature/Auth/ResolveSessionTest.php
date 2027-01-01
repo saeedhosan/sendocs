@@ -58,7 +58,8 @@ it('resolves the caller, csrf token, and expiry', function (): void {
         ->assertJsonPath('user.email', 'ada@example.com')
         ->assertJsonStructure(['user' => ['id', 'name', 'email', 'emailVerifiedAt', 'pictureUrl'], 'csrfToken', 'expiresAt'])
         ->assertJsonPath('user.pictureUrl', null)
-        ->assertJsonPath('user.hasPassword', true);
+        ->assertJsonPath('user.hasPassword', true)
+        ->assertJsonPath('user.googleConnected', false);
 
     expect($response->json('csrfToken'))->toBe(app(CsrfTokenService::class)->derive($session->getKey()))
         ->and($response->json('expiresAt'))->toBe($session->expires_at->toIso8601String());

@@ -217,12 +217,46 @@ paths:
                   authUrl: { type: string, format: uri }
         "429": { $ref: "./components/responses.yml#/RateLimited" }
 
+  /api/v1/auth/oauth/google/connect:
+    post:
+      tags: [Authentication]
+      operationId: oauthGoogleConnect
+      summary: Start connecting Google to the signed-in owner.
+      description: Requires the password. Returns the Google authorization URL and sets the browser-binding cookie; the Google callback finishes the connection.
+      security: [{ sessionCookie: [], csrfToken: [] }]
+      x-rate-limit: { limit: 10, window: 60, key: ip }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [password]
+              properties:
+                password: { type: string, format: password }
+      responses:
+        "200":
+          description: Authorization URL; short-lived browser-binding cookie set.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [authUrl]
+                properties:
+                  authUrl: { type: string, format: uri }
+        "400": { $ref: "./components/responses.yml#/PasswordNotSupported" }
+        "401": { $ref: "./components/responses.yml#/InvalidCredentials" }
+        "403": { $ref: "./components/responses.yml#/CsrfFailed" }
+        "409": { $ref: "#/components/responses/OAuthProviderConflict" }
+        "422": { $ref: "./components/responses.yml#/ValidationFailed" }
+        "429": { $ref: "./components/responses.yml#/RateLimited" }
+
   /api/v1/auth/oauth/google/callback:
     get:
       tags: [Authentication]
       operationId: oauthGoogleCallback
       summary: Complete Google sign-in.
-      description: Validates OAuth state, the initiating browser's binding cookie, and the Google ID token, then creates or links the account and sets a session cookie. The response may include a verified HTTPS Google-hosted picture URL; it is returned only by this callback and is never persisted. Provider conflicts return `409`; invalid state, browser binding, or tokens return `400`.
+      description: Validates OAuth state, the initiating browser's binding cookie, and the Google ID token, then signs the owner in, creating the account the first time, and sets a session cookie. For an attempt started by `/auth/oauth/google/connect`, it connects Google to that owner instead, only while they are signed in, and keeps their session. The response may include a verified HTTPS Google-hosted picture URL; it is returned only by this callback and is never persisted. Provider conflicts return `409`; invalid state, browser binding, or tokens return `400`.
       security: []
       x-rate-limit: { limit: 10, window: 60, key: ip }
       parameters:
@@ -283,14 +317,16 @@ components:
               code: oauth_failed
               message: Google sign-in failed. Try again.
     OAuthProviderConflict:
-      description: Email exists under a different provider.
+      description: |
+        Sign-in - the email exists under a different sign-in method (`oauth_provider_conflict`).
+        Connecting - the Google account belongs to another owner (`google_account_in_use`), or the owner already has one (`google_already_connected`).
       content:
         application/json:
           schema: { $ref: "./components/schemas.yml#/Error" }
           example:
             error:
               code: oauth_provider_conflict
-              message: That email is already registered with a different sign-in method.
+              message: That email already has an account. Sign in with your password, then connect Google in your account settings.
 
   schemas:
     Password:

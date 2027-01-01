@@ -10,6 +10,7 @@ import { Spinner } from '@/components/ui/spinner'
 import { ApiError } from '../../../lib/api/client'
 import { errorMessage, validationErrors } from '../../../lib/api/errors'
 import { AccountNavigation } from '../components/AccountNavigation'
+import { GoogleConnection } from '../components/GoogleConnection'
 import { ProfileAvatar } from '../components/ProfileAvatar'
 
 export function AccountPage() {
@@ -140,6 +141,8 @@ export function AccountPage() {
               </div>
             </form>
           </div>
+
+          <GoogleConnection />
         </section>
       </div>
     </div>

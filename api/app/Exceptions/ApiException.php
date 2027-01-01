@@ -73,13 +73,29 @@ class ApiException extends RuntimeException
     }
 
     /**
+     * The owner already has a Google account connected.
+     */
+    public static function googleAlreadyConnected(): self
+    {
+        return new self('google_already_connected', 'A Google account is already connected to this account.', 409);
+    }
+
+    /**
+     * The Google account signs in to another owner's account.
+     */
+    public static function googleAccountInUse(): self
+    {
+        return new self('google_account_in_use', 'That Google account is already used by another account.', 409);
+    }
+
+    /**
      * The address belongs to an owner who signs in with a password.
      */
     public static function oauthProviderConflict(): self
     {
         return new self(
             'oauth_provider_conflict',
-            'That email is already registered with a different sign-in method.',
+            'That email already has an account. Sign in with your password, then connect Google in your account settings.',
             409,
         );
     }

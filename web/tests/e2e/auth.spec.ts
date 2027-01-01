@@ -16,6 +16,7 @@ const sessionPayload = {
     email: 'alex@example.com',
     emailVerifiedAt: null,
     hasPassword: true,
+    googleConnected: false,
   },
   csrfToken: 'e2e-csrf',
   expiresAt: '2099-01-01T00:00:00Z',

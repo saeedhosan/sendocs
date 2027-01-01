@@ -10,7 +10,7 @@ import type { Page } from '@playwright/test'
 const storageUrl = '/storage/statement.pdf'
 
 const session = {
-  user: { id: '1', name: 'Alex Morgan', email: 'alex@example.com', emailVerifiedAt: null, hasPassword: true },
+  user: { id: '1', name: 'Alex Morgan', email: 'alex@example.com', emailVerifiedAt: null, hasPassword: true, googleConnected: false },
   csrfToken: 'e2e-csrf',
   expiresAt: '2099-01-01T00:00:00Z',
 }

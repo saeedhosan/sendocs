@@ -79,6 +79,13 @@ export const authApi = {
     return apiRequest<{ authUrl: string }>('/auth/oauth/google')
   },
 
+  connectGoogle(password: string): Promise<{ authUrl: string }> {
+    return apiRequest<{ authUrl: string }>('/auth/oauth/google/connect', {
+      method: 'POST',
+      body: { password },
+    })
+  },
+
   googleCallback(
     code: string,
     state: string,

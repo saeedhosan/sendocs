@@ -37,7 +37,7 @@ Email:
 
 User:
   type: object
-  required: [id, name, email, pictureUrl, hasPassword]
+  required: [id, name, email, pictureUrl, hasPassword, googleConnected]
   properties:
     id: { type: string, format: uuid }
     name: { type: string, maxLength: 120 }
@@ -51,6 +51,9 @@ User:
     hasPassword:
       type: boolean
       description: False for an owner who signed up with Google and never created a password.
+    googleConnected:
+      type: boolean
+      description: Whether a Google account can sign in to this account.
     emailVerifiedAt:
       type: string
       format: date-time
