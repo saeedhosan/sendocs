@@ -1,0 +1,29 @@
+# Local-only deployment used by GitHub Actions. No cloud credentials or registry.
+services:
+    ai:
+        build:
+            target: prod
+        volumes: []
+
+    api:
+        build:
+            target: prod
+        volumes:
+            - ./.env:/var/www/html/.env:ro
+
+    worker:
+        build:
+            target: prod
+        volumes:
+            - ./.env:/var/www/html/.env:ro
+
+    scheduler:
+        build:
+            target: prod
+        volumes:
+            - ./.env:/var/www/html/.env:ro
+
+    web:
+        build:
+            target: prod
+        volumes: []
