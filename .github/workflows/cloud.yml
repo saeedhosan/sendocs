@@ -91,11 +91,14 @@ jobs:
             - name: Build production images
               run: docker compose build ai api web
 
-            - name: Start the application stack
-              run: docker compose up -d --wait ai api worker scheduler web pgsql redis rustfs
+            - name: Start database and storage dependencies
+              run: docker compose up -d --wait pgsql redis rustfs
 
             - name: Run database migrations
               run: docker compose run --rm migrate
+
+            - name: Start the application stack
+              run: docker compose up -d --wait ai api worker scheduler web
 
             - name: Smoke test
               run: |
