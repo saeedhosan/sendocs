@@ -64,9 +64,9 @@ final readonly class ReadDocumentText
         $this->enable->handle($owner, (string) $item->request_id, (string) $item->getKey());
 
         throw new ApiException('document_not_ready', match (true) {
-            $ingestion?->status === 'failed' => 'Sendocs could not read this file the last time it tried, so it is trying again. Try again in 5 minutes.',
-            $this->isLate($ingestion)        => 'Reading this file is taking longer than it should, so something may be wrong on our side. Try again in an hour, and tell the Sendocs team if it still does not work.',
-            default                          => 'Sendocs is still reading this file. Try again in a minute.',
+            $ingestion?->status === 'failed' => "Sendocs couldn't prepare this file, so we're trying again. Please try again in 5 minutes.",
+            $this->isLate($ingestion)        => "We're taking longer than expected to prepare this file. Please contact Sendocs support if it remains unavailable.",
+            default                          => 'Sendocs is still preparing this file. Please try again in a few minutes.',
         }, 409);
     }
 

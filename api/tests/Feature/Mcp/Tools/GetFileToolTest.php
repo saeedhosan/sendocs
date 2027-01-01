@@ -271,7 +271,7 @@ it('prepares a file only after the owner allows it', function (): void {
     Queue::assertNothingPushed();
 
     readFileAs($this->token, $document->getKey(), params: formAnswer($state))
-        ->assertJsonPath('result.content.0.text', 'Sendocs is still reading this file. Try again in a minute.');
+        ->assertJsonPath('result.content.0.text', 'Sendocs is still preparing this file. Please try again in a few minutes.');
     Queue::assertPushed(IngestDocumentJob::class, 1);
     Http::assertNothingSent();
 });
@@ -280,20 +280,20 @@ it('says that the last try failed, and starts again', function (): void {
     $document = uploadedFile($this->request, 'Passport', status: 'failed');
 
     allowFile($this->token, $document)
-        ->assertJsonPath('result.content.0.text', 'Sendocs could not read this file the last time it tried, so it is trying again. Try again in 5 minutes.');
+        ->assertJsonPath('result.content.0.text', "Sendocs couldn't prepare this file, so we're trying again. Please try again in 5 minutes.");
     Queue::assertPushed(IngestDocumentJob::class, 1);
 
     readFileAs($this->token, $document->getKey())
-        ->assertJsonPath('result.content.0.text', 'Sendocs is still reading this file. Try again in a minute.');
+        ->assertJsonPath('result.content.0.text', 'Sendocs is still preparing this file. Please try again in a few minutes.');
 });
 
 it('says so when a file waits too long', function (string $status): void {
     $document = uploadedFile($this->request, 'Passport', $status);
-    allowFile($this->token, $document)->assertSee('still reading');
+    allowFile($this->token, $document)->assertSee('still preparing');
 
     $this->travel(11)->minutes();
 
-    readFileAs($this->token, $document->getKey())->assertSee('taking longer than it should');
+    readFileAs($this->token, $document->getKey())->assertSee('taking longer than expected');
 })->with(['pending', 'processing']);
 
 it('says a file is unreadable only after the owner allows it', function (): void {
