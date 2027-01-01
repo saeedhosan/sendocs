@@ -55,7 +55,7 @@ it('refuses to change data without the write scope', function (string $tool): vo
         ->assertJsonPath('error.message', "Tool [{$tool}] not found.");
 
     expect(DocumentRequest::query()->pluck('id')->all())->toBe([$request->getKey()]);
-})->with(['requests_create', 'requests_update', 'requests_revoke', 'requests_delete']);
+})->with(['requests_create', 'requests_update', 'requests_revoke', 'requests_delete', 'documents_delete_file', 'system_send_message']);
 
 it('takes the owner from the token, not from the arguments', function (): void {
     $foreign = DocumentRequestFactory::new()->create();

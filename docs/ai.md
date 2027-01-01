@@ -216,10 +216,23 @@ The Backend serves MCP at `/mcp` with the official `laravel/mcp` package, over H
 - Each question is stored in `mcp_file_questions`, expires after 10 minutes, and works once, for the same owner, app, and file.
 - Using a question and saving its permission happen in one transaction that locks the owner's row. Disconnecting the app, or removing one file from it, takes the same lock and removes the permissions and open questions, so a removed permission never comes back.
 - Deleting the document, request, app, or account removes both by cascade. A file uploaded again is a new document and asks again.
-- The text is what Ask AI extracted ([Ask AI](#ask-ai)). A file that is not prepared yet is prepared after the owner allows it, which also turns on Ask AI for it; meanwhile the tool says to try again. Long files come in parts, with an encrypted `nextCursor` tied to the app and file.
+- The text is what Ask AI extracted ([Ask AI](#ask-ai)). A file that is not prepared yet is prepared after the owner allows it, which also turns on Ask AI for it; meanwhile the tool says to try again in a minute. If the last try failed, it says so and starts a new one, within the retry limit under [Enabling and Ingestion](#enabling-and-ingestion). If the file has waited 10 minutes, it says that something may be wrong, which usually means the `ai` queue or the AI service is down ([production.md](production.md#ai-service-on-shared-hosting)). Long files come in parts, with an encrypted `nextCursor` tied to the app and file.
 - The text is in its own `fileText` field, beside a notice that a client wrote it. This does not stop every injection: an app with other tools, such as email, could still be tricked into sharing the text, and the approval page says so.
 - Limits per owner: 30 reads per minute and 20 questions per hour. Reads use no Ask AI question.
 - Each question, answer, and read is logged with the owner, app, and document ids, never the text.
+
+**Client compatibility**
+
+| Scope | Tools it adds |
+| --- | --- |
+| `mcp:use` | `requests_list`, `requests_get`, `documents_list_files`, `system_get_about`, `system_search_help`, `system_get_contact` |
+| `mcp:write` | `requests_create`, `requests_update`, `requests_revoke`, `requests_delete`, `documents_delete_file`, `system_send_message` |
+| `mcp:files` | `documents_get_file` |
+| `mcp:account` | `account_get_profile`, `account_get_billing`, `account_get_usage`, `account_list_invoices` |
+
+- **ChatGPT** (tested 2026-12-31): connects with OAuth and finds all 17 tools, and 14 work. It did not show the confirmation form, so both delete tools refused and deleted nothing; this is a limit of the client, and the owner deletes in the web app. `documents_get_file` kept answering "still reading" ([#344](https://github.com/saeedhosan/sendocs/issues/344)); it has not been tested again since the fix.
+- **MCP TypeScript client 2.6.0** with protocol `2026-07-28` (tested 2027-01-01 on a local server): shows the form, and both deletes work. Cancelling, declining, or typing the wrong name deletes nothing.
+- An app on an older protocol version does not say on each call that it can show forms, so it is treated as one that cannot.
 
 **Authentication**
 

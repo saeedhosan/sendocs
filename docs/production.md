@@ -91,7 +91,14 @@ One-time setup:
 1. Create a PostgreSQL database and user for the AI service.
 2. In **Setup Node.js App**, create an app with Node.js 24.2 or newer, in production mode, with its root at `AI_PATH`, its URL as the AI service's domain, and `server.cjs` as the startup file. Do not run NPM Install.
 3. Put the AI service's `.env` in `AI_PATH` (see `ai/.env.example`, with `APP_ENV=production`) and keep a copy of `AI_ENCRYPTION_KEY` with the database backups.
-4. Set `AI_SERVICE_URL` and `AI_SERVICE_TOKEN` in the API's `.env`, and run the scheduler and a queue worker for the `ai` queue from cron.
+4. Set `AI_SERVICE_URL` and `AI_SERVICE_TOKEN` in the API's `.env`, and run the scheduler and a queue worker from cron. The worker must name the `ai` queue; without it, files wait forever and are never read:
+
+   ```cron
+   * * * * * cd <API_PATH> && php artisan schedule:run
+   * * * * * cd <API_PATH> && php artisan queue:work --queue=default,ai --stop-when-empty --max-time=55
+   ```
+
+   `php artisan ai:ingestions:status` shows files that are waiting or failed.
 
 ### Release
 

@@ -276,6 +276,26 @@ it('prepares a file only after the owner allows it', function (): void {
     Http::assertNothingSent();
 });
 
+it('says that the last try failed, and starts again', function (): void {
+    $document = uploadedFile($this->request, 'Passport', status: 'failed');
+
+    allowFile($this->token, $document)
+        ->assertJsonPath('result.content.0.text', 'Sendocs could not read this file the last time it tried, so it is trying again. Try again in 5 minutes.');
+    Queue::assertPushed(IngestDocumentJob::class, 1);
+
+    readFileAs($this->token, $document->getKey())
+        ->assertJsonPath('result.content.0.text', 'Sendocs is still reading this file. Try again in a minute.');
+});
+
+it('says so when a file waits too long', function (string $status): void {
+    $document = uploadedFile($this->request, 'Passport', $status);
+    allowFile($this->token, $document)->assertSee('still reading');
+
+    $this->travel(11)->minutes();
+
+    readFileAs($this->token, $document->getKey())->assertSee('taking longer than it should');
+})->with(['pending', 'processing']);
+
 it('says a file is unreadable only after the owner allows it', function (): void {
     $document = uploadedFile($this->request, 'Passport', status: 'unsupported');
 
