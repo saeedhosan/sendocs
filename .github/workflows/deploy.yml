@@ -54,6 +54,14 @@ jobs:
                   bun install --frozen-lockfile
                   bun run build
 
+            # cPanel cannot install packages, so the upload carries them:
+            # production packages only, without the dev tools used to build.
+            - name: Keep production packages
+              working-directory: ai
+              run: |
+                  rm -rf node_modules
+                  bun install --production --frozen-lockfile
+
             - name: Deploy
               uses: appleboy/scp-action@v1.0.0
               with:
@@ -68,20 +76,30 @@ jobs:
                   strip_components: 1
                   overwrite: true
 
-            # - name: Run migrate
-            #   uses: appleboy/ssh-action@v1.2.5
-            #   env:
-            #       AI_PATH: ${{ env.AI_PATH }}
-            #   with:
-            #       key: ${{ env.SSH_KEY }}
-            #       host: ${{ env.SSH_HOST }}
-            #       port: ${{ env.SSH_PORT }}
-            #       username: ${{ env.SSH_USER }}
-            #       envs: AI_PATH
-            #       script: |
-            #           set -eu
-            #           cd "$AI_PATH"
-            #           $AI_PATH --env-file=.env dist/database/migrate.js
+            - name: Run migrate
+              uses: appleboy/ssh-action@v1.2.5
+              env:
+                  AI_PATH: ${{ env.AI_PATH }}
+              with:
+                  key: ${{ env.SSH_KEY }}
+                  host: ${{ env.SSH_HOST }}
+                  port: ${{ env.SSH_PORT }}
+                  username: ${{ env.SSH_USER }}
+                  envs: AI_PATH
+                  script: |
+                      set -eu
+                      cd "$AI_PATH"
+                      # Setup Node.js App keeps node in ~/nodevenv/<app root>/<version>/bin,
+                      # not on the SSH path; use the newest version it has.
+                      app_root="${AI_PATH#"$HOME"/}"
+                      node_bin="$(ls -d "$HOME/nodevenv/$app_root"/*/bin/node 2>/dev/null | sort -V | tail -n 1)"
+                      if [ -z "$node_bin" ]; then
+                          echo "No Node.js app found for $AI_PATH; create it in Setup Node.js App first." >&2
+                          exit 1
+                      fi
+                      "$node_bin" --env-file=.env dist/database/migrate.js
+                      mkdir -p tmp
+                      touch tmp/restart.txt
 
             - name: Health check
               run: curl -fsS --retry 5 --retry-connrefused "${{ env.AI_URL }}/health"
