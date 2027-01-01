@@ -121,7 +121,7 @@ Both React applications require JavaScript and show an explicit failure state if
 ## Security
 
 - HTTPS only, with HSTS.
-- CSP allows no external sources on any surface.
+- CSP allows no external sources, except images from Google's profile picture host (see `features/owner-account.md`).
 - Strict referrer policy, mandatory for the portal.
 - Framing denied, MIME sniffing disabled, and no inline scripts or handlers.
 

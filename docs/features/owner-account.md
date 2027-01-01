@@ -48,6 +48,7 @@ Authenticated users get one Account page to view and update their application-ow
 - Read the optional `picture` claim only from the verified Google ID token.
 - Store the validated HTTPS Google-hosted URL in `auth_identities.picture_url`; never download or store image data.
 - Refresh or clear the URL on Google sign-in. `GET /api/v1/auth/session` resolves it from provider metadata.
+- The web server's Content Security Policy must allow images from `https://lh3.googleusercontent.com`, where Google serves profile pictures, or the browser blocks the picture. Set it in both `web/docker/nginx.conf` and `web/public/.htaccess`.
 - Keep the URL in frontend memory only; do not persist it in browser storage.
 
 **Display name update**
