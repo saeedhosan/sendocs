@@ -39,9 +39,13 @@ function runtimeArgs(script: string): string[] {
 /**
  * Kernel limits set before the runtime starts: memory, CPU seconds, file
  * size (in 512-byte blocks), open files, and no core dumps.
+ *
+ * Node 24 reserves more virtual memory at startup than a 512 MB data limit
+ * allows and dies before it reads the file, so under Node the memory cap is
+ * the `--max-old-space-size` heap limit in runtimeArgs() instead.
  */
 const limits = [
-  `ulimit -d ${String(memory * 1024)}`,
+  ...('bun' in process.versions ? [`ulimit -d ${String(memory * 1024)}`] : []),
   `ulimit -t ${String(timeout)}`,
   `ulimit -f ${String(maxFileSize * 2048)}`,
   `ulimit -n ${String(maxFiles)}`,
