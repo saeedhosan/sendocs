@@ -36,6 +36,11 @@ return Application::configure(basePath: dirname(__DIR__))
             'sendocs_session',
         ]);
 
+        // nginx and Caddy reach the API over a private network. Trusting only
+        // those addresses gives rate limits the real client address, while a
+        // client that connects directly still cannot choose its own.
+        $middleware->trustProxies(at: ['PRIVATE_SUBNETS']);
+
         $middleware->api(prepend: [
             ApplyBenchmarkClientIp::class,
             HandleCors::class,

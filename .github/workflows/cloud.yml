@@ -1,0 +1,184 @@
+name: Cloud
+
+# A pull request or a push only checks the files. Production changes when
+# someone starts this workflow by hand on main and the `production` environment
+# approves it. Terraform is never applied here; see docs/production.md.
+on:
+    workflow_dispatch:
+        inputs:
+            provider:
+                description: Cloud to deploy to
+                type: choice
+                options: [aws, gcp]
+                required: true
+    push:
+        branches:
+            - main
+        paths: &paths
+            - ".github/workflows/cloud.yml"
+            - "cloud/**"
+            - "compose.yaml"
+            - "scripts/**"
+    pull_request:
+        branches:
+            - main
+        paths: *paths
+
+permissions:
+    contents: read
+
+jobs:
+    validate:
+        name: Validate
+        runs-on: ubuntu-latest
+        timeout-minutes: 10
+
+        steps:
+            - name: Check out repository
+              uses: actions/checkout@v7
+
+            - name: Set up Terraform
+              uses: hashicorp/setup-terraform@v4
+              with:
+                  terraform_version: 1.17.3
+
+            - name: Check Terraform
+              run: |
+                  terraform fmt -check -diff -recursive cloud
+                  for provider in aws gcp; do
+                      terraform -chdir="cloud/$provider/terraform" init -backend=false -input=false
+                      terraform -chdir="cloud/$provider/terraform" validate
+                  done
+
+            - name: Check shell scripts
+              run: shellcheck scripts/*.sh
+
+            - name: Check Compose configuration
+              run: |
+                  cp .env.example .env
+                  docker compose --profile https config --quiet
+                  docker compose run --rm --no-deps caddy caddy validate --config /etc/caddy/Caddyfile
+
+    images:
+        name: Build ${{ matrix.service }} image
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+        needs: validate
+        runs-on: ubuntu-latest
+        timeout-minutes: 30
+        permissions:
+            contents: read
+            packages: write
+        strategy:
+            matrix:
+                service: [ai, api, web]
+
+        steps:
+            - name: Check out repository
+              uses: actions/checkout@v7
+
+            - name: Set up Docker Buildx
+              uses: docker/setup-buildx-action@v4
+
+            - name: Sign in to GitHub Container Registry
+              uses: docker/login-action@v4
+              with:
+                  registry: ghcr.io
+                  username: ${{ github.actor }}
+                  password: ${{ github.token }}
+
+            - name: Build and push
+              uses: docker/build-push-action@v7
+              with:
+                  context: ${{ matrix.service }}
+                  target: prod
+                  push: true
+                  tags: |
+                      ghcr.io/saeedhosan/sendocs-${{ matrix.service }}:${{ github.sha }}
+                      ghcr.io/saeedhosan/sendocs-${{ matrix.service }}:latest
+                  cache-from: type=gha,scope=${{ matrix.service }}
+                  cache-to: type=gha,scope=${{ matrix.service }},mode=max
+
+    deploy:
+        name: Deploy to production
+        needs: images
+        runs-on: ubuntu-latest
+        timeout-minutes: 30
+        # Waits for a required reviewer. Both clouds trust only this environment.
+        environment: production
+        concurrency:
+            group: cloud-production
+            cancel-in-progress: false
+        permissions:
+            contents: read
+            id-token: write
+        env:
+            SITE: https://${{ vars.DOMAIN }}
+            DEPLOY: >-
+                set -e; export HOME=/root; cd /opt/sendocs;
+                git fetch --quiet origin; git checkout --quiet --detach ${{ github.sha }};
+                scripts/deploy.sh
+
+        steps:
+            - name: Sign in to AWS
+              if: inputs.provider == 'aws'
+              uses: aws-actions/configure-aws-credentials@v6
+              with:
+                  role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+                  aws-region: ${{ vars.AWS_REGION }}
+
+            - name: Deploy this commit on the AWS server
+              if: inputs.provider == 'aws'
+              env:
+                  INSTANCE_ID: ${{ vars.AWS_INSTANCE_ID }}
+              run: |
+                  id=$(aws ssm send-command \
+                      --instance-ids "$INSTANCE_ID" \
+                      --document-name AWS-RunShellScript \
+                      --comment "Deploy $GITHUB_SHA" \
+                      --parameters "commands=[\"$DEPLOY\"]" \
+                      --query Command.CommandId --output text)
+
+                  status=Pending
+                  while [[ $status == Pending || $status == InProgress || $status == Delayed ]]; do
+                      sleep 10
+                      status=$(aws ssm get-command-invocation --command-id "$id" \
+                          --instance-id "$INSTANCE_ID" --query Status --output text)
+                  done
+
+                  aws ssm get-command-invocation --command-id "$id" --instance-id "$INSTANCE_ID" \
+                      --query '[StandardOutputContent, StandardErrorContent]' --output text
+                  echo "Status: $status"
+                  [[ $status == Success ]]
+
+            # The Google sign-in step stores its credentials in the checkout.
+            - name: Check out repository
+              if: inputs.provider == 'gcp'
+              uses: actions/checkout@v7
+
+            - name: Sign in to Google Cloud
+              if: inputs.provider == 'gcp'
+              uses: google-github-actions/auth@v3
+              with:
+                  workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+                  service_account: ${{ vars.GCP_DEPLOY_SERVICE_ACCOUNT }}
+
+            - name: Deploy this commit on the Google Cloud server
+              if: inputs.provider == 'gcp'
+              env:
+                  PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+                  ZONE: ${{ vars.GCP_ZONE }}
+              run: |
+                  gcloud compute ssh sendocs --project "$PROJECT_ID" --zone "$ZONE" \
+                      --tunnel-through-iap --quiet --command "sudo sh -c '$DEPLOY'"
+
+            # Read-only: it creates no account, request, or file.
+            - name: Smoke test
+              run: |
+                  get() { curl -fsS --retry 5 --retry-all-errors --retry-delay 3 "$@"; }
+
+                  get "$SITE/health" >/dev/null
+                  get "$SITE/" | grep -q '<div id="root">'
+
+                  # Without a session the API must refuse, which also proves /api is proxied.
+                  code=$(curl -sS -o /dev/null -w '%{http_code}' -H 'Accept: application/json' "$SITE/api/v1/requests")
+                  [[ $code == 401 ]]

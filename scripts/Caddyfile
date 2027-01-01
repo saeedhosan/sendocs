@@ -1,0 +1,7 @@
+# Public entry point: HTTPS in front of the web container, whose nginx serves
+# the React files and proxies /api. Access logs stay off here because magic
+# links are credentials; nginx logs each request with them removed.
+{$DOMAIN} {
+	header Strict-Transport-Security "max-age=31536000"
+	reverse_proxy web:3000
+}
