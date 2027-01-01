@@ -47,6 +47,7 @@ async function stubAuthenticatedOwner(page: Page) {
       name: 'Alex Morgan',
       email: 'alex@example.com',
       emailVerifiedAt: null,
+      hasPassword: true,
     },
     csrfToken: 'e2e-csrf',
     expiresAt: '2099-01-01T00:00:00Z',

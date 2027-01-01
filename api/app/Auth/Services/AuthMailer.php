@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Auth\Services;
 
 use App\Auth\Notifications\AccountDeletedNotification;
+use App\Auth\Notifications\CreatePasswordNotification;
 use App\Auth\Notifications\PasswordChangedNotification;
+use App\Auth\Notifications\PasswordCreatedNotification;
 use App\Auth\Notifications\ResetPasswordNotification;
 use App\Auth\Notifications\VerifyEmailNotification;
 use App\Auth\Notifications\WelcomeNotification;
@@ -46,7 +48,8 @@ final class AuthMailer
     }
 
     /**
-     * Send the reset link for a forgotten password.
+     * Send the link for choosing a new password, worded as creating one when
+     * the owner has none yet.
      *
      * The raw token comes from the caller for the same reason as the
      * verification link: only its hash is stored.
@@ -54,7 +57,9 @@ final class AuthMailer
     public function sendPasswordReset(User $user, string $token): void
     {
         Notification::route('mail', $user->email)
-            ->notify(new ResetPasswordNotification($token));
+            ->notify($user->password === null
+                ? new CreatePasswordNotification($token)
+                : new ResetPasswordNotification($token));
     }
 
     /**
@@ -64,6 +69,15 @@ final class AuthMailer
     {
         Notification::route('mail', $user->email)
             ->notify(new PasswordChangedNotification);
+    }
+
+    /**
+     * Tell an owner who had no password that one was created.
+     */
+    public function sendPasswordCreated(User $user): void
+    {
+        Notification::route('mail', $user->email)
+            ->notify(new PasswordCreatedNotification);
     }
 
     /**

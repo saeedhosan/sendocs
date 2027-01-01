@@ -73,6 +73,14 @@ export const router = createBrowserRouter([
           },
         ],
       },
+      // Outside GuestOnly: a signed-in Google owner opens this link to create a password.
+      {
+        path: 'reset-password',
+        lazy: lazyPage(
+          () => import('../features/auth/pages/ResetPasswordPage'),
+          'ResetPasswordPage',
+        ),
+      },
       {
         path: 'auth/google/callback',
         lazy: lazyPage(
@@ -102,13 +110,6 @@ export const router = createBrowserRouter([
             lazy: lazyPage(
               () => import('../features/auth/pages/ForgotPasswordPage'),
               'ForgotPasswordPage',
-            ),
-          },
-          {
-            path: 'reset-password',
-            lazy: lazyPage(
-              () => import('../features/auth/pages/ResetPasswordPage'),
-              'ResetPasswordPage',
             ),
           },
         ],

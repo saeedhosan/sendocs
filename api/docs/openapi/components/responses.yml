@@ -37,7 +37,7 @@ NotFound:
           code: not_found
           message: Not found.
 PasswordNotSupported:
-  description: Password operations not supported for Google-only accounts.
+  description: The account has no password, because its owner signed up with Google and never created one.
   content:
     application/json:
       schema: { $ref: "./schemas.yml#/Error" }

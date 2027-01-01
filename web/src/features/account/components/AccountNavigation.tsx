@@ -42,7 +42,7 @@ export function AccountNavigation() {
           <nav className="space-y-1">
             <NavLink to="/settings/password" className={itemClass}>
               <Shield className="size-4" aria-hidden="true" />
-              Change password
+              Password
             </NavLink>
             <NavLink to="/account/connected-apps" className={itemClass}>
               <Plug className="size-4" aria-hidden="true" />

@@ -74,7 +74,7 @@ class AuthController extends Controller
     ): JsonResponse {
         $user = User::query()->where('email', $request->validated('email'))->first();
 
-        if ($user !== null && $user->password !== null) {
+        if ($user !== null) {
             $token = $accountTokens->issue($user, AccountToken::PURPOSE_PASSWORD_RESET);
             DB::afterCommit(fn () => $mailer->sendPasswordReset($user, $token));
         }

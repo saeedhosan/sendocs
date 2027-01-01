@@ -25,7 +25,7 @@ function renderConnectApp() {
   return renderWithProviders(<ConnectAppPage />, {
     initialEntries: [`/connect-app${search}`],
     initialSession: {
-      user: { id: '1', name: 'Alex Morgan', email: 'alex@example.com', emailVerifiedAt: null, pictureUrl: null },
+      user: { id: '1', name: 'Alex Morgan', email: 'alex@example.com', emailVerifiedAt: null, hasPassword: true, pictureUrl: null },
       csrfToken: 'csrf-123',
       expiresAt: '2099-01-01T00:00:00Z',
     },

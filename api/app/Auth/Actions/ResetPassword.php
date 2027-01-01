@@ -34,20 +34,20 @@ final readonly class ResetPassword
 
             $user = $token->user;
 
-            if ($user->password === null) {
-                throw ApiException::passwordNotSupported();
-            }
-
             if (! $this->accountTokens->claim($token)) {
                 throw ApiException::invalidToken();
             }
+
+            $hadPassword = $user->password !== null;
 
             $user->update(['password' => $attributes['password']]);
 
             $session = $this->sessions->issue($user);
             $this->sessions->revokeAllExcept($user, $session);
 
-            DB::afterCommit(fn () => $this->mailer->sendPasswordChanged($user));
+            DB::afterCommit(fn () => $hadPassword
+                ? $this->mailer->sendPasswordChanged($user)
+                : $this->mailer->sendPasswordCreated($user));
 
             return $session;
         });

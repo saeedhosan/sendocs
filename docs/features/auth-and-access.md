@@ -37,9 +37,9 @@ This document defines how authentication and authorization work for the owner ac
 - `/auth/google`, initiate Google OAuth sign-in.
 - `/auth/google/callback`, handle Google OAuth callback.
 - `/forgot-password`, request a reset link.
-- `/reset-password?token=`, set a new password from an emailed link.
+- `/reset-password?token=`, set a new password, or a first one, from an emailed link. Works signed in or out.
 - `/verify-email?token=`, confirm an address from an emailed link.
-- `/settings/password`, change a password while signed in.
+- `/settings/password`, change a password while signed in, or ask for the link to create one when the owner has none.
 - `/settings/delete`, close an account.
 - `/dashboard`, the signed-in landing page.
 
@@ -198,13 +198,13 @@ Every Other Session Revoked
 **GET /api/v1/auth/session** - Resolve the caller, used by the UI on load and refresh.
 
 - **Payload:** none; session cookie
-- **Response:** `200` - user, CSRF token, session expiry
+- **Response:** `200` - user, CSRF token, session expiry; `user.hasPassword` is false for an owner who never created a password
 - **Failure:** `401` - no valid session
 - **Failure:** `429` - rate limited (120 per minute per owner)
 
 ### Password Reset
 
-**POST /api/v1/auth/password/forgot** - Send a reset link to the address on file.
+**POST /api/v1/auth/password/forgot** - Send a reset link to the address on file, or a link to create a password when the owner has none.
 
 - **Payload:** `email`
 - **Response:** `202` - accepted, identical for known and unknown addresses
@@ -215,7 +215,6 @@ Every Other Session Revoked
 
 - **Payload:** `token`, `password`
 - **Response:** `200` - user, CSRF token, session cookie set, so the owner is signed in
-- **Failure:** `400` - the account has no password to reset (Google-only)
 - **Failure:** `410` - token unknown, expired, or already used
 - **Failure:** `422` - password fails policy
 - **Failure:** `429` - rate limited (5 per hour per IP)
@@ -295,7 +294,7 @@ Only the guard boundary is noted here; the endpoint itself is defined in secure-
 
 **Security Notices**
 
-- A password change and a completed reset both email the owner "Your password was changed", with a link to `/forgot-password` in case it was not them.
+- A password change and a completed reset both email the owner "Your password was changed", with a link to `/forgot-password` in case it was not them. When the owner had no password before, the email says one was created.
 - Account deletion emails a confirmation to the address the account had, captured before the row is deleted.
 - Both are dispatched after commit; a rejected attempt sends nothing.
 
@@ -310,7 +309,7 @@ Only the guard boundary is noted here; the endpoint itself is defined in secure-
 - First Google sign-in creates a user and an auth_identities entry and set provider.
 - If an identity (provider, provider_id) exists, the user is signed in.
 - If the email exists but under a different identity, linking is rejected with 409.
-- Google-only accounts cannot use password reset or password change (return 400).
+- An owner without a password creates one from the emailed reset link. Until then, password change returns 400.
 
 **Session**
 
@@ -437,8 +436,9 @@ Only the guard boundary is noted here; the endpoint itself is defined in secure-
 
 - `sendWelcome(User $u, ?string $token): void` - after sign-up; carries the verification link when given a token
 - `sendVerification(User $u, string $token): void` - a new link the owner asked for
-- `sendPasswordReset(User $u, string $token): void` - the reset link
+- `sendPasswordReset(User $u, string $token): void` - the reset link, worded as creating a password when the owner has none
 - `sendPasswordChanged(User $u): void` - after a password change or reset
+- `sendPasswordCreated(User $u): void` - after a first password is created
 - `sendAccountDeleted(string $email): void` - after account deletion
 
 **GoogleOAuthService** - Handle Google OAuth authentication.
@@ -696,6 +696,7 @@ Only the guard boundary is noted here; the endpoint itself is defined in secure-
 - Google OAuth: existing user signs in, same email different provider returns 409.
 - Logout returns 204 and the cookie is 401 afterwards.
 - Changing password for Google-only account returns 400.
+- A Google-only owner creates a password from the emailed link, then signs in with either method.
 - Changing the password invalidates every other session.
 - GET auth/session returns the user with a cookie and 401 for not found user.
 - An unauthenticated owner request is 401 to any owner endpoints.
@@ -775,21 +776,12 @@ Only the guard boundary is noted here; the endpoint itself is defined in secure-
 - Open: should a second redemption answer `410` instead, or should resend short-circuit
   for an already verified address?
 
-**Recovery For Google-Only Accounts**
-
-- A Google-only owner has no password, and `POST /auth/password/reset` answers
-  `400 password_not_supported` for one.
-- Open: send nothing, or send a link that ends in that 400?
-- Implemented as: nothing is sent and the answer stays the same `202`, because the
-  response is identical either way and a dead-end link is worse than no link.
-
 **Deletion For Google-Only Accounts**
 
 - `DELETE /auth/account` asks for a password, so a Google-only owner cannot delete
   their own account at all. That is a worse dead end than a dead link: an owner who
   signed up with Google cannot ask for their data to go away.
-- Implemented as: `400 password_not_supported`, matching the same account on change
-  and reset, and published in the OpenAPI spec for this operation.
+- Implemented as: `400 password_not_supported`, matching the same account on change, and published in the OpenAPI spec for this operation.
 - Open: is that acceptable, or should deletion for a Google-only owner require only
   the address confirmation, with the session itself as proof of identity?
 - Option: allow it when the session was issued by an identity provider, and keep

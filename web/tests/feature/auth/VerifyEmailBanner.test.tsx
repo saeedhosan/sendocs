@@ -20,6 +20,7 @@ function sessionPayload(verifiedAt: string | null) {
       name: 'Alex Morgan',
       email: 'alex@example.com',
       emailVerifiedAt: verifiedAt,
+      hasPassword: true,
     },
     csrfToken: 'csrf-123',
     expiresAt: '2099-01-01T00:00:00Z',

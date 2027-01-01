@@ -3,6 +3,8 @@ export type AuthUser = {
   name: string
   email: string
   emailVerifiedAt: string | null
+  /** False for an owner who signed up with Google and never created a password. */
+  hasPassword: boolean
   /** OAuth callback only; never persisted in browser storage. */
   pictureUrl?: string | null
 }
