@@ -89,7 +89,7 @@ jobs:
               run: docker compose -f compose.yaml -f compose.mock.yaml build ai api web
 
             - name: Start the application stack
-              run: docker compose -f compose.yaml -f compose.mock.yaml up -d --wait
+              run: docker compose -f compose.yaml -f compose.mock.yaml up -d --wait ai api worker scheduler web pgsql redis rustfs buckets
 
             - name: Run database migrations
               run: |
