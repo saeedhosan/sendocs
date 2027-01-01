@@ -124,7 +124,7 @@ jobs:
               uses: aws-actions/configure-aws-credentials@v6
               with:
                   role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
-                  aws-region: ${{ vars.AWS_DEFAULT_REGION || 'ap-southeast-1' }}
+                  aws-region: ${{ vars.AWS_DEFAULT_REGION || 'us-east-1' }}
 
             - name: Deploy this commit on the AWS server
               if: inputs.provider == 'aws'
