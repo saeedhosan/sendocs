@@ -9,9 +9,9 @@ on:
             provider:
                 description: Cloud to deploy to
                 type: choice
-                options: [mock, aws, gcp]
-                required: false
-                default: mock
+                options: [aws, gcp]
+                required: true
+                default: aws
     push:
         branches:
             - main
@@ -60,9 +60,9 @@ jobs:
                   docker compose --profile https config --quiet
                   docker compose run --rm --no-deps caddy caddy validate --config /etc/caddy/Caddyfile
 
-    mock-deploy:
-        name: Mock deployment
-        if: github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && (inputs.provider || 'mock') == 'mock')
+    integration-test:
+        name: Production stack integration test
+        if: github.event_name == 'pull_request'
         needs: validate
         runs-on: ubuntu-latest
         timeout-minutes: 45
@@ -70,7 +70,9 @@ jobs:
             API_TARGET: prod
             WEB_TARGET: prod
             AI_TARGET: prod
-            IMAGE_TAG: mock
+            IMAGE_TAG: ci-${{ github.sha }}
+            APP_ENV: production
+            APP_DEBUG: "false"
 
         steps:
             - name: Check out repository
@@ -86,7 +88,7 @@ jobs:
                   sed -i "s|^AI_SERVICE_TOKEN=.*|AI_SERVICE_TOKEN=$token|" .env
                   sed -i "s|^AI_ENCRYPTION_KEY=.*|AI_ENCRYPTION_KEY=$encryption_key|" .env
 
-            - name: Build production images locally
+            - name: Build production images
               run: docker compose build ai api web
 
             - name: Start the application stack
@@ -110,13 +112,13 @@ jobs:
               if: failure()
               run: docker compose logs --no-color
 
-            - name: Stop mock deployment
+            - name: Stop integration test stack
               if: always()
               run: docker compose down --volumes --remove-orphans
 
     images:
         name: Build ${{ matrix.service }} image
-        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && (inputs.provider || 'mock') != 'mock'
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.provider == 'aws' || inputs.provider == 'gcp'
         needs: validate
         runs-on: ubuntu-latest
         timeout-minutes: 30
@@ -155,7 +157,7 @@ jobs:
 
     deploy:
         name: Deploy to production
-        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && (inputs.provider || 'mock') != 'mock' && ((inputs.provider || 'mock') == 'gcp' || vars.AWS_DEPLOY_ROLE_ARN != '')
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && ((inputs.provider == 'aws' && vars.AWS_DEPLOY_ROLE_ARN != '') || (inputs.provider == 'gcp' && vars.GCP_WORKLOAD_IDENTITY_PROVIDER != '' && vars.GCP_DEPLOY_SERVICE_ACCOUNT != ''))
         needs: images
         runs-on: ubuntu-latest
         timeout-minutes: 30
