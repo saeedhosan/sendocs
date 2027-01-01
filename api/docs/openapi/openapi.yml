@@ -141,6 +141,8 @@ paths:
     $ref: "./mcp.yml#/paths/~1api~1v1~1account~1connected-apps"
   /api/v1/account/connected-apps/{appId}:
     $ref: "./mcp.yml#/paths/~1api~1v1~1account~1connected-apps~1{appId}"
+  /api/v1/account/connected-apps/{appId}/files/{documentId}:
+    $ref: "./mcp.yml#/paths/~1api~1v1~1account~1connected-apps~1{appId}~1files~1{documentId}"
 
   /api/v1/contact:
     $ref: "./contact.yml#/paths/~1api~1v1~1contact"

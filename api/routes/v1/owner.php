@@ -32,6 +32,11 @@ Route::delete('account/connected-apps/{appId}', [ConnectedAppController::class, 
     ->middleware([VerifyCsrfToken::class, 'throttle:mcp.manage'])
     ->name('account.connected-apps.destroy');
 
+Route::delete('account/connected-apps/{appId}/files/{documentId}', [ConnectedAppController::class, 'destroyFile'])
+    ->whereUuid(['appId', 'documentId'])
+    ->middleware([VerifyCsrfToken::class, 'throttle:mcp.manage'])
+    ->name('account.connected-apps.files.destroy');
+
 Route::post('billing/checkout', CheckoutController::class)
     ->middleware([VerifyCsrfToken::class, 'throttle:billing.checkout'])
     ->name('billing.checkout');

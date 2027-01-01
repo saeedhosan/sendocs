@@ -86,11 +86,21 @@ paths:
                     type: array
                     items:
                       type: object
-                      required: [id, name, lastActiveAt]
+                      required: [id, name, lastActiveAt, files]
                       properties:
                         id: { type: string, format: uuid }
                         name: { type: string, description: Chosen by the app and not verified. }
                         lastActiveAt: { type: string, format: date-time, description: When the app last connected or renewed its access. }
+                        files:
+                          type: array
+                          description: The files the owner lets the app read, most recently allowed first.
+                          items:
+                            type: object
+                            required: [id, name, requestTitle]
+                            properties:
+                              id: { type: string, format: uuid, description: The document's id. }
+                              name: { type: string, description: Chosen by the client who uploaded it. }
+                              requestTitle: { type: string }
         "401": { $ref: "./components/responses.yml#/Unauthorized" }
         "429": { $ref: "./components/responses.yml#/RateLimited" }
 
@@ -107,6 +117,24 @@ paths:
       responses:
         "204":
           description: The app has no access.
+        "401": { $ref: "./components/responses.yml#/Unauthorized" }
+        "403": { $ref: "./components/responses.yml#/CsrfFailed" }
+        "429": { $ref: "./components/responses.yml#/RateLimited" }
+
+  /api/v1/account/connected-apps/{appId}/files/{documentId}:
+    delete:
+      tags: [Connected Apps]
+      operationId: removeAppFile
+      summary: Stop an AI app from reading a file.
+      description: The app must ask the owner again. Text it has already read stays with it. A file the app may not read gets the same answer. Available while MCP is turned off.
+      security: [{ sessionCookie: [], csrfToken: [] }]
+      x-rate-limit: { limit: 30, window: 60, key: user }
+      parameters:
+        - { name: appId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: documentId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "204":
+          description: The app may not read the file.
         "401": { $ref: "./components/responses.yml#/Unauthorized" }
         "403": { $ref: "./components/responses.yml#/CsrfFailed" }
         "429": { $ref: "./components/responses.yml#/RateLimited" }

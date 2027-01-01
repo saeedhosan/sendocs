@@ -86,5 +86,6 @@ it('forgets permissions and open questions with the app or the file', function (
         ->and($this->permissions->answer($this->owner, $this->appId, $this->document, $open, true))->toBeFalse();
 })->with([
     'app disconnected' => [fn () => app(ConnectedApps::class)->disconnect($this->owner, $this->appId)],
+    'file removed'     => [fn () => $this->permissions->remove($this->owner, $this->appId, $this->document->getKey())],
     'file deleted'     => [fn () => $this->document->delete()],
 ]);
