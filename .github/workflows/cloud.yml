@@ -81,7 +81,7 @@ jobs:
             - name: Prepare local-only environment
               run: |
                   cp .env.example .env
-                  app_key="base64:$(openssl rand -base64 32 | tr -d '\\n')"
+                  app_key="base64:$(openssl rand -base64 32 | tr -d '\n')"
                   token=$(openssl rand -hex 32)
                   encryption_key=$(openssl rand -hex 32)
                   sed -i "s|^APP_KEY=.*|APP_KEY=$app_key|" .env
