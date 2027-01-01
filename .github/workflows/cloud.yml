@@ -124,7 +124,7 @@ jobs:
               if: (inputs.provider || 'aws') == 'aws'
               uses: aws-actions/configure-aws-credentials@v6
               with:
-                  role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+                  role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN || 'arn:aws:iam::000000000000:role/validation-placeholder' }}
                   aws-region: ${{ vars.AWS_DEFAULT_REGION || 'us-east-1' }}
 
             - name: Deploy this commit on the AWS server
