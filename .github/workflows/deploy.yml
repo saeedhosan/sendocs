@@ -16,9 +16,9 @@ concurrency:
     cancel-in-progress: false
 
 env:
+    AI_URL: "https://ai.sendocs.app"
     API_URL: ${{ secrets.LIVE_API_URL }}
     WEB_URL: "https://sendocs.app"
-    AI_URL: "https://ai.sendocs.app"
     SSH_KEY: ${{ secrets.SSH_KEY }}
     SSH_HOST: ${{ secrets.SSH_HOST }}
     SSH_USER: ${{ secrets.SSH_USER }}
@@ -33,7 +33,7 @@ jobs:
         uses: ./.github/workflows/ci.yml
 
     ai:
-        name: AI service deployment
+        name: AI deployment
         needs: tests
         runs-on: ubuntu-latest
         timeout-minutes: 30
@@ -54,25 +54,7 @@ jobs:
                   bun install --frozen-lockfile
                   bun run build
 
-            # cPanel cannot run npm, so the release carries its own packages.
-            # They go in dist/node_modules: CloudLinux keeps the app root's
-            # node_modules as a link to its own folder.
-            - name: Package release
-              working-directory: ai
-              run: |
-                  set -eu
-                  mkdir -p ../release/packages
-                  cp package.json bun.lock ../release/packages/
-                  (cd ../release/packages && bun install --production --frozen-lockfile)
-                  mkdir -p ../release/ai
-                  cp -R dist ../release/ai/dist
-                  mv ../release/packages/node_modules ../release/ai/dist/node_modules
-                  mkdir -p ../release/ai/database
-                  cp -R database/migrations ../release/ai/database/migrations
-                  cp package.json server.cjs ../release/ai/
-                  tar -czf ../ai-release.tar.gz -C ../release/ai .
-
-            - name: Upload release
+            - name: Deploy
               uses: appleboy/scp-action@v1.0.0
               with:
                   key: ${{ env.SSH_KEY }}
@@ -81,44 +63,25 @@ jobs:
                   username: ${{ env.SSH_USER }}
                   timeout: 2m
                   command_timeout: 20m
-                  source: ai-release.tar.gz
+                  source: ai
                   target: ${{ env.AI_PATH }}
+                  strip_components: 1
                   overwrite: true
 
-            # .env stays on the server; migrations need it, the release never carries it.
-            - name: Install, migrate and restart
-              uses: appleboy/ssh-action@v1.2.5
-              env:
-                  AI_PATH: ${{ env.AI_PATH }}
-              with:
-                  key: ${{ env.SSH_KEY }}
-                  host: ${{ env.SSH_HOST }}
-                  port: ${{ env.SSH_PORT }}
-                  username: ${{ env.SSH_USER }}
-                  envs: AI_PATH
-                  script: |
-                      set -eu
-                      cd "$AI_PATH"
-                      test -f .env
-                      rm -rf release.new
-                      mkdir release.new
-                      tar -xzf ai-release.tar.gz -C release.new
-                      rm -rf dist database
-                      mv release.new/dist dist
-                      mv release.new/database database
-                      cp release.new/package.json release.new/server.cjs .
-                      rm -rf release.new ai-release.tar.gz
-                      # Setup Node.js App keeps node in ~/nodevenv/<app root>/<version>/bin,
-                      # not on the SSH path; use the newest version it has.
-                      app_root="${AI_PATH#"$HOME"/}"
-                      node_bin="$(ls -d "$HOME/nodevenv/$app_root"/*/bin/node 2>/dev/null | sort -V | tail -n 1)"
-                      if [ -z "$node_bin" ]; then
-                          echo "No Node.js app found for $AI_PATH; create it in Setup Node.js App first." >&2
-                          exit 1
-                      fi
-                      "$node_bin" --env-file=.env dist/database/migrate.js
-                      mkdir -p tmp
-                      touch tmp/restart.txt
+            # - name: Run migrate
+            #   uses: appleboy/ssh-action@v1.2.5
+            #   env:
+            #       AI_PATH: ${{ env.AI_PATH }}
+            #   with:
+            #       key: ${{ env.SSH_KEY }}
+            #       host: ${{ env.SSH_HOST }}
+            #       port: ${{ env.SSH_PORT }}
+            #       username: ${{ env.SSH_USER }}
+            #       envs: AI_PATH
+            #       script: |
+            #           set -eu
+            #           cd "$AI_PATH"
+            #           $AI_PATH --env-file=.env dist/database/migrate.js
 
             - name: Health check
               run: curl -fsS --retry 5 --retry-connrefused "${{ env.AI_URL }}/health"
