@@ -152,12 +152,12 @@ describe('BillingPage', () => {
     expect(await screen.findByText(/Renews on/)).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Manage billing' }))
 
-    expect(billing.openPortal).toHaveBeenCalled()
+    expect(billing.openPortal).toHaveBeenCalledWith(undefined)
     await waitFor(() => expect(assign).toHaveBeenCalledWith('https://billing.stripe.com/p/session/test_1'))
     vi.unstubAllGlobals()
   })
 
-  it('sends a plan switch to the Customer Portal', async () => {
+  it('opens the Customer Portal on the plan the owner picked', async () => {
     const assign = vi.fn()
     vi.stubGlobal('location', { ...window.location, assign })
     usageMock.mockResolvedValue(paidUsage())
@@ -166,7 +166,7 @@ describe('BillingPage', () => {
 
     await userEvent.click(await screen.findByRole('button', { name: 'Switch to Max' }))
 
-    expect(billing.openPortal).toHaveBeenCalled()
+    expect(billing.openPortal).toHaveBeenCalledWith('max')
     expect(billing.startCheckout).not.toHaveBeenCalled()
     expect(screen.queryByRole('button', { name: /Free/ })).not.toBeInTheDocument()
     vi.unstubAllGlobals()

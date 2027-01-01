@@ -12,9 +12,12 @@ export const billingApi = {
   startCheckout(plan: PaidPlanId): Promise<{ url: string }> {
     return apiRequest<{ url: string }>('/billing/checkout', { method: 'POST', body: { plan } })
   },
-  /** Stripe's Customer Portal, where a paying owner changes plan, cancels, or resumes. */
-  openPortal(): Promise<{ url: string }> {
-    return apiRequest<{ url: string }>('/billing/portal', { method: 'POST' })
+  /**
+   * Stripe's Customer Portal, where a paying owner changes plan, cancels, or
+   * resumes. With a plan, it opens on the page that confirms the switch.
+   */
+  openPortal(plan?: PaidPlanId): Promise<{ url: string }> {
+    return apiRequest<{ url: string }>('/billing/portal', { method: 'POST', body: plan ? { plan } : undefined })
   },
 }
 
