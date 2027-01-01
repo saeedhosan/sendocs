@@ -28,6 +28,9 @@ export const connectedAppsApi = {
   disconnect(id: string): Promise<void> {
     return apiRequest<void>(`/account/connected-apps/${id}`, { method: 'DELETE' })
   },
+  removeFile(appId: string, fileId: string): Promise<void> {
+    return apiRequest<void>(`/account/connected-apps/${appId}/files/${fileId}`, { method: 'DELETE' })
+  },
   /** `search` is the query string an AI app opened the approval page with. */
   authorization(search: string, signal?: AbortSignal): Promise<AppAuthorization> {
     return apiRequest<AppAuthorization>(`/mcp/authorization${search}`, { signal })

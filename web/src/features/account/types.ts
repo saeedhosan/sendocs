@@ -47,4 +47,13 @@ export type ConnectedApp = {
   id: string
   name: string
   lastActiveAt: string
+  /** The files the owner lets it read. */
+  files: AppFile[]
+}
+
+/** A client's file an AI app may read. `id` is the document's id. */
+export type AppFile = {
+  id: string
+  name: string
+  requestTitle: string
 }

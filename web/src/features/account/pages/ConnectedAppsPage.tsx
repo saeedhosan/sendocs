@@ -7,7 +7,7 @@ import { errorMessage } from '@/lib/api/errors'
 import { formatDate } from '@/lib/format'
 import { connectedAppsApi } from '../api'
 import { AccountNavigation } from '../components/AccountNavigation'
-import type { ConnectedApp } from '../types'
+import type { AppFile, ConnectedApp } from '../types'
 
 export function ConnectedAppsPage() {
   const [apps, setApps] = useState<ConnectedApp[] | null>(null)
@@ -36,18 +36,36 @@ export function ConnectedAppsPage() {
     return () => controller.abort()
   }, [load])
 
-  async function disconnect(app: ConnectedApp) {
-    setPendingId(app.id)
+  async function run(id: string, action: () => Promise<void>) {
+    setPendingId(id)
     setActionError(null)
 
     try {
-      await connectedAppsApi.disconnect(app.id)
-      setApps((current) => current?.filter(({ id }) => id !== app.id) ?? null)
+      await action()
     } catch (error) {
       setActionError(errorMessage(error))
     } finally {
       setPendingId(null)
     }
+  }
+
+  function disconnect(app: ConnectedApp) {
+    return run(app.id, async () => {
+      await connectedAppsApi.disconnect(app.id)
+      setApps((current) => current?.filter(({ id }) => id !== app.id) ?? null)
+    })
+  }
+
+  function removeFile(app: ConnectedApp, file: AppFile) {
+    return run(app.id + file.id, async () => {
+      await connectedAppsApi.removeFile(app.id, file.id)
+      setApps(
+        (current) =>
+          current?.map((item) =>
+            item.id === app.id ? { ...item, files: item.files.filter(({ id }) => id !== file.id) } : item,
+          ) ?? null,
+      )
+    })
   }
 
   let content
@@ -71,19 +89,48 @@ export function ConnectedAppsPage() {
     content = (
       <ul className="divide-y divide-border">
         {apps.map((app) => (
-          <li key={app.id} className="flex items-center justify-between gap-4 px-5 py-4 sm:px-6">
-            <div className="min-w-0">
-              <p className="break-words font-medium text-foreground">{app.name}</p>
-              <p className="mt-1 text-sm text-muted-foreground">Last active {formatDate(app.lastActiveAt)}</p>
+          <li key={app.id} className="px-5 py-4 sm:px-6">
+            <div className="flex items-center justify-between gap-4">
+              <div className="min-w-0">
+                <p className="break-words font-medium text-foreground">{app.name}</p>
+                <p className="mt-1 text-sm text-muted-foreground">Last active {formatDate(app.lastActiveAt)}</p>
+              </div>
+              <Button
+                variant="outline"
+                disabled={pendingId !== null}
+                aria-label={`Disconnect ${app.name}`}
+                onClick={() => void disconnect(app)}
+              >
+                {pendingId === app.id ? 'Disconnecting…' : 'Disconnect'}
+              </Button>
             </div>
-            <Button
-              variant="outline"
-              disabled={pendingId !== null}
-              aria-label={`Disconnect ${app.name}`}
-              onClick={() => void disconnect(app)}
-            >
-              {pendingId === app.id ? 'Disconnecting…' : 'Disconnect'}
-            </Button>
+            {app.files.length === 0 ? null : (
+              <div className="mt-4 rounded-lg bg-muted/50 px-4 py-3">
+                <p className="text-sm font-medium text-foreground">Files it can read</p>
+                <ul aria-label={`Files ${app.name} can read`} className="mt-1 divide-y divide-border">
+                  {app.files.map((file) => (
+                    <li key={file.id} className="flex items-center justify-between gap-4 py-2">
+                      <div className="min-w-0 text-sm">
+                        <p className="break-words text-foreground">{file.name}</p>
+                        <p className="break-words text-muted-foreground">{file.requestTitle}</p>
+                      </div>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        disabled={pendingId !== null}
+                        aria-label={`Stop ${app.name} from reading ${file.name}`}
+                        onClick={() => void removeFile(app, file)}
+                      >
+                        {pendingId === app.id + file.id ? 'Removing…' : 'Remove'}
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+                <p className="mt-2 text-xs text-muted-foreground">
+                  After you remove a file, the app must ask you again. It keeps any text it has already read.
+                </p>
+              </div>
+            )}
           </li>
         ))}
       </ul>

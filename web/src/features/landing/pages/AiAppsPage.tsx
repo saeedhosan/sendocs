@@ -101,7 +101,7 @@ const rules = [
   },
   {
     title: 'Disconnect at any time',
-    body: 'Open Connected apps in your account settings. Access ends right away, and the files you allowed are forgotten.',
+    body: 'Open Connected apps in your account settings. Access ends right away, and the files you allowed are forgotten. You can also remove a single file there.',
   },
 ]
 

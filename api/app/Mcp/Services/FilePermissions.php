@@ -6,6 +6,7 @@ namespace App\Mcp\Services;
 
 use App\Models\Document;
 use App\Models\User;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
@@ -48,8 +49,8 @@ final class FilePermissions
     /**
      * Use up a question, and save the permission if the owner allowed it. False
      * if Sendocs did not ask this app about this file, or the question expired
-     * or was already answered. Answers and disconnect() wait for each other, so
-     * a removed permission never comes back.
+     * or was already answered. Answers, remove() and disconnect() wait for each
+     * other, so a removed permission never comes back.
      */
     public function answer(User $owner, string $appId, Document $document, string $questionId, bool $allowed): bool
     {
@@ -96,6 +97,48 @@ final class FilePermissions
 
         foreach (['mcp_file_questions', 'mcp_file_permissions'] as $table) {
             DB::table($table)->where('owner_id', $owner->getKey())->where('client_id', $appId)->delete();
+        }
+    }
+
+    /**
+     * The files the owner lets each app read, newest permission first, by app id.
+     *
+     * @return Collection<array-key, Collection<int, array{id: mixed, name: mixed, requestTitle: mixed}>>
+     */
+    public function files(User $owner): Collection
+    {
+        return DB::table('mcp_file_permissions')
+            ->join('documents', 'documents.id', '=', 'mcp_file_permissions.document_id')
+            ->join('request_items', 'request_items.id', '=', 'documents.request_item_id')
+            ->join('document_requests', 'document_requests.id', '=', 'request_items.request_id')
+            ->where('mcp_file_permissions.owner_id', $owner->getKey())
+            ->latest('mcp_file_permissions.created_at')
+            ->get(['mcp_file_permissions.client_id', 'documents.id', 'documents.original_name', 'document_requests.title'])
+            ->groupBy('client_id')
+            ->map(fn (Collection $files): Collection => $files->map(fn (object $file): array => [
+                'id'           => $file->id,
+                'name'         => $file->original_name,
+                'requestTitle' => $file->title,
+            ]));
+    }
+
+    /**
+     * Stop one app from reading one file, and cancel its open questions about it.
+     */
+    public function remove(User $owner, string $appId, string $documentId): void
+    {
+        $removed = DB::transaction(function () use ($owner, $appId, $documentId): int {
+            $this->lock($owner);
+
+            $subject = ['owner_id' => $owner->getKey(), 'client_id' => $appId, 'document_id' => $documentId];
+
+            DB::table('mcp_file_questions')->where($subject)->delete();
+
+            return DB::table('mcp_file_permissions')->where($subject)->delete();
+        });
+
+        if ($removed > 0) {
+            Log::info('An AI app may no longer read a file.', ['owner_id' => $owner->getKey(), 'app_id' => $appId, 'document_id' => $documentId]);
         }
     }
 
