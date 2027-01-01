@@ -16,6 +16,7 @@ concurrency:
     cancel-in-progress: false
 
 env:
+    AI_URL: "https://ai.sendocs.app"
     API_URL: ${{ secrets.LIVE_API_URL }}
     WEB_URL: "https://sendocs.app"
     SSH_KEY: ${{ secrets.SSH_KEY }}
@@ -24,11 +25,77 @@ env:
     SSH_PORT: ${{ secrets.SSH_PORT }}
     WEB_PATH: ${{ secrets.LIVE_WEB_PATH }}
     API_PATH: ${{ secrets.LIVE_API_PATH }}
+    AI_PATH: ${{ secrets.AI_PATH }}
 
 jobs:
     tests:
         name: Tests
         uses: ./.github/workflows/ci.yml
+
+    ai:
+        name: AI deployment
+        needs: tests
+        runs-on: ubuntu-latest
+        timeout-minutes: 30
+        environment: deploy
+
+        steps:
+            - name: Check out repository
+              uses: actions/checkout@v7
+
+            - name: Set up Bun
+              uses: oven-sh/setup-bun@v2
+              with:
+                  bun-version: 1.x
+
+            - name: Build
+              working-directory: ai
+              run: |
+                  bun install --frozen-lockfile
+                  bun run build
+
+            # cPanel cannot install packages, so the upload carries them:
+            # production packages only, without the dev tools used to build.
+            - name: Keep production packages
+              working-directory: ai
+              run: |
+                  rm -rf node_modules
+                  bun install --production --frozen-lockfile
+
+            - name: Deploy
+              uses: appleboy/scp-action@v1.0.0
+              with:
+                  key: ${{ env.SSH_KEY }}
+                  host: ${{ env.SSH_HOST }}
+                  port: ${{ env.SSH_PORT }}
+                  username: ${{ env.SSH_USER }}
+                  timeout: 2m
+                  command_timeout: 20m
+                  source: ai
+                  target: ${{ env.AI_PATH }}
+                  strip_components: 1
+                  overwrite: true
+
+            - name: Run migrate
+              uses: appleboy/ssh-action@v1.2.5
+              env:
+                  AI_PATH: ${{ env.AI_PATH }}
+              with:
+                  key: ${{ env.SSH_KEY }}
+                  host: ${{ env.SSH_HOST }}
+                  port: ${{ env.SSH_PORT }}
+                  username: ${{ env.SSH_USER }}
+                  envs: AI_PATH
+                  script: |
+                      set -eu
+                      cd "$AI_PATH"
+                      # node lives in Setup Node.js App's ~/nodevenv/<app>/<version>/bin.
+                      NODE="$(ls ~/nodevenv/"$(basename "$AI_PATH")"/*/bin/node | sort -V | tail -n 1)"
+                      "$NODE" --env-file=.env dist/database/migrate.js
+                      mkdir -p tmp && touch tmp/restart.txt
+
+            - name: Health check
+              run: curl -fsS --retry 5 --retry-connrefused "${{ env.AI_URL }}/health"
 
     api:
         name: API deployment

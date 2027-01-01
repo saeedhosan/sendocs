@@ -58,9 +58,9 @@ Replacing the keys disconnects every AI app.
 
 ## Deployment
 
-Two environments deploy over GitHub Actions using a cPanel SSH/SCP model.
+Two environments deploy over GitHub Actions using a shared hosting SSH/SCP model.
 
-**Deployment gap:** the Docker production image and Compose load-test stack use FrankenPHP/Octane, but the current cPanel SCP workflows still deploy PHP source and run Artisan commands directly. They do not start or supervise a persistent Octane server. Therefore, this runtime migration does not by itself switch the live cPanel deployment to FrankenPHP. Before claiming live production uses Octane, the deployment host must be confirmed to support a long-running FrankenPHP process and a reliable restart/supervision mechanism, or the deployment target must move to the production Docker stack.
+**Deployment gap:** the Docker production image and Compose load-test stack use FrankenPHP/Octane, but the current shared hosting SCP workflows still deploy PHP source and run Artisan commands directly. They do not start or supervise a persistent Octane server. Therefore, this runtime migration does not by itself switch the live shared hosting deployment to FrankenPHP. Before claiming live production uses Octane, the deployment host must be confirmed to support a long-running FrankenPHP process and a reliable restart/supervision mechanism, or the deployment target must move to the production Docker stack.
 
 | Environment | Trigger                             | Workflow                       |
 | :---------- | :---------------------------------- | :----------------------------- |
@@ -78,8 +78,20 @@ Configure these secrets per environment under **Settings → Environments**:
 | `SSH_KEY`  | Private key accepted by the server                                   |
 | `WEB_PATH` | Absolute remote directory served by the frontend domain              |
 | `API_PATH` | Absolute remote Laravel application directory                        |
+| `AI_PATH`  | Absolute remote AI service app root (production only)                |
 
 Each environment uses its own `API_URL` because the URL is embedded in the frontend build. Never place production credentials in the staging environment.
+
+### AI Service on shared hosting
+
+Production deploys the AI service in its own job, next to the API and web jobs. The host cannot run npm, so the workflow builds the service on GitHub and uploads the `ai` folder with `dist` and its production packages in `node_modules`. On the server it runs the migrations with the `node` of the app's Setup Node.js App environment and restarts Passenger through `tmp/restart.txt`.
+
+One-time setup:
+
+1. Create a PostgreSQL database and user for the AI service.
+2. In **Setup Node.js App**, create an app with Node.js 24.2 or newer, in production mode, with its root at `AI_PATH`, its URL as the AI service's domain, and `server.cjs` as the startup file. Do not run NPM Install.
+3. Put the AI service's `.env` in `AI_PATH` (see `ai/.env.example`, with `APP_ENV=production`) and keep a copy of `AI_ENCRYPTION_KEY` with the database backups.
+4. Set `AI_SERVICE_URL` and `AI_SERVICE_TOKEN` in the API's `.env`, and run the scheduler and a queue worker for the `ai` queue from cron.
 
 ### Release
 
@@ -102,7 +114,7 @@ The tag triggers deployment; a GitHub Release is optional. Protect release tags 
 
 ## Cloud Server (Optional)
 
-A second way to run production: the Docker images on one small AWS or Google Cloud server. It is separate from the cPanel deployment above, and nothing here runs until you set it up. [TD-013](decisions.md#td-013---optional-cloud-server) explains the choices.
+A second way to run production: the Docker images on one small AWS or Google Cloud server. It is separate from the shared hosting deployment above, and nothing here runs until you set it up. [TD-013](decisions.md#td-013---optional-cloud-server) explains the choices.
 
 ```text
 Browser -> Caddy (HTTPS) -> web (nginx, React files) -> api -> pgsql, redis, ai
