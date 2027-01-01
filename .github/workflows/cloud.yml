@@ -59,11 +59,12 @@ jobs:
               run: |
                   cp .env.example .env
                   docker compose --profile https config --quiet
+                  docker compose -f compose.yaml -f compose.mock.yaml config --quiet
                   docker compose run --rm --no-deps caddy caddy validate --config /etc/caddy/Caddyfile
 
     mock-deploy:
         name: Mock deployment
-        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && (inputs.provider || 'mock') == 'mock'
+        if: github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && (inputs.provider || 'mock') == 'mock')
         needs: validate
         runs-on: ubuntu-latest
         timeout-minutes: 45
@@ -89,7 +90,7 @@ jobs:
               run: docker compose -f compose.yaml -f compose.mock.yaml build ai api web
 
             - name: Start the application stack
-              run: docker compose -f compose.yaml -f compose.mock.yaml up -d --wait ai api worker scheduler web pgsql redis rustfs buckets
+              run: docker compose -f compose.yaml -f compose.mock.yaml up -d --wait ai api worker scheduler web pgsql redis rustfs
 
             - name: Run database migrations
               run: |
