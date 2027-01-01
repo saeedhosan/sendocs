@@ -85,7 +85,7 @@ Each environment uses its own `API_URL` because the URL is embedded in the front
 
 ### AI Service on cPanel
 
-Production deploys the AI service before the API, so the API never calls a service that is not there yet. The host cannot run npm, so the workflow builds the service on GitHub and uploads it with its production packages in `dist/node_modules`; CloudLinux keeps the app root's `node_modules` as a link to its own folder. On the server it replaces `dist` and `database`, runs the migrations with `AI_NODE`, and restarts Passenger through `tmp/restart.txt`.
+Production deploys the AI service in its own job, next to the API and web jobs. The host cannot run npm, so the workflow builds the service on GitHub and uploads it with its production packages in `dist/node_modules`; CloudLinux keeps the app root's `node_modules` as a link to its own folder. On the server it replaces `dist` and `database`, runs the migrations with `AI_NODE`, and restarts Passenger through `tmp/restart.txt`.
 
 One-time setup:
 
