@@ -8,22 +8,22 @@ services:
     api:
         build:
             target: prod
-        volumes:
+        volumes: !override
             - ./.env:/var/www/html/.env:ro
 
     worker:
         build:
             target: prod
-        volumes:
+        volumes: !override
             - ./.env:/var/www/html/.env:ro
 
     scheduler:
         build:
             target: prod
-        volumes:
+        volumes: !override
             - ./.env:/var/www/html/.env:ro
 
     web:
         build:
             target: prod
-        volumes: []
+        volumes: !reset []
