@@ -18,21 +18,108 @@ concurrency:
 env:
     API_URL: ${{ secrets.LIVE_API_URL }}
     WEB_URL: "https://sendocs.app"
+    AI_URL: "https://ai.sendocs.app"
     SSH_KEY: ${{ secrets.SSH_KEY }}
     SSH_HOST: ${{ secrets.SSH_HOST }}
     SSH_USER: ${{ secrets.SSH_USER }}
     SSH_PORT: ${{ secrets.SSH_PORT }}
     WEB_PATH: ${{ secrets.LIVE_WEB_PATH }}
     API_PATH: ${{ secrets.LIVE_API_PATH }}
+    AI_PATH: ${{ secrets.LIVE_AI_PATH }}
+    AI_NODE: ${{ secrets.LIVE_AI_NODE }}
 
 jobs:
     tests:
         name: Tests
         uses: ./.github/workflows/ci.yml
 
+    ai:
+        name: AI service deployment
+        needs: tests
+        runs-on: ubuntu-latest
+        timeout-minutes: 30
+        environment: deploy
+
+        steps:
+            - name: Check out repository
+              uses: actions/checkout@v7
+
+            - name: Set up Bun
+              uses: oven-sh/setup-bun@v2
+              with:
+                  bun-version: 1.x
+
+            - name: Build
+              working-directory: ai
+              run: |
+                  bun install --frozen-lockfile
+                  bun run build
+
+            # cPanel cannot run npm, so the release carries its own packages.
+            # They go in dist/node_modules: CloudLinux keeps the app root's
+            # node_modules as a link to its own folder.
+            - name: Package release
+              working-directory: ai
+              run: |
+                  set -eu
+                  mkdir -p ../release/packages
+                  cp package.json bun.lock ../release/packages/
+                  (cd ../release/packages && bun install --production --frozen-lockfile)
+                  mkdir -p ../release/ai
+                  cp -R dist ../release/ai/dist
+                  mv ../release/packages/node_modules ../release/ai/dist/node_modules
+                  mkdir -p ../release/ai/database
+                  cp -R database/migrations ../release/ai/database/migrations
+                  cp package.json server.cjs ../release/ai/
+                  tar -czf ../ai-release.tar.gz -C ../release/ai .
+
+            - name: Upload release
+              uses: appleboy/scp-action@v1.0.0
+              with:
+                  key: ${{ env.SSH_KEY }}
+                  host: ${{ env.SSH_HOST }}
+                  port: ${{ env.SSH_PORT }}
+                  username: ${{ env.SSH_USER }}
+                  timeout: 2m
+                  command_timeout: 20m
+                  source: ai-release.tar.gz
+                  target: ${{ env.AI_PATH }}
+                  overwrite: true
+
+            # .env stays on the server; migrations need it, the release never carries it.
+            - name: Install, migrate and restart
+              uses: appleboy/ssh-action@v1.2.5
+              env:
+                  AI_PATH: ${{ env.AI_PATH }}
+                  AI_NODE: ${{ env.AI_NODE }}
+              with:
+                  key: ${{ env.SSH_KEY }}
+                  host: ${{ env.SSH_HOST }}
+                  port: ${{ env.SSH_PORT }}
+                  username: ${{ env.SSH_USER }}
+                  envs: AI_PATH,AI_NODE
+                  script: |
+                      set -eu
+                      cd "$AI_PATH"
+                      test -f .env
+                      rm -rf release.new
+                      mkdir release.new
+                      tar -xzf ai-release.tar.gz -C release.new
+                      rm -rf dist database
+                      mv release.new/dist dist
+                      mv release.new/database database
+                      cp release.new/package.json release.new/server.cjs .
+                      rm -rf release.new ai-release.tar.gz
+                      "$AI_NODE" --env-file=.env dist/database/migrate.js
+                      mkdir -p tmp
+                      touch tmp/restart.txt
+
+            - name: Health check
+              run: curl -fsS --retry 5 --retry-connrefused "${{ env.AI_URL }}/health"
+
     api:
         name: API deployment
-        needs: tests
+        needs: [tests, ai]
         runs-on: ubuntu-latest
         timeout-minutes: 30
         environment: deploy

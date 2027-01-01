@@ -78,8 +78,22 @@ Configure these secrets per environment under **Settings → Environments**:
 | `SSH_KEY`  | Private key accepted by the server                                   |
 | `WEB_PATH` | Absolute remote directory served by the frontend domain              |
 | `API_PATH` | Absolute remote Laravel application directory                        |
+| `AI_PATH`  | Absolute remote AI service app root (production only)                |
+| `AI_NODE`  | Absolute path of the Node.js binary for the AI service (production only) |
 
 Each environment uses its own `API_URL` because the URL is embedded in the frontend build. Never place production credentials in the staging environment.
+
+### AI Service on cPanel
+
+Production deploys the AI service before the API, so the API never calls a service that is not there yet. The host cannot run npm, so the workflow builds the service on GitHub and uploads it with its production packages in `dist/node_modules`; CloudLinux keeps the app root's `node_modules` as a link to its own folder. On the server it replaces `dist` and `database`, runs the migrations with `AI_NODE`, and restarts Passenger through `tmp/restart.txt`.
+
+One-time setup:
+
+1. Create a PostgreSQL database and user for the AI service.
+2. In **Setup Node.js App**, create an app with Node.js 24.2 or newer, in production mode, with its root at `AI_PATH`, its URL as the AI service's domain, and `server.cjs` as the startup file. Do not run NPM Install.
+3. Put the AI service's `.env` in `AI_PATH` (see `ai/.env.example`, with `APP_ENV=production`) and keep a copy of `AI_ENCRYPTION_KEY` with the database backups.
+4. Set `AI_NODE` to the `node` binary of that app's environment, such as `/home/<user>/nodevenv/<app root>/24/bin/node`.
+5. Set `AI_SERVICE_URL` and `AI_SERVICE_TOKEN` in the API's `.env`, and run the scheduler and a queue worker for the `ai` queue from cron.
 
 ### Release
 
