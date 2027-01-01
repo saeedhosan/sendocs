@@ -191,7 +191,7 @@ jobs:
                       --instance-ids "$INSTANCE_ID" \
                       --document-name AWS-RunShellScript \
                       --comment "Deploy $GITHUB_SHA" \
-                      --parameters "commands=[\\"$DEPLOY\\"]" \
+                      --parameters "commands=[\"$DEPLOY\"]" \
                       --query Command.CommandId --output text)
 
                   status=Pending
