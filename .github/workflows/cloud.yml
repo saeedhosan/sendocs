@@ -10,7 +10,7 @@ on:
                 description: Cloud to deploy to
                 type: choice
                 options: [aws, gcp]
-                required: false
+                required: true
                 default: aws
     push:
         branches:
@@ -62,7 +62,7 @@ jobs:
 
     images:
         name: Build ${{ matrix.service }} image
-        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && (inputs.provider == 'aws' || inputs.provider == 'gcp')
         needs: validate
         runs-on: ubuntu-latest
         timeout-minutes: 30
@@ -101,6 +101,7 @@ jobs:
 
     deploy:
         name: Deploy to production
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && ((inputs.provider == 'aws' && vars.AWS_DEPLOY_ROLE_ARN != '') || (inputs.provider == 'gcp' && vars.GCP_WORKLOAD_IDENTITY_PROVIDER != '' && vars.GCP_DEPLOY_SERVICE_ACCOUNT != ''))
         needs: images
         runs-on: ubuntu-latest
         timeout-minutes: 30
@@ -124,7 +125,7 @@ jobs:
               if: (inputs.provider || 'aws') == 'aws'
               uses: aws-actions/configure-aws-credentials@v6
               with:
-                  role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN || 'arn:aws:iam::000000000000:role/validation-placeholder' }}
+                  role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
                   aws-region: ${{ vars.AWS_DEFAULT_REGION || 'us-east-1' }}
 
             - name: Deploy this commit on the AWS server
