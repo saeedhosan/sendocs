@@ -10,7 +10,8 @@ on:
                 description: Cloud to deploy to
                 type: choice
                 options: [aws, gcp]
-                required: true
+                required: false
+                default: aws
     push:
         branches:
             - main
@@ -120,14 +121,14 @@ jobs:
 
         steps:
             - name: Sign in to AWS
-              if: inputs.provider == 'aws'
+              if: (inputs.provider || 'aws') == 'aws'
               uses: aws-actions/configure-aws-credentials@v6
               with:
                   role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
                   aws-region: ${{ vars.AWS_REGION }}
 
             - name: Deploy this commit on the AWS server
-              if: inputs.provider == 'aws'
+              if: (inputs.provider || 'aws') == 'aws'
               env:
                   INSTANCE_ID: ${{ vars.AWS_INSTANCE_ID }}
               run: |
