@@ -159,6 +159,18 @@ it('replaces the access and refresh tokens on refresh', function (): void {
     $refresh($first['refresh_token'])->assertStatus(400);
 });
 
+it('refuses every token of an app once the owner disconnects it', function (): void {
+    $clientId = registerMcpApp()->json('client_id');
+    $tokens   = connectMcpApp($clientId)->json();
+    postMcp('ping', token: $tokens['access_token'])->assertOk();
+
+    $this->deleteJson('/api/v1/account/connected-apps/'.$clientId, headers: ['X-CSRF-Token' => billingCsrfFor($this->owner)])
+        ->assertNoContent();
+
+    postMcp('ping', token: $tokens['access_token'])->assertUnauthorized();
+    requestMcpToken($clientId, ['grant_type' => 'refresh_token', 'refresh_token' => $tokens['refresh_token']])->assertStatus(400);
+});
+
 it('refuses a code without the matching PKCE verifier', function (): void {
     connectMcpApp(registerMcpApp()->json('client_id'), verifier: str_repeat('x', 64))->assertStatus(400);
 });

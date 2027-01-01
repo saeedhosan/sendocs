@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Model;
 
 /**
@@ -12,6 +13,7 @@ use Illuminate\Database\Eloquent\Model;
  *
  * @property string $document_id
  * @property string $status
+ * @property CarbonImmutable $updated_at
  */
 class DocumentIngestion extends Model
 {
@@ -22,4 +24,10 @@ class DocumentIngestion extends Model
     protected $primaryKey = 'document_id';
 
     protected $keyType = 'string';
+
+    /** @return array<string, string> */
+    protected function casts(): array
+    {
+        return ['updated_at' => 'immutable_datetime'];
+    }
 }

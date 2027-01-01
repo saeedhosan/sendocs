@@ -11,11 +11,11 @@ use Illuminate\Support\Facades\DB;
 
 final class ProcessStaleAiIngestions extends Command
 {
+    /** Minutes a due job may wait in the queue before it counts as lost. */
+    public const int LOST_AFTER = 10;
+
     /** Rows recovered per run. */
     private const int BATCH = 100;
-
-    /** Minutes a due job may wait in the queue before it counts as lost. */
-    private const int LOST_AFTER = 10;
 
     protected $signature = 'ai:ingestions:retry {--failed : Also give failed ingestions new attempts}';
 
