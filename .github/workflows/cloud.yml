@@ -9,9 +9,9 @@ on:
             provider:
                 description: Cloud to deploy to
                 type: choice
-                options: [aws, gcp]
+                options: [mock, aws, gcp]
                 required: false
-                default: aws
+                default: mock
     push:
         branches:
             - main
@@ -19,6 +19,7 @@ on:
             - ".github/workflows/cloud.yml"
             - "cloud/**"
             - "compose.yaml"
+            - "compose.mock.yaml"
             - "scripts/**"
     pull_request:
         branches:
@@ -60,9 +61,63 @@ jobs:
                   docker compose --profile https config --quiet
                   docker compose run --rm --no-deps caddy caddy validate --config /etc/caddy/Caddyfile
 
+    mock-deploy:
+        name: Mock deployment
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && (inputs.provider || 'mock') == 'mock'
+        needs: validate
+        runs-on: ubuntu-latest
+        timeout-minutes: 45
+        env:
+            API_TARGET: prod
+            WEB_TARGET: prod
+            AI_TARGET: prod
+            IMAGE_TAG: mock
+
+        steps:
+            - name: Check out repository
+              uses: actions/checkout@v7
+
+            - name: Prepare local-only environment
+              run: |
+                  cp .env.example .env
+                  token=$(openssl rand -hex 32)
+                  encryption_key=$(openssl rand -hex 32)
+                  sed -i "s|^AI_SERVICE_TOKEN=.*|AI_SERVICE_TOKEN=$token|" .env
+                  sed -i "s|^AI_ENCRYPTION_KEY=.*|AI_ENCRYPTION_KEY=$encryption_key|" .env
+
+            - name: Build production images locally
+              run: docker compose -f compose.yaml -f compose.mock.yaml build ai api web
+
+            - name: Start the application stack
+              run: docker compose -f compose.yaml -f compose.mock.yaml up -d --wait
+
+            - name: Run database migrations
+              run: |
+                  docker compose -f compose.yaml -f compose.mock.yaml run --rm --no-deps api php artisan migrate --force
+                  docker compose -f compose.yaml -f compose.mock.yaml run --rm --no-deps ai bun dist/database/migrate.js
+
+            - name: Smoke test
+              run: |
+                  site=http://127.0.0.1:3000
+                  get() { curl -fsS --retry 10 --retry-all-errors --retry-delay 3 "$@"; }
+
+                  get "$site/health" >/dev/null
+                  get "$site/" | grep -q '<div id="root">'
+
+                  code=$(curl -sS -o /dev/null -w '%{http_code}' -H 'Accept: application/json' "$site/api/v1/requests")
+                  [[ $code == 401 ]]
+
+            - name: Show service logs on failure
+              if: failure()
+              run: docker compose -f compose.yaml -f compose.mock.yaml logs --no-color
+
+            - name: Stop mock deployment
+              if: always()
+              run: docker compose -f compose.yaml -f compose.mock.yaml down --volumes --remove-orphans
+
     images:
         name: Build ${{ matrix.service }} image
-        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && (inputs.provider || 'mock') != 'mock'
         needs: validate
         runs-on: ubuntu-latest
         timeout-minutes: 30
@@ -101,6 +156,7 @@ jobs:
 
     deploy:
         name: Deploy to production
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && (inputs.provider || 'mock') != 'mock' && ((inputs.provider || 'mock') == 'gcp' || vars.AWS_DEPLOY_ROLE_ARN != '')
         needs: images
         runs-on: ubuntu-latest
         timeout-minutes: 30
@@ -124,7 +180,7 @@ jobs:
               if: (inputs.provider || 'aws') == 'aws'
               uses: aws-actions/configure-aws-credentials@v6
               with:
-                  role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN || 'arn:aws:iam::000000000000:role/validation-placeholder' }}
+                  role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
                   aws-region: ${{ vars.AWS_DEFAULT_REGION || 'us-east-1' }}
 
             - name: Deploy this commit on the AWS server
