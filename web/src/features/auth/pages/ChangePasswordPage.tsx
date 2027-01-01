@@ -13,12 +13,23 @@ import { Spinner } from "@/components/ui/spinner"
 import { AuthLayout } from '../../../layouts/AuthLayout'
 import { ApiError } from '../../../lib/api/client'
 import { errorMessage, validationErrors } from '../../../lib/api/errors'
+import { CreatePassword } from '../components/CreatePassword'
 import { PasswordRequirementsList } from '../components/PasswordRequirementsList'
 import { PasswordStrengthMeter } from '../components/PasswordStrengthMeter'
 import { changePasswordSchema, fieldErrors } from '../schemas'
 import { app } from '../../../config/app'
 
 export function ChangePasswordPage() {
+  const { user } = useAuth()
+
+  return user?.hasPassword === false ? (
+    <CreatePassword email={user.email} />
+  ) : (
+    <ChangePasswordForm />
+  )
+}
+
+function ChangePasswordForm() {
   const { changePassword } = useAuth()
   const navigate = useNavigate()
 

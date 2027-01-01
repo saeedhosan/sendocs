@@ -38,6 +38,7 @@ class UserResource extends JsonResource
             'name'            => $user->name,
             'email'           => $user->email,
             'pictureUrl'      => $this->pictureUrl,
+            'hasPassword'     => $user->password !== null,
             'emailVerifiedAt' => is_string($emailVerifiedAt)
                 ? Carbon::parse($emailVerifiedAt)->toIso8601String()
                 : null,

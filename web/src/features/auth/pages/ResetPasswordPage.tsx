@@ -18,7 +18,7 @@ import { app } from '../../../config/app'
 export function ResetPasswordPage() {
   const [searchParams] = useSearchParams()
   const navigate = useNavigate()
-  const { setSession } = useAuth()
+  const { user, setSession } = useAuth()
 
   const token = searchParams.get('token') ?? ''
 
@@ -82,7 +82,7 @@ export function ResetPasswordPage() {
         <Alert variant="destructive" className="mb-4">
           Request a new link to choose a password.
         </Alert>
-        <Button className="w-full" onClick={() => navigate('/forgot-password')}>
+        <Button className="w-full" onClick={() => navigate(user ? '/settings/password' : '/forgot-password')}>
           Request a new link
         </Button>
       </AuthLayout>
@@ -143,7 +143,7 @@ export function ResetPasswordPage() {
         <div className="mt-0">
           <Button type="submit" className="w-full" disabled={submitting}>
             {submitting ? <Spinner data-icon="inline-start" /> : null}
-            Reset password
+            Save password
           </Button>
         </div>
       </form>

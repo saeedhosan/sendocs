@@ -57,7 +57,8 @@ it('resolves the caller, csrf token, and expiry', function (): void {
         ->assertJsonPath('user.id', $this->owner->getKey())
         ->assertJsonPath('user.email', 'ada@example.com')
         ->assertJsonStructure(['user' => ['id', 'name', 'email', 'emailVerifiedAt', 'pictureUrl'], 'csrfToken', 'expiresAt'])
-        ->assertJsonPath('user.pictureUrl', null);
+        ->assertJsonPath('user.pictureUrl', null)
+        ->assertJsonPath('user.hasPassword', true);
 
     expect($response->json('csrfToken'))->toBe(app(CsrfTokenService::class)->derive($session->getKey()))
         ->and($response->json('expiresAt'))->toBe($session->expires_at->toIso8601String());
@@ -180,3 +181,12 @@ function sessionQueries(): array
         fn (array $query): bool => str_contains($query['query'], '"sessions"'),
     ));
 }
+
+it('tells the web app when the owner has no password', function (): void {
+    issueSessionFor(User::factory()->create(['password' => null]));
+    useDevice(queuedSessionToken());
+
+    $this->getJson('/api/v1/auth/session')
+        ->assertOk()
+        ->assertJsonPath('user.hasPassword', false);
+});

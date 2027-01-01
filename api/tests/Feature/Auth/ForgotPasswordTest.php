@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Auth\Notifications\CreatePasswordNotification;
 use App\Auth\Notifications\ResetPasswordNotification;
 use App\Auth\Services\SecureToken;
 use App\Models\AccountToken;
@@ -83,24 +84,24 @@ it('answers an unknown address with the same body as a known one', function (): 
         ->and(AccountToken::query()->count())->toBe(1);
 });
 
-it('sends nothing to an account with no password', function (): void {
+it('sends an owner without a password a link to create one', function (): void {
     $google = User::factory()->create([
         'email'    => 'grace@example.com',
         'password' => null,
         'provider' => AuthIdentity::PROVIDER_GOOGLE,
     ]);
 
-    AuthIdentity::query()->create([
-        'user_id'          => $google->getKey(),
-        'provider'         => AuthIdentity::PROVIDER_GOOGLE,
-        'provider_user_id' => '108765432109876543210',
-    ]);
-
     $response = $this->postJson('/api/v1/auth/password/forgot', ['email' => 'grace@example.com']);
 
     $response->assertStatus(202);
 
-    Notification::assertNothingSent();
+    Notification::assertCount(1);
+    Notification::assertSentOnDemand(
+        CreatePasswordNotification::class,
+        fn (CreatePasswordNotification $sent, array $channels, object $to): bool => $to->routes['mail'] === 'grace@example.com'
+            && SecureToken::hash(str($sent->toMail($to)->actionUrl)->after('/reset-password?token=')->toString())
+                === AccountToken::query()->where('user_id', $google->getKey())->sole()->token_hash,
+    );
 
     expect($response->content())
         ->toBe($this->postJson('/api/v1/auth/password/forgot', ['email' => 'nobody@example.com'])->content());

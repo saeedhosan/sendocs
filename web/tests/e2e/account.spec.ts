@@ -11,6 +11,7 @@ const sessionPayload = {
     name: 'Alex Morgan',
     email: 'alex@example.com',
     emailVerifiedAt: null,
+    hasPassword: true,
     pictureUrl,
   },
   csrfToken: 'csrf-123',

@@ -15,6 +15,7 @@ const sessionPayload = {
     name: 'Alex Morgan',
     email: 'alex@example.com',
     emailVerifiedAt: null,
+    hasPassword: true,
   },
   csrfToken: 'e2e-csrf',
   expiresAt: '2099-01-01T00:00:00Z',
@@ -143,6 +144,28 @@ test.describe('authenticated shell', () => {
     await expect(
       page.getByRole('heading', { name: 'Sign in' }),
     ).toBeVisible()
+  })
+
+  test('a signed-in Google owner creates a password from the emailed link', async ({ page }) => {
+    const user = { ...sessionPayload.user, hasPassword: false }
+    await page.route('**/api/v1/auth/session', (route) =>
+      route.fulfill(json(200, { ...sessionPayload, user })),
+    )
+    await page.route('**/api/v1/auth/password/reset', (route) =>
+      route.fulfill(json(200, sessionPayload)),
+    )
+
+    await page.goto('/reset-password?token=emailed-token')
+    await page.getByLabel('New password', { exact: true }).fill('correcthorsebattery')
+    await page.getByLabel('Confirm new password').fill('correcthorsebattery')
+    const reset = page.waitForRequest('**/api/v1/auth/password/reset')
+    await page.getByRole('button', { name: 'Save password' }).click()
+
+    expect((await reset).postDataJSON()).toEqual({
+      token: 'emailed-token',
+      password: 'correcthorsebattery',
+    })
+    await expect(page).toHaveURL(/\/dashboard$/)
   })
 
   test('an unverified owner can resend the verification email', async ({ page }) => {

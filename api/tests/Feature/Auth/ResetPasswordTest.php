@@ -3,8 +3,10 @@
 declare(strict_types=1);
 
 use App\Auth\Notifications\PasswordChangedNotification;
+use App\Auth\Notifications\PasswordCreatedNotification;
 use App\Auth\Notifications\ResetPasswordNotification;
 use App\Auth\Services\AccountTokenService;
+use App\Auth\Services\GoogleOAuthService;
 use App\Models\AccountToken;
 use App\Models\AuthIdentity;
 use App\Models\Session;
@@ -132,25 +134,53 @@ it('revokes every other session and keeps the new one', function (): void {
         ->and(Session::query()->sole()->getKey())->not->toBe($stale->getKey());
 });
 
-it('refuses an account with no password and leaves the token alone', function (): void {
+it('creates a password for a Google owner, who can then use either method', function (): void {
     $google = User::factory()->create([
         'email'    => 'grace@example.com',
         'password' => null,
         'provider' => AuthIdentity::PROVIDER_GOOGLE,
     ]);
-
-    // A token that exists even though recovery never issues one for such an
-    // account, so the refusal is proven rather than assumed unreachable.
+    AuthIdentity::query()->create([
+        'user_id'     => $google->getKey(),
+        'provider'    => AuthIdentity::PROVIDER_GOOGLE,
+        'provider_id' => '108765432109876543210',
+    ]);
+    $stale = issueSessionFor($google);
     $token = app(AccountTokenService::class)->issue($google, AccountToken::PURPOSE_PASSWORD_RESET);
 
-    $response = resetPassword($token);
+    resetPassword($token)->assertOk()->assertJsonPath('user.hasPassword', true);
 
-    $response->assertStatus(400)
-        ->assertJsonPath('error.code', 'password_not_supported')
-        ->assertJsonPath('error.message', 'Password operations are not available for this account.');
+    expect(Session::query()->find($stale->getKey()))->toBeNull()
+        ->and(AuthIdentity::query()->where('user_id', $google->getKey())->count())->toBe(1);
 
-    expect(AccountToken::query()->sole()->used_at)->toBeNull()
-        ->and($google->fresh()->password)->toBeNull();
+    Notification::assertCount(1);
+    Notification::assertSentOnDemand(PasswordCreatedNotification::class);
+
+    $this->postJson('/api/v1/auth/login', ['email' => 'grace@example.com', 'password' => 'difference-engine'])
+        ->assertOk()
+        ->assertJsonPath('user.id', $google->getKey());
+
+    expect(app(GoogleOAuthService::class)->findOrCreateUser([
+        'sub'   => '108765432109876543210',
+        'email' => 'grace@example.com',
+        'name'  => 'Grace Hopper',
+    ])->getKey())->toBe($google->getKey());
+
+    // The account now has a password, so a spent link and a later reset behave as for any owner.
+    resetPassword($token, 'another-password')->assertStatus(410);
+    resetPassword(app(AccountTokenService::class)->issue($google->fresh(), AccountToken::PURPOSE_PASSWORD_RESET), 'another-password')
+        ->assertOk();
+    Notification::assertSentOnDemandTimes(PasswordChangedNotification::class, 1);
+});
+
+it('creates no password from an expired link', function (): void {
+    $google = User::factory()->create(['password' => null, 'provider' => AuthIdentity::PROVIDER_GOOGLE]);
+    $token  = app(AccountTokenService::class)->issue($google, AccountToken::PURPOSE_PASSWORD_RESET);
+    AccountToken::query()->sole()->update(['expires_at' => now()->subSecond()]);
+
+    resetPassword($token)->assertStatus(410);
+
+    expect($google->fresh()->password)->toBeNull();
 });
 
 it('rejects a token issued for another purpose', function (): void {
