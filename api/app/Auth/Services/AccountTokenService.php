@@ -8,7 +8,7 @@ use App\Models\AccountToken;
 use App\Models\User;
 
 /**
- * Issue single-use reset and verification tokens.
+ * Issue single-use reset, verification, and account deletion tokens.
  */
 final class AccountTokenService
 {

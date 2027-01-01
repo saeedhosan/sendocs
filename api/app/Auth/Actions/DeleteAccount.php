@@ -5,15 +5,16 @@ declare(strict_types=1);
 namespace App\Auth\Actions;
 
 use App\Assistant\Services\AiDeletionOutbox;
+use App\Auth\Services\AccountTokenService;
 use App\Auth\Services\AuthMailer;
 use App\Auth\Services\SessionService;
 use App\Exceptions\ApiException;
+use App\Models\AccountToken;
 use App\Models\RequestItem;
 use App\Models\Subscription;
 use App\Models\User;
 use App\Storage\StorageDeletionOutbox;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Hash;
 
 final readonly class DeleteAccount
 {
@@ -21,26 +22,16 @@ final readonly class DeleteAccount
         private SessionService $sessions,
         private StorageDeletionOutbox $storageDeletionOutbox,
         private AiDeletionOutbox $aiDeletionOutbox,
+        private AccountTokenService $accountTokens,
         private AuthMailer $mailer,
     ) {}
 
-    public function handle(User $user, array $attributes): void
+    /**
+     * Delete the account with the token from the emailed link.
+     */
+    public function handle(User $user, string $token): void
     {
-        if ($user->password === null) {
-            throw ApiException::passwordNotSupported();
-        }
-
-        if (! Hash::check($attributes['password'], $user->password)) {
-            throw ApiException::invalidCredentials();
-        }
-
-        if (! hash_equals($user->email, $attributes['confirm'])) {
-            throw ApiException::validationFailed([
-                'confirm' => ['The confirmation does not match the address on file.'],
-            ]);
-        }
-
-        DB::transaction(function () use ($user): void {
+        DB::transaction(function () use ($user, $token): void {
             // Serialize account deletion with creation of new owned requests.
             $lockedUser = User::query()
                 ->whereKey($user->getKey())
@@ -51,20 +42,9 @@ final readonly class DeleteAccount
                 return;
             }
 
-            // A paid subscription would keep billing a deleted account, so every
-            // subscription must have ended, not just be set to cancel.
-            $billing = Subscription::query()
-                ->where('user_id', $lockedUser->getKey())
-                ->where(static fn ($query) => $query->whereNull('ends_at')->orWhere('ends_at', '>', now()))
-                ->exists();
+            $this->assertNoPaidSubscription($lockedUser);
 
-            if ($billing) {
-                throw new ApiException(
-                    'paid_subscription_active',
-                    'Cancel your paid subscription and wait for it to end before deleting your account.',
-                    409,
-                );
-            }
+            $this->spendToken($lockedUser, $token);
 
             $email = $lockedUser->email;
 
@@ -74,6 +54,26 @@ final readonly class DeleteAccount
         });
 
         $this->sessions->forgetCookie();
+    }
+
+    /**
+     * A paid subscription would keep billing a deleted account, so every
+     * subscription must have ended, not just be set to cancel.
+     */
+    public function assertNoPaidSubscription(User $user): void
+    {
+        $billing = Subscription::query()
+            ->where('user_id', $user->getKey())
+            ->where(static fn ($query) => $query->whereNull('ends_at')->orWhere('ends_at', '>', now()))
+            ->exists();
+
+        if ($billing) {
+            throw new ApiException(
+                'paid_subscription_active',
+                'Cancel your paid subscription and wait for it to end before deleting your account.',
+                409,
+            );
+        }
     }
 
     /**
@@ -108,5 +108,19 @@ final readonly class DeleteAccount
         $this->aiDeletionOutbox->enqueue('owner', (string) $lockedUser->getKey());
 
         $lockedUser->delete();
+    }
+
+    /**
+     * Spend the emailed token, which must belong to this owner.
+     */
+    private function spendToken(User $lockedUser, string $rawToken): void
+    {
+        $token = $this->accountTokens->find($rawToken, AccountToken::PURPOSE_ACCOUNT_DELETION);
+
+        if (! $token instanceof AccountToken
+            || $token->user_id !== $lockedUser->getKey()
+            || ! $this->accountTokens->claim($token)) {
+            throw ApiException::invalidToken();
+        }
     }
 }

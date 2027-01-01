@@ -112,6 +112,9 @@ test.describe('authenticated shell', () => {
 
   test('an owner can delete their account', async ({ page }) => {
     let signedIn = false
+    await page.route('**/api/v1/auth/account/deletion-link', (route) =>
+      route.fulfill(json(202, {})),
+    )
     await page.route('**/api/v1/auth/account', (route) =>
       route.fulfill({ status: 204 }),
     )
@@ -136,8 +139,11 @@ test.describe('authenticated shell', () => {
       page.getByRole('heading', { name: 'Delete account' }),
     ).toBeVisible()
 
-    await page.getByLabel('Password', { exact: true }).fill('correcthorsebattery')
     await page.getByLabel('Confirm your email').fill(sessionPayload.user.email)
+    await page.getByRole('button', { name: 'Email me a confirmation link' }).click()
+    await expect(page.getByText('We sent a link to')).toBeVisible()
+
+    await page.goto('/settings/delete?token=emailed-token')
     await page.getByRole('button', { name: /^delete account$/i }).click()
 
     await expect(page).toHaveURL(/\/login$/)

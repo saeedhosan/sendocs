@@ -8,6 +8,7 @@ use App\Auth\Actions\ChangePassword;
 use App\Auth\Actions\DeleteAccount;
 use App\Auth\Actions\LoginOwner;
 use App\Auth\Actions\RegisterOwner;
+use App\Auth\Actions\RequestAccountDeletion;
 use App\Auth\Actions\ResetPassword;
 use App\Auth\Actions\SignInWithGoogle;
 use App\Auth\Actions\VerifyEmail;
@@ -17,6 +18,7 @@ use App\Auth\Requests\ForgotPasswordRequest;
 use App\Auth\Requests\GoogleOAuthCallbackRequest;
 use App\Auth\Requests\LoginRequest;
 use App\Auth\Requests\RegisterRequest;
+use App\Auth\Requests\RequestAccountDeletionRequest;
 use App\Auth\Requests\ResetPasswordRequest;
 use App\Auth\Requests\VerifyEmailRequest;
 use App\Auth\Resources\SessionPayloadResource;
@@ -136,11 +138,20 @@ class AuthController extends Controller
         return response()->json([], 202);
     }
 
+    public function requestDeletion(
+        RequestAccountDeletionRequest $request,
+        RequestAccountDeletion $requestDeletion,
+    ): JsonResponse {
+        $requestDeletion->handle($request->user(), $request->validated('confirm'));
+
+        return response()->json([], 202);
+    }
+
     public function destroy(
         DeleteAccountRequest $request,
         DeleteAccount $delete,
     ): Response {
-        $delete->handle($request->user(), $request->validated());
+        $delete->handle($request->user(), $request->validated('token'));
 
         return response()->noContent();
     }

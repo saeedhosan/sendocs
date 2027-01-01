@@ -28,7 +28,7 @@ paths:
       tags: [Account]
       operationId: deleteAccount
       summary: Delete the owner account and its data.
-      description: Requires the password and email confirmation. Account deletion is blocked until any paid subscription has ended and the account is on the Free plan. Metadata is deleted immediately; stored files are cleaned up afterwards.
+      description: Requires the token from the emailed deletion link. Account deletion is blocked until any paid subscription has ended and the account is on the Free plan. Metadata is deleted immediately; stored files are cleaned up afterwards.
       security: [{ sessionCookie: [], csrfToken: [] }]
       x-rate-limit: { limit: 120, window: 60, key: user }
       requestBody:
@@ -37,10 +37,11 @@ paths:
           application/json:
             schema:
               type: object
-              required: [password, confirm]
+              required: [token]
               properties:
-                password: { type: string, format: password }
-                confirm: { $ref: "./components/schemas.yml#/Email" }
+                token:
+                  type: string
+                  description: Single-use token from the deletion email. Never log it.
       responses:
         "204":
           description: Account deleted.
@@ -48,8 +49,7 @@ paths:
             Set-Cookie:
               description: Expires the now-dead session cookie.
               schema: { type: string }
-        "400": { $ref: "./components/responses.yml#/PasswordNotSupported" }
-        "401": { $ref: "./components/responses.yml#/InvalidCredentials" }
+        "401": { $ref: "./components/responses.yml#/Unauthorized" }
         "403": { $ref: "./components/responses.yml#/CsrfFailed" }
         "409":
           description: Account deletion is blocked while a paid subscription has not ended.
@@ -60,6 +60,37 @@ paths:
                 error:
                   code: paid_subscription_active
                   message: Cancel your paid subscription and wait for it to end before deleting your account.
+        "410": { $ref: "./authentication.yml#/components/responses/InvalidToken" }
+        "422": { $ref: "./components/responses.yml#/ValidationFailed" }
+        "429": { $ref: "./components/responses.yml#/RateLimited" }
+
+  /api/v1/auth/account/deletion-link:
+    post:
+      tags: [Account]
+      operationId: requestAccountDeletionLink
+      summary: Email the link that confirms deleting the account.
+      description: The single-use link expires after 60 minutes and replaces any earlier one. Opening it deletes nothing; the owner confirms on the page it opens.
+      security: [{ sessionCookie: [], csrfToken: [] }]
+      x-rate-limit: { limit: 5, window: 3600, key: user }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [confirm]
+              properties:
+                confirm: { $ref: "./components/schemas.yml#/Email" }
+      responses:
+        "202":
+          description: Accepted.
+        "401": { $ref: "./components/responses.yml#/Unauthorized" }
+        "403": { $ref: "./components/responses.yml#/CsrfFailed" }
+        "409":
+          description: Account deletion is blocked while a paid subscription has not ended.
+          content:
+            application/json:
+              schema: { $ref: "./components/schemas.yml#/Error" }
         "422": { $ref: "./components/responses.yml#/ValidationFailed" }
         "429": { $ref: "./components/responses.yml#/RateLimited" }
 

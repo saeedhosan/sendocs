@@ -92,6 +92,13 @@ export const authApi = {
     )
   },
 
+  requestDeletionLink(confirm: string): Promise<void> {
+    return apiRequest<void>('/auth/account/deletion-link', {
+      method: 'POST',
+      body: { confirm },
+    })
+  },
+
   deleteAccount(input: DeleteAccountInput): Promise<void> {
     return apiRequest<void>('/auth/account', {
       method: 'DELETE',

@@ -34,6 +34,10 @@ Route::delete('account', [AuthController::class, 'destroy'])
     ->middleware(['auth:owner', VerifyCsrfToken::class, 'throttle:auth.account.destroy'])
     ->name('auth.account.destroy');
 
+Route::post('account/deletion-link', [AuthController::class, 'requestDeletion'])
+    ->middleware(['auth:owner', VerifyCsrfToken::class, 'throttle:auth.account.deletion-link'])
+    ->name('auth.account.deletion-link');
+
 Route::get('email/verify', [AuthController::class, 'verifyEmail'])
     ->middleware('throttle:auth.email.verify')
     ->name('auth.email.verify');

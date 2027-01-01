@@ -43,6 +43,6 @@ export type ResetPasswordInput = {
 }
 
 export type DeleteAccountInput = {
-  password: string
-  confirm: string
+  /** From the emailed link. */
+  token: string
 }

@@ -40,7 +40,7 @@ This document defines how authentication and authorization work for the owner ac
 - `/reset-password?token=`, set a new password, or a first one, from an emailed link. Works signed in or out.
 - `/verify-email?token=`, confirm an address from an emailed link.
 - `/settings/password`, change a password while signed in, or ask for the link to create one when the owner has none.
-- `/settings/delete`, close an account.
+- `/settings/delete`, close an account. `?token=` from the emailed link shows the final button.
 - `/dashboard`, the signed-in landing page.
 
 > The portal and every owner request screen live in document-requests.md and client-portal.md.
@@ -248,14 +248,21 @@ Every Other Session Revoked
 
 ### Account Deletion
 
+**POST /api/v1/auth/account/deletion-link** - Email the link that confirms deleting the account.
+
+- **Payload:** `confirm` (the email, typed to confirm)
+- **Response:** `202` - accepted
+- **Failure:** `409` `paid_subscription_active` - a paid subscription has not ended yet
+- **Failure:** `422` - `confirm` does not match
+- **Failure:** `429` - rate limited (5 per hour per owner)
+
 **DELETE /api/v1/auth/account** - Delete the owner account and everything it owns.
 
-- **Payload:** `password`, `confirm` (the email, typed to confirm)
+- **Payload:** `token`, from the emailed link
 - **Response:** `204` - no content, with the session cookie expired
-- **Failure:** `400` - the account has no password (Google-only)
-- **Failure:** `401` - wrong password
+- **Failure:** `410` - token unknown, expired, already used, or another owner's
 - **Failure:** `409` `paid_subscription_active` - a paid subscription has not ended yet ([subscription.md](../subscription.md))
-- **Failure:** `422` - `confirm` does not match
+- **Failure:** `422` - the token is missing
 - **Failure:** `429` - rate limited (120 per minute per owner)
 
 > Every write above can also return 403 csrf_failed on a stale or missing
@@ -358,7 +365,9 @@ Only the guard boundary is noted here; the endpoint itself is defined in secure-
 
 **Account Deletion**
 
-- Requires the password and the email typed as confirmation.
+- One flow for every owner, with or without a password: type the email, get a single-use link, and delete from the page it opens. Opening the link deletes nothing, because email scanners open links.
+- The link works only while signed in to the same account.
+- The paid subscription check runs before the link is sent and again at deletion.
 - Deleting the user cascades to sessions and tokens in one statement.
 - Stored files are removed separately; a failure is retried from a cleanup job.
 
@@ -395,6 +404,7 @@ Only the guard boundary is noted here; the endpoint itself is defined in secure-
 - `changePassword(Request $r): Response`
 - `verifyEmail(Request $r): JsonResponse`
 - `resendVerification(): JsonResponse`
+- `requestDeletion(Request $r): JsonResponse`
 - `destroy(Request $r): Response`
 
 **SessionService** - Issue, resolve, and revoke session cookies.
@@ -439,6 +449,7 @@ Only the guard boundary is noted here; the endpoint itself is defined in secure-
 - `sendPasswordReset(User $u, string $token): void` - the reset link, worded as creating a password when the owner has none
 - `sendPasswordChanged(User $u): void` - after a password change or reset
 - `sendPasswordCreated(User $u): void` - after a first password is created
+- `sendDeletionLink(User $u, string $token): void` - the deletion link
 - `sendAccountDeleted(string $email): void` - after account deletion
 
 **GoogleOAuthService** - Handle Google OAuth authentication.
@@ -637,12 +648,12 @@ Only the guard boundary is noted here; the endpoint itself is defined in secure-
 | Status | Code                  | Cause                                                           |
 | ------ | --------------------- | --------------------------------------------------------------- |
 | `401`  | `unauthenticated`     | Missing, malformed, unknown, or expired session.                |
-| `401`  | `invalid_credentials` | Wrong password, on login, change, or deletion.                  |
+| `401`  | `invalid_credentials` | Wrong password, on login or change.                             |
 | `403`  | `csrf_failed`         | Valid session, missing or mismatched X-CSRF-Token.              |
 | `404`  | `not_found`           | Resource missing, or owned by another owner.                    |
 | `409`  | `email_taken`         | Registered address or email linked to different provider.       |
 | `410`  | `invalid_link`        | Portal token unknown, malformed, expired, revoked, or tampered. |
-| `410`  | `invalid_token`       | Reset or verification token unknown, expired, or used.          |
+| `410`  | `invalid_token`       | Reset, verification, or deletion token unknown, expired, used.  |
 | `422`  | `validation_failed`   | Field-level failure, with a details map per field.              |
 | `400`  | `oauth_failed`        | invalid code, state mismatch, email not verified.               |
 | `429`  | `rate_limited`        | Bucket exhausted; includes Retry-After.                         |
@@ -713,7 +724,7 @@ Only the guard boundary is noted here; the endpoint itself is defined in secure-
 - Verification sets email_verified_at once, and a replayed link returns 410.
 - Mail is asserted through a faked queue, never a live send.
 - A failed job retries, then logs, and the owner can still resend.
-- Account deletion requires the password and the matching confirmation, then cascades.
+- Account deletion requires the matching email and the emailed link, then cascades; an expired, used, or another owner's link deletes nothing.
 - Account deletion is blocked while a paid subscription is active, past due, or scheduled to cancel; the owner must cancel and wait until the subscription ends.
 - Expired, revoked, tampered, and malformed portal links each return 410
 - portal link byte-identical body, and a malformed token never reaches the database.
@@ -775,17 +786,6 @@ Only the guard boundary is noted here; the endpoint itself is defined in secure-
   answers `202`, because verification grants nothing, so there is nothing to withhold.
 - Open: should a second redemption answer `410` instead, or should resend short-circuit
   for an already verified address?
-
-**Deletion For Google-Only Accounts**
-
-- `DELETE /auth/account` asks for a password, so a Google-only owner cannot delete
-  their own account at all. That is a worse dead end than a dead link: an owner who
-  signed up with Google cannot ask for their data to go away.
-- Implemented as: `400 password_not_supported`, matching the same account on change, and published in the OpenAPI spec for this operation.
-- Open: is that acceptable, or should deletion for a Google-only owner require only
-  the address confirmation, with the session itself as proof of identity?
-- Option: allow it when the session was issued by an identity provider, and keep
-  requiring the password otherwise.
 
 **Deletion Cleanup**
 
