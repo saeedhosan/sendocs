@@ -3,7 +3,7 @@ services:
     ai:
         build:
             target: prod
-        volumes: []
+        volumes: !reset []
 
     api:
         build:
