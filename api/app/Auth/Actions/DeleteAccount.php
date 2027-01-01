@@ -14,6 +14,7 @@ use App\Models\RequestItem;
 use App\Models\Subscription;
 use App\Models\User;
 use App\Storage\StorageDeletionOutbox;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 
 final readonly class DeleteAccount
@@ -64,7 +65,7 @@ final readonly class DeleteAccount
     {
         $billing = Subscription::query()
             ->where('user_id', $user->getKey())
-            ->where(static fn ($query) => $query->whereNull('ends_at')->orWhere('ends_at', '>', now()))
+            ->where(static fn (Builder $query): Builder => $query->whereNull('ends_at')->orWhere('ends_at', '>', now()))
             ->exists();
 
         if ($billing) {
