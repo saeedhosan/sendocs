@@ -89,17 +89,10 @@ jobs:
                   script: |
                       set -eu
                       cd "$AI_PATH"
-                      # Setup Node.js App keeps node in ~/nodevenv/<app root>/<version>/bin,
-                      # not on the SSH path; use the newest version it has.
-                      app_root="${AI_PATH#"$HOME"/}"
-                      node_bin="$(ls -d "$HOME/nodevenv/$app_root"/*/bin/node 2>/dev/null | sort -V | tail -n 1)"
-                      if [ -z "$node_bin" ]; then
-                          echo "No Node.js app found for $AI_PATH; create it in Setup Node.js App first." >&2
-                          exit 1
-                      fi
-                      "$node_bin" --env-file=.env dist/database/migrate.js
-                      mkdir -p tmp
-                      touch tmp/restart.txt
+                      # node lives in Setup Node.js App's ~/nodevenv/<app>/<version>/bin.
+                      NODE="$(ls ~/nodevenv/"$(basename "$AI_PATH")"/*/bin/node | sort -V | tail -n 1)"
+                      "$NODE" --env-file=.env dist/database/migrate.js
+                      mkdir -p tmp && touch tmp/restart.txt
 
             - name: Health check
               run: curl -fsS --retry 5 --retry-connrefused "${{ env.AI_URL }}/health"
