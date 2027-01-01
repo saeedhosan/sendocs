@@ -26,7 +26,6 @@ env:
     WEB_PATH: ${{ secrets.LIVE_WEB_PATH }}
     API_PATH: ${{ secrets.LIVE_API_PATH }}
     AI_PATH: ${{ secrets.LIVE_AI_PATH }}
-    AI_NODE: ${{ secrets.LIVE_AI_NODE }}
 
 jobs:
     tests:
@@ -91,13 +90,12 @@ jobs:
               uses: appleboy/ssh-action@v1.2.5
               env:
                   AI_PATH: ${{ env.AI_PATH }}
-                  AI_NODE: ${{ env.AI_NODE }}
               with:
                   key: ${{ env.SSH_KEY }}
                   host: ${{ env.SSH_HOST }}
                   port: ${{ env.SSH_PORT }}
                   username: ${{ env.SSH_USER }}
-                  envs: AI_PATH,AI_NODE
+                  envs: AI_PATH
                   script: |
                       set -eu
                       cd "$AI_PATH"
@@ -110,7 +108,15 @@ jobs:
                       mv release.new/database database
                       cp release.new/package.json release.new/server.cjs .
                       rm -rf release.new ai-release.tar.gz
-                      "$AI_NODE" --env-file=.env dist/database/migrate.js
+                      # Setup Node.js App keeps node in ~/nodevenv/<app root>/<version>/bin,
+                      # not on the SSH path; use the newest version it has.
+                      app_root="${AI_PATH#"$HOME"/}"
+                      node_bin="$(ls -d "$HOME/nodevenv/$app_root"/*/bin/node 2>/dev/null | sort -V | tail -n 1)"
+                      if [ -z "$node_bin" ]; then
+                          echo "No Node.js app found for $AI_PATH; create it in Setup Node.js App first." >&2
+                          exit 1
+                      fi
+                      "$node_bin" --env-file=.env dist/database/migrate.js
                       mkdir -p tmp
                       touch tmp/restart.txt
 
