@@ -177,17 +177,6 @@ Individual steps:
 | AI      | `bun run test:lint`      | ESLint                      |
 | AI      | `bun run test:unit`      | Vitest                      |
 
-### Mutation tests
-
-Mutation testing changes the code in small ways and checks that a test fails each time. CI runs it weekly and when started by hand, and fails when fewer than 80% of the changes are noticed.
-
-| Surface | Command                  | Code                                                             |
-| :------ | :----------------------- | :--------------------------------------------------------------- |
-| API     | `composer test:mutation` | File types, client links, and the request quota (Pest, needs PCOV) |
-| AI      | `bun run test:mutation`  | File validation, grounding, ranking, and encryption (Stryker)    |
-
-Keep the list short: add a file only when a missed bug in it would be serious. There are no fuzz tests, as the risky parsers already run in a sandbox with limits, and their limits have boundary tests.
-
 ## Security checks
 
 CI's `Scan` job runs these on every pull request and on `main`, each as its own step. Dependabot runs separately. All are free and need no account or key.
