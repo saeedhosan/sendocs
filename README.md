@@ -50,12 +50,25 @@ The React (web) app and API are separate parts of the same repository. PostgreSQ
 
 ## Engineering Highlights
 
-- **Constraint-first database:** PostgreSQL enforces the invariants (one token hash, one item per position, cascading deletes); a request commits with its items and token in one transaction.
-- **Hash-only magic links:** a 256-bit token stored as its SHA-256 hash, so a database leak yields no working links; expiry and revocation end a link with no background job.
-- **Private-by-default files:** validated uploads stored under random keys; access is a 5-minute signed link, never a public path.
-- **Transactional outbox:** the database and object store can't share a transaction, so object deletions are queued in PostgreSQL and retried with exponential backoff, avoiding blocked deletes and orphaned files.
-- **Dev/prod parity:** one Compose file and multi-stage images run the same code everywhere; Vite and nginx proxy the API so sessions and CSRF match.
-- **Automated quality gates:** CI runs Pest, PHPStan, Pint, Rector, Vitest, Playwright, ESLint, and tsc, scans [code, secrets, and packages](docs/development.md#security-checks), then builds images and ships production on a version tag.
+**AI you can check**
+
+- **Every answer shows its source:** every claim must cite a passage from the file. Claims without a valid citation are removed before the owner sees them.
+- **Hybrid search in PostgreSQL:** vector and full-text results are merged, and exact values such as `INV-105` rank first. No separate vector database to run.
+- **Tested like code:** 73 evaluation cases check retrieval, citations, and security on every pull request, using mock models. A separate command runs the same cases on real models.
+- **Controlled spending:** daily budgets per owner and for the whole app, and every model call records its tokens and cost.
+- **Safe access for AI apps:** an MCP server with 17 tools, OAuth with PKCE, and separate permissions for reading and changing data. An app can open a file only after the owner allows that file.
+
+**Secure and reliable by design**
+
+- **Magic links safe from database leaks:** only the SHA-256 hash of each 256-bit magic link is stored. Links expire and can be revoked at any time.
+- **Private files:** uploads are validated, stored under random keys, and downloaded through signed links that last 5 minutes.
+- **Deletes that finish:** a transactional outbox retries file and AI data deletion until it succeeds, even when storage or the AI service is down.
+- **Rules in the database:** PostgreSQL constraints, transactions, and row locks protect data and quotas when requests arrive at the same time.
+
+**Ready for production**
+
+- **Checks before every merge:** tests, static analysis, accessibility, and scans for vulnerable code, leaked secrets, and risky packages. Weekly mutation tests check that the tests catch real mistakes in the core services.
+- **Tested as it ships:** after each merge, a full user journey runs on the production Docker images. A version tag starts the release.
 
 ## Performance
 
