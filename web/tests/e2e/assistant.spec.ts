@@ -41,6 +41,7 @@ function detail(qaStatus: string | null) {
           uploadedAt: '2026-06-01T10:00:00Z',
           downloadUrl: storageUrl,
           qaStatus,
+          qaRetrying: false,
         },
       },
     ],

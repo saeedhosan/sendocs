@@ -44,7 +44,7 @@ export function AskAiPanel({
   onOpenCitation,
   onClose,
 }: AskAiPanelProps) {
-  const { label, document: { originalName, qaStatus } } = item
+  const { label, document: { originalName, qaStatus, qaRetrying } } = item
   const conversation = useConversation(requestId, item.id, qaStatus, onPrepare)
   const inputRef = useRef<HTMLTextAreaElement>(null)
 
@@ -82,6 +82,7 @@ export function AskAiPanel({
           <Chat
             conversation={conversation}
             ready={qaStatus === 'ready'}
+            retrying={qaRetrying}
             inputRef={inputRef}
             error={error}
             onOpenCitation={onOpenCitation}
@@ -151,12 +152,14 @@ function ClearChat({ conversation, fileName }: { conversation: Conversation; fil
 function Chat({
   conversation: { exchanges, streaming, ask, history, reload, hasEarlier, loadEarlier },
   ready,
+  retrying,
   inputRef,
   error,
   onOpenCitation,
 }: Pick<AskAiPanelProps, 'error' | 'onOpenCitation'> & {
   conversation: Conversation
   ready: boolean
+  retrying: boolean
   inputRef: RefObject<HTMLTextAreaElement | null>
 }) {
   const [question, setQuestion] = useState('')
@@ -253,6 +256,7 @@ function Chat({
             <ChatExchange
               key={exchange.id}
               exchange={exchange}
+              retrying={retrying}
               onOpenCitation={onOpenCitation}
               onRetry={streaming ? undefined : () => void ask(exchange.question)}
             />

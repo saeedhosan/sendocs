@@ -13,6 +13,7 @@ use Illuminate\Database\Eloquent\Model;
  *
  * @property string $document_id
  * @property string $status
+ * @property string|null $error_code
  * @property CarbonImmutable $updated_at
  */
 class DocumentIngestion extends Model
@@ -24,6 +25,17 @@ class DocumentIngestion extends Model
     protected $primaryKey = 'document_id';
 
     protected $keyType = 'string';
+
+    /**
+     * Whether an attempt failed and the file is being tried again. The reason
+     * stays on the server. `ingest_running` only waits for an earlier call.
+     */
+    public function isRetrying(): bool
+    {
+        return in_array($this->status, ['pending', 'processing'], true)
+            && $this->error_code !== null
+            && $this->error_code !== 'ingest_running';
+    }
 
     /** @return array<string, string> */
     protected function casts(): array

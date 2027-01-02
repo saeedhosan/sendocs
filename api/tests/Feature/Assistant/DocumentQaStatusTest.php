@@ -59,6 +59,32 @@ test('exposes the ingestion status of an enabled document', function (string $st
         ->assertJsonPath('items.0.document.qaStatus', $status);
 })->with(['pending', 'processing', 'ready', 'failed', 'unsupported', 'stale']);
 
+test('says an enabled document is being retried, but never why', function (string $status, ?string $errorCode, bool $retrying): void {
+    $owner    = User::factory()->create();
+    $request  = makeQaStatusRequest($owner);
+    $document = addQaStatusDocument($request, 1, $status);
+    DB::table('document_ingestions')->where('document_id', $document->getKey())->update(['error_code' => $errorCode]);
+
+    app(SessionService::class)->issue($owner);
+    test()->withCredentials();
+    useDevice(queuedSessionToken());
+
+    $response = test()->getJson("/api/v1/requests/{$request->getKey()}")
+        ->assertOk()
+        ->assertJsonPath('items.0.document.qaRetrying', $retrying);
+
+    if ($errorCode !== null) {
+        $response->assertDontSee($errorCode);
+    }
+})->with([
+    'first attempt waiting'   => ['pending', null, false],
+    'first attempt running'   => ['processing', null, false],
+    'waiting after a failure' => ['pending', 'ai_unavailable', true],
+    'running after a failure' => ['processing', 'ai_unavailable', true],
+    'earlier call still runs' => ['pending', 'ingest_running', false],
+    'failed for good'         => ['failed', 'ai_unavailable', false],
+]);
+
 test('reports each document separately and null when Ask AI is not enabled', function (): void {
     $owner   = User::factory()->create();
     $request = makeQaStatusRequest($owner);

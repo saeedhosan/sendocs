@@ -29,6 +29,7 @@ function Chat({ error = null }: { error?: string | null }) {
           uploadedAt: '2026-06-01T11:00:00Z',
           downloadUrl: null,
           qaStatus: 'ready',
+          qaRetrying: false,
         },
       }}
       open

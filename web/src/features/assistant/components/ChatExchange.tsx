@@ -10,8 +10,13 @@ const stageLabel = {
   thinking: 'Thinking…',
 } satisfies Record<Exchange['stage'], string>
 
+/** Says nothing about the real error, which stays on the server. */
+const retryingLabel = 'AI is busy right now. Trying again, this can take a few minutes.'
+
 export type ChatExchangeProps = {
   exchange: Exchange
+  /** Reading the file failed and is being tried again. */
+  retrying: boolean
   /** Absent while another answer is streaming. */
   onRetry?: () => void
   /** Downloads the cited file; files are never shown in the page. */
@@ -23,7 +28,7 @@ function sourceLabel({ n, itemLabel, originalName, page }: Citation): string {
 }
 
 /** One question and its answer. Model output is only ever rendered as text. */
-export function ChatExchange({ exchange, onRetry, onOpenCitation }: ChatExchangeProps) {
+export function ChatExchange({ exchange, retrying, onRetry, onOpenCitation }: ChatExchangeProps) {
   const { question, answer, citations, status, error } = exchange
   const quotaUsed = error?.code === 'question_quota_exhausted'
 
@@ -34,7 +39,9 @@ export function ChatExchange({ exchange, onRetry, onOpenCitation }: ChatExchange
       </p>
 
       {status === 'streaming' && answer === '' ? (
-        <TypingBubble label={stageLabel[exchange.stage]} />
+        <TypingBubble
+          label={exchange.stage === 'reading' && retrying ? retryingLabel : stageLabel[exchange.stage]}
+        />
       ) : null}
 
       {answer !== '' ? (

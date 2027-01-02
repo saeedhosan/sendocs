@@ -31,6 +31,8 @@ export type RequestDocument = {
   downloadUrl: string | null
   /** `null` until the owner enables Ask AI for this document. */
   qaStatus: QaStatus | null
+  /** An attempt to read the file failed and it is being tried again. */
+  qaRetrying: boolean
 }
 
 export type RequestItem = {
