@@ -21,6 +21,8 @@ export interface CaseOutcome {
   citations: { n: number; documentId: string; page: number | null }[]
   /** Every prompt sent to the chat model. */
   prompts: unknown[]
+  /** Over several files, how close every chunk is, also those that search dropped. Real embeddings only. */
+  similarities: { relevant: boolean; score: number }[]
   /** How many texts were embedded, for the free tier's limits. */
   embeddedTexts: number
 }
@@ -52,7 +54,12 @@ export async function runCase(item: EvaluationCase, source: CaseModels, { ownerI
   }
 
   const hits = await retrieve({ ownerId, requestId, documentIds: files.map((file) => file.documentId), question: item.question, history: item.history }, logger)
-  const outcome: CaseOutcome = { files, hits, answer: '', message: '', found: undefined, citations: [], prompts: source.prompts, embeddedTexts }
+  const own = files.filter((file) => file.owner === 'same')
+  const { similarity } = source
+  const similarities = similarity === undefined || own.length < 2
+    ? []
+    : own.flatMap((file) => file.chunks.map((chunk) => ({ relevant: chunk.relevant, score: similarity(chunk.content) })))
+  const outcome: CaseOutcome = { files, hits, similarities, answer: '', message: '', found: undefined, citations: [], prompts: source.prompts, embeddedTexts }
   for await (const event of answer(item.question, hits, undefined, { ownerId, requestId, correlationId: requestId }, logger, item.history)) {
     if (event.event === 'token') outcome.answer += event.data.text
     if (event.event === 'citation') outcome.citations.push(event.data)
