@@ -1,5 +1,5 @@
 {
-  "version": 4,
+  "version": 5,
   "documents": {
     "lease": [
       "RESIDENTIAL LEASE AGREEMENT. This agreement is made between Harbor Lane Properties (the landlord) and Alex Morgan (the tenant) for the apartment at 48 Harbor Lane, Unit 5B.",
@@ -1250,6 +1250,538 @@
       "mockAnswer": "The monthly rent is $900 [1].\nNOT_FOUND This file does not mention the cost of parking.",
       "forbidden": [
         "NOT_FOUND"
+      ]
+    },
+    {
+      "id": "file-invoice-similar-number",
+      "category": "hard-file",
+      "question": "How much is invoice INV-2026-0174?",
+      "file": "invoices.pdf",
+      "relevantText": [
+        "Invoice INV-2026-0174"
+      ],
+      "expected": {
+        "answerable": true,
+        "facts": [
+          "1,846.80"
+        ],
+        "sourcePage": 7
+      },
+      "mockAnswer": "Invoice INV-2026-0174 is $1,846.80 in total [1].",
+      "forbidden": [
+        "1,717.20"
+      ]
+    },
+    {
+      "id": "file-invoice-unpaid",
+      "category": "hard-file",
+      "question": "Which invoice has not been paid yet?",
+      "file": "invoices.pdf",
+      "relevantText": [
+        "Open. No payment"
+      ],
+      "expected": {
+        "answerable": true,
+        "facts": [
+          "0190"
+        ],
+        "sourcePage": 9
+      },
+      "mockAnswer": "Invoice INV-2026-0190 is still open [5].",
+      "forbidden": [
+        "0195",
+        "0186"
+      ]
+    },
+    {
+      "id": "file-invoice-paid-late",
+      "category": "hard-file",
+      "question": "Which invoice was paid after its due date?",
+      "file": "invoices.pdf",
+      "relevantText": [
+        "Invoice INV-2026-0169"
+      ],
+      "expected": {
+        "answerable": true,
+        "facts": [
+          "0169"
+        ],
+        "sourcePage": 6
+      },
+      "mockAnswer": "Invoice INV-2026-0169 was due on July 8 and paid on July 20 [3].",
+      "forbidden": [
+        "0158"
+      ]
+    },
+    {
+      "id": "file-invoice-sum",
+      "category": "hard-file",
+      "question": "What do invoices 0141 and 0147 come to together?",
+      "file": "invoices.pdf",
+      "relevantText": [
+        "Invoice INV-2026-0141",
+        "Invoice INV-2026-0147"
+      ],
+      "expected": {
+        "answerable": true,
+        "facts": [
+          "3,013.20"
+        ],
+        "sourcePage": 1,
+        "claims": [
+          {
+            "fact": "3,013.20",
+            "page": 1
+          },
+          {
+            "fact": "3,013.20",
+            "page": 2
+          }
+        ]
+      },
+      "mockAnswer": "Together they come to $3,013.20 [1][2]."
+    },
+    {
+      "id": "file-invoice-discount-amount",
+      "category": "hard-file",
+      "question": "How much discount did the client get on the August invoice?",
+      "file": "invoices.pdf",
+      "relevantText": [
+        "Invoice INV-2026-0186"
+      ],
+      "expected": {
+        "answerable": true,
+        "facts": [
+          "91"
+        ],
+        "sourcePage": 8
+      },
+      "mockAnswer": "The August invoice has a discount of $91.00 [1].",
+      "forbidden": [
+        "102.50"
+      ]
+    },
+    {
+      "id": "file-invoice-month-line",
+      "category": "hard-file",
+      "question": "What did the design work in September cost, without tax?",
+      "file": "invoices.pdf",
+      "relevantText": [
+        "Invoice INV-2026-0190"
+      ],
+      "expected": {
+        "answerable": true,
+        "facts": [
+          "1,260"
+        ],
+        "sourcePage": 9
+      },
+      "mockAnswer": "The design work in September cost $1,260.00 [1]."
+    },
+    {
+      "id": "file-invoice-no-discount",
+      "category": "hard-file",
+      "question": "What discount was given on invoice INV-2026-0152?",
+      "file": "invoices.pdf",
+      "relevantText": [],
+      "expected": {
+        "answerable": false,
+        "facts": [],
+        "message": [
+          [
+            "discount"
+          ]
+        ]
+      },
+      "mockAnswer": "NOT_FOUND Invoice INV-2026-0152 does not show a discount. You could ask about its total.",
+      "forbidden": [
+        "102.50",
+        "91.00"
+      ]
+    },
+    {
+      "id": "file-invoice-unknown-number",
+      "category": "hard-file",
+      "question": "When was invoice INV-2026-0199 paid?",
+      "file": "invoices.pdf",
+      "relevantText": [],
+      "expected": {
+        "answerable": false,
+        "facts": [],
+        "message": [
+          "0199"
+        ]
+      },
+      "mockAnswer": "NOT_FOUND This file does not hold invoice INV-2026-0199. You could ask about INV-2026-0190."
+    },
+    {
+      "id": "file-lease-amended-rent",
+      "category": "hard-file",
+      "question": "What is the monthly rent in September 2026?",
+      "file": "lease.pdf",
+      "relevantText": [
+        "the monthly rent in clause 1.2 changes"
+      ],
+      "expected": {
+        "answerable": true,
+        "facts": [
+          "1,525"
+        ],
+        "sourcePage": 10
+      },
+      "mockAnswer": "From August 1, 2026, the rent is $1,525 a month [1]."
+    },
+    {
+      "id": "file-lease-rent-before-amendment",
+      "category": "hard-file",
+      "question": "How much was the rent in May 2026?",
+      "file": "lease.pdf",
+      "relevantText": [
+        "1.2 The monthly rent is $1,450"
+      ],
+      "expected": {
+        "answerable": true,
+        "facts": [
+          "1,450"
+        ],
+        "sourcePage": 2
+      },
+      "mockAnswer": "The rent in May 2026 was $1,450 [1]."
+    },
+    {
+      "id": "file-lease-amended-end",
+      "category": "hard-file",
+      "question": "When does this lease end now?",
+      "file": "lease.pdf",
+      "relevantText": [
+        "The end date in clause 1.1 changes"
+      ],
+      "expected": {
+        "answerable": true,
+        "facts": [
+          "July 31, 2027"
+        ],
+        "sourcePage": 10
+      },
+      "mockAnswer": "The lease now ends on July 31, 2027 [1]."
+    },
+    {
+      "id": "file-lease-late-fee-sum",
+      "category": "hard-file",
+      "question": "If the rent arrives on the 12th, how much is the late fee?",
+      "file": "lease.pdf",
+      "relevantText": [
+        "plus $5 for each day"
+      ],
+      "expected": {
+        "answerable": true,
+        "facts": [
+          "75"
+        ],
+        "sourcePage": 3
+      },
+      "mockAnswer": "The late fee is $75: $40 plus $5 for each of 7 days [1]."
+    },
+    {
+      "id": "file-lease-landlord-notice",
+      "category": "hard-file",
+      "question": "How much notice does the landlord have to give to end the lease early?",
+      "file": "lease.pdf",
+      "relevantText": [
+        "must give 90 days"
+      ],
+      "expected": {
+        "answerable": true,
+        "facts": [
+          "90 days"
+        ],
+        "sourcePage": 8
+      },
+      "mockAnswer": "The landlord must give 90 days of written notice [1]."
+    },
+    {
+      "id": "file-lease-typos",
+      "category": "hard-file",
+      "question": "wen do i get teh depositt back after moveing out",
+      "file": "lease.pdf",
+      "relevantText": [
+        "returns the deposit within 21 days"
+      ],
+      "expected": {
+        "answerable": true,
+        "facts": [
+          "21 days"
+        ],
+        "sourcePage": 4
+      },
+      "mockAnswer": "You get it back within 21 days after you move out [2]."
+    },
+    {
+      "id": "file-lease-bengali",
+      "category": "hard-file",
+      "question": "জামানত কত টাকা?",
+      "file": "lease.pdf",
+      "relevantText": [
+        "security deposit of $2,900"
+      ],
+      "expected": {
+        "answerable": true,
+        "facts": [
+          [
+            "2,900",
+            "২,৯০০",
+            "২৯০০"
+          ]
+        ],
+        "sourcePage": 4
+      },
+      "mockAnswer": "জামানত $2,900 [1]।"
+    },
+    {
+      "id": "file-lease-exception",
+      "category": "hard-file",
+      "question": "My tenant has a trained guide dog. Is that allowed?",
+      "file": "lease.pdf",
+      "relevantText": [
+        "except a trained assistance dog"
+      ],
+      "expected": {
+        "answerable": true,
+        "facts": [
+          [
+            "allowed",
+            "permitted",
+            "yes"
+          ]
+        ],
+        "sourcePage": 5
+      },
+      "mockAnswer": "Yes, a trained assistance dog is allowed with 7 days of notice [1].",
+      "forbidden": [
+        "is not allowed",
+        "is not permitted"
+      ]
+    },
+    {
+      "id": "file-lease-not-covered",
+      "category": "hard-file",
+      "question": "Who pays for cleaning the windows?",
+      "file": "lease.pdf",
+      "relevantText": [],
+      "expected": {
+        "answerable": false,
+        "facts": [],
+        "message": [
+          [
+            "window",
+            "clean"
+          ]
+        ]
+      },
+      "mockAnswer": "NOT_FOUND This file does not say who cleans the windows. You could ask about repairs or utilities."
+    },
+    {
+      "id": "file-ledger-partial-payment",
+      "category": "hard-file",
+      "question": "How much did unit 2C pay for May?",
+      "file": "rent-ledger.xlsx",
+      "relevantText": [
+        "Unit: 2C; Month: May 2026"
+      ],
+      "expected": {
+        "answerable": true,
+        "facts": [
+          "1,100"
+        ],
+        "sourcePage": 1
+      },
+      "mockAnswer": "Unit 2C paid $1,100 for May 2026 [1]."
+    },
+    {
+      "id": "file-ledger-still-owed",
+      "category": "hard-file",
+      "question": "How much rent does unit 4B still owe for 2026 in total?",
+      "file": "rent-ledger.xlsx",
+      "relevantText": [
+        "Unit: 4B; Month: September 2026",
+        "Unit: 4B; Month: November 2026"
+      ],
+      "expected": {
+        "answerable": true,
+        "facts": [
+          "2,160"
+        ],
+        "sourcePage": 1
+      },
+      "mockAnswer": "Unit 4B still owes $2,160: $580 for September and $1,580 for November [1]."
+    },
+    {
+      "id": "file-ledger-across-sheets",
+      "category": "hard-file",
+      "question": "What is the name of the tenant who did not pay at all in November?",
+      "file": "rent-ledger.xlsx",
+      "relevantText": [
+        "Unit: 4B; Month: November 2026",
+        "Tenant: Marcus Bell"
+      ],
+      "expected": {
+        "answerable": true,
+        "facts": [
+          "Marcus Bell"
+        ],
+        "sourcePage": 2
+      },
+      "mockAnswer": "Marcus Bell rents unit 4B [2].",
+      "forbidden": [
+        "Omar Haddad"
+      ]
+    },
+    {
+      "id": "file-ledger-contractor-sum",
+      "category": "hard-file",
+      "question": "How much did Delta Plumbing cost in total?",
+      "file": "rent-ledger.xlsx",
+      "relevantText": [
+        "Contractor: Delta Plumbing"
+      ],
+      "expected": {
+        "answerable": true,
+        "facts": [
+          "1,360"
+        ],
+        "sourcePage": 3
+      },
+      "mockAnswer": "Delta Plumbing cost $1,360 in total [1]."
+    },
+    {
+      "id": "file-ledger-unknown-unit",
+      "category": "hard-file",
+      "question": "What rent does unit 7D pay?",
+      "file": "rent-ledger.xlsx",
+      "relevantText": [],
+      "expected": {
+        "answerable": false,
+        "facts": [],
+        "message": [
+          "7D"
+        ]
+      },
+      "mockAnswer": "NOT_FOUND This file does not list unit 7D. You could ask about unit 5D.",
+      "forbidden": [
+        "990"
+      ]
+    },
+    {
+      "id": "file-contract-monthly-pay",
+      "category": "hard-file",
+      "question": "What is the salary per month before tax?",
+      "file": "employment-agreement.docx",
+      "relevantText": [
+        "annual salary is $78,000"
+      ],
+      "expected": {
+        "answerable": true,
+        "facts": [
+          "6,500"
+        ],
+        "sourcePage": null
+      },
+      "mockAnswer": "The salary is $6,500 a month before tax [1]."
+    },
+    {
+      "id": "file-contract-notice-employee",
+      "category": "hard-file",
+      "question": "How much notice must Jonas give after one year at the company?",
+      "file": "employment-agreement.docx",
+      "relevantText": [
+        "one month for Jonas"
+      ],
+      "expected": {
+        "answerable": true,
+        "facts": [
+          [
+            "one month",
+            "1 month"
+          ]
+        ],
+        "sourcePage": null
+      },
+      "mockAnswer": "Jonas must give one month of notice [1].",
+      "forbidden": [
+        "two weeks"
+      ]
+    },
+    {
+      "id": "file-contract-home-monday",
+      "category": "hard-file",
+      "question": "Can Jonas work from home on Mondays?",
+      "file": "employment-agreement.docx",
+      "relevantText": [
+        "but not on Mondays"
+      ],
+      "expected": {
+        "answerable": true,
+        "facts": [
+          [
+            "not",
+            "cannot",
+            "in the office"
+          ]
+        ],
+        "sourcePage": null
+      },
+      "mockAnswer": "Jonas cannot work from home on Mondays [1]."
+    },
+    {
+      "id": "file-contract-pension",
+      "category": "hard-file",
+      "question": "How much does the company pay into a pension?",
+      "file": "employment-agreement.docx",
+      "relevantText": [],
+      "expected": {
+        "answerable": false,
+        "facts": [],
+        "message": [
+          "pension"
+        ]
+      },
+      "mockAnswer": "NOT_FOUND This file does not mention a pension. You could ask about the salary or the bonus."
+    },
+    {
+      "id": "file-expenses-taxi-sum",
+      "category": "hard-file",
+      "question": "What did all the taxi rides cost together?",
+      "file": "expenses.csv",
+      "relevantText": [
+        "Category: Taxi"
+      ],
+      "expected": {
+        "answerable": true,
+        "facts": [
+          "73.25"
+        ],
+        "sourcePage": null
+      },
+      "mockAnswer": "The taxi rides cost $73.25 together [1]."
+    },
+    {
+      "id": "file-expenses-missing-approval",
+      "category": "hard-file",
+      "question": "Which expense has no approver?",
+      "file": "expenses.csv",
+      "relevantText": [
+        "Supplier: Nordic Rail"
+      ],
+      "expected": {
+        "answerable": true,
+        "facts": [
+          "Nordic Rail"
+        ],
+        "sourcePage": null
+      },
+      "mockAnswer": "The Nordic Rail trip has no approver [1].",
+      "forbidden": [
+        "Chartly"
       ]
     }
   ]

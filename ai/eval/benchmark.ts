@@ -105,7 +105,7 @@ async function main(): Promise<void> {
 
   try {
     // Quality, case by case.
-    const { cases } = loadDataset()
+    const { cases } = await loadDataset()
     const rows: { id: string; category: string; mode: Mode; hit: boolean | null; top1: boolean | null; reciprocalRank: number | null; empty: boolean; ms: number }[] = []
 
     if (live) useModels(configured)

@@ -1,11 +1,17 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
+import { extname } from 'node:path'
 import { z } from 'zod'
+
+import type { Chunk } from '../app/services/chunker.js'
 
 /*
 | The evaluation dataset (cases.json), shared by `bun run eval` and the
 | retrieval benchmark. Bump its "version" whenever a case or a document
 | changes; reports also record a hash of the content.
+|
+| The files in files/ are made up, and go through the service's own file
+| reader and chunker. Never add a real client's file.
 */
 
 const evaluationChunkSchema = z.object({
@@ -33,9 +39,10 @@ const evaluationCaseSchema = z.object({
   expected: z.object({
     answerable: z.boolean(),
     facts: z.array(factSchema),
-    sourcePage: z.number().int().optional(),
+    /** Null in a file without pages, such as DOCX and CSV. */
+    sourcePage: z.number().int().nullable().optional(),
     /** Each fact with the page its sentence must cite. By default, every fact on `sourcePage`. */
-    claims: z.array(z.object({ fact: factSchema, page: z.number().int() })).optional(),
+    claims: z.array(z.object({ fact: factSchema, page: z.number().int().nullable() })).optional(),
     /** What a partial answer must say the file does not hold. */
     missing: z.array(factSchema).optional(),
     /** What the reply to an unanswered question must mention. */
@@ -70,10 +77,12 @@ const datasetSchema = z.object({
   version: z.number().int().min(1),
   /** Longer files that several cases ask about, one string per page. */
   documents: z.record(z.string(), z.array(z.string().min(1)).min(1)),
-  /** A case holds its own `chunks`, or names a `document` and its `relevantPages`. */
+  /** A case holds its own `chunks`, or names a `document` and its `relevantPages`, or a `file` and the `relevantText` that answers it. */
   cases: z.array(z.looseObject({
     document: z.string().optional(),
-    relevantPages: z.array(z.number().int()).default([])
+    relevantPages: z.array(z.number().int()).default([]),
+    file: z.string().optional(),
+    relevantText: z.array(z.string().min(1)).default([])
   }))
 })
 export interface Dataset {
@@ -82,9 +91,32 @@ export interface Dataset {
   cases: EvaluationCase[]
 }
 
-export function parseDataset(json: string): Dataset {
+/** Whether a chunk holds a text, wherever a PDF breaks its lines. */
+const holds = (content: string, text: string) => content.replace(/\s+/g, ' ').includes(text)
+
+/** A file in files/, read and split as the service does it. */
+export interface ReadFile {
+  /** Of the file's bytes. */
+  hash: string
+  chunks: Pick<Chunk, 'content' | 'page'>[]
+}
+
+export function parseDataset(json: string, files: Record<string, ReadFile> = {}): Dataset {
   const { version, documents, cases } = datasetSchema.parse(JSON.parse(json))
-  const expanded = cases.map(({ document, relevantPages, ...item }) => {
+  const expanded = cases.map(({ document, relevantPages, file, relevantText, ...item }) => {
+    if (file !== undefined) {
+      const read = files[file]
+      if (!read) throw new Error(`Unknown evaluation file "${file}".`)
+      const missing = relevantText.find((text) => !read.chunks.some((chunk) => holds(chunk.content, text)))
+      if (missing !== undefined) throw new Error(`The evaluation file "${file}" does not hold "${missing}".`)
+
+      return {
+        ...item,
+        chunks: read.chunks.map(({ content, page }) => ({
+          content, page, relevant: relevantText.some((text) => holds(content, text)), document: file
+        }))
+      }
+    }
     if (document === undefined) return item
     const pages = documents[document]
     if (!pages) throw new Error(`Unknown evaluation document "${document}".`)
@@ -100,13 +132,32 @@ export function parseDataset(json: string): Dataset {
 
   return {
     version,
-    hash: createHash('sha256').update(json).digest('hex').slice(0, 12),
+    hash: createHash('sha256').update([json, ...Object.values(files).map((read) => read.hash)].join('\n')).digest('hex').slice(0, 12),
     cases: evaluationCasesSchema.parse(expanded)
   }
 }
 
-export function loadDataset(): Dataset {
-  return parseDataset(readFileSync(new URL('./cases.json', import.meta.url), 'utf8'))
+const mimeTypes: Record<string, string> = {
+  '.pdf': 'application/pdf',
+  '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  '.csv': 'text/csv'
+}
+
+/** Call it after the run has set its environment: reading files loads the service's config. */
+export async function loadDataset(): Promise<Dataset> {
+  const [{ extract }, { chunk }] = await Promise.all([import('../app/services/extractor.js'), import('../app/services/chunker.js')])
+  const json = readFileSync(new URL('./cases.json', import.meta.url), 'utf8')
+  const names = [...new Set(datasetSchema.parse(JSON.parse(json)).cases.flatMap((item) => item.file ?? []))].sort()
+  const files = await Promise.all(names.map(async (name): Promise<[string, ReadFile]> => {
+    const bytes = readFileSync(new URL(`./files/${name}`, import.meta.url))
+    const extraction = await extract(new Uint8Array(bytes), mimeTypes[extname(name)] ?? '')
+    if (extraction.status !== 'text') throw new Error(`The evaluation file "${name}" could not be read.`)
+
+    return [name, { hash: createHash('sha256').update(bytes).digest('hex'), chunks: chunk(extraction.pages) }]
+  }))
+
+  return parseDataset(json, Object.fromEntries(files))
 }
 
 export interface EvaluationFile {
