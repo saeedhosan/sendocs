@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { filesOf, loadDataset, parseDataset } from '../../eval/dataset.js'
+import { pauseAfter, useFreeModels } from '../../eval/free.js'
 import { costOf, mentions, percentile, regressions, scoreRanking } from '../../eval/metrics.js'
 
 describe('evaluation metrics', () => {
@@ -42,6 +43,29 @@ describe('evaluation metrics', () => {
     const previous = { mrr: 1, ndcg: 0.9, recallAtK: 0.95 }
 
     expect(regressions({ mrr: 0.9, ndcg: 0.95, recallAtK: 0.9, added: 0 }, previous, 0.05)).toEqual(['mrr: 90.0%, down from 100.0%'])
+  })
+})
+
+describe('free evaluation mode', () => {
+  it('replaces configured paid models and hosts with the free ones', () => {
+    const env: NodeJS.ProcessEnv = { GEMINI_API_KEY: 'key', AI_PROVIDER: 'openai', AI_CHAT_MODEL: 'paid', GEMINI_URL: 'https://paid.example' }
+
+    useFreeModels(env)
+
+    expect(env).toEqual({
+      GEMINI_API_KEY: 'key', AI_PROVIDER: 'gemini', AI_EMBEDDING_PROVIDER: 'gemini',
+      AI_CHAT_MODEL: 'gemini-3.5-flash-lite', AI_EMBEDDING_MODEL: 'gemini-embedding-001', GEMINI_URL: '',
+    })
+  })
+
+  it('refuses to run without a Gemini key', () => {
+    expect(() => { useFreeModels({}) }).toThrow('GEMINI_API_KEY')
+  })
+
+  it('waits for the slower of the two limits, less the time already spent', () => {
+    expect(pauseAfter({ chatCalls: 2, embeddedTexts: 4 }, 2000)).toBe(10_000)
+    expect(pauseAfter({ chatCalls: 1, embeddedTexts: 12 }, 2000)).toBe(7000)
+    expect(pauseAfter({ chatCalls: 1, embeddedTexts: 2 }, 9000)).toBe(0)
   })
 })
 
