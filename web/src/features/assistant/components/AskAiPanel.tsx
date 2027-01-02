@@ -13,7 +13,7 @@ import { Spinner } from '@/components/ui/spinner'
 import { ConfirmDialog } from '@/features/requests/components/ConfirmDialog'
 import type { QaStatus, RequestDocument, RequestItem } from '@/features/requests/types'
 import { errorMessage } from '@/lib/api/errors'
-import { MAX_QUESTION_LENGTH, type Citation } from '../api'
+import { MAX_QUESTION_LENGTH } from '../api'
 import { useConversation, type Conversation } from '../hooks/useConversation'
 import { useVoiceInput } from '../hooks/useVoiceInput'
 import { ChatExchange } from './ChatExchange'
@@ -22,11 +22,8 @@ export type AskAiPanelProps = {
   requestId: string
   item: RequestItem & { document: RequestDocument }
   open: boolean
-  /** What went wrong with the last action, such as a failed download. */
-  error: string | null
   /** Prepares the file for the first question; see `useConversation`. */
   onPrepare: () => Promise<QaStatus>
-  onOpenCitation: (citation: Citation) => void
   onClose: () => void
 }
 
@@ -39,9 +36,7 @@ export function AskAiPanel({
   requestId,
   item,
   open,
-  error,
   onPrepare,
-  onOpenCitation,
   onClose,
 }: AskAiPanelProps) {
   const { label, document: { originalName, qaStatus, qaRetrying } } = item
@@ -84,8 +79,6 @@ export function AskAiPanel({
             ready={qaStatus === 'ready'}
             retrying={qaRetrying}
             inputRef={inputRef}
-            error={error}
-            onOpenCitation={onOpenCitation}
           />
         </DialogPrimitive.Popup>
       </DialogPortal>
@@ -154,9 +147,7 @@ function Chat({
   ready,
   retrying,
   inputRef,
-  error,
-  onOpenCitation,
-}: Pick<AskAiPanelProps, 'error' | 'onOpenCitation'> & {
+}: {
   conversation: Conversation
   ready: boolean
   retrying: boolean
@@ -175,7 +166,7 @@ function Chat({
 
   useEffect(() => {
     endRef.current?.scrollIntoView?.({ block: 'end' })
-  }, [latest, error])
+  }, [latest])
 
   async function showEarlier() {
     setEarlier('loading')
@@ -257,16 +248,10 @@ function Chat({
               key={exchange.id}
               exchange={exchange}
               retrying={retrying}
-              onOpenCitation={onOpenCitation}
               onRetry={streaming ? undefined : () => void ask(exchange.question)}
             />
           ))
         )}
-        {error !== null ? (
-          <p role="alert" className="text-xs text-danger-text">
-            {error}
-          </p>
-        ) : null}
         <div ref={endRef} />
       </div>
 

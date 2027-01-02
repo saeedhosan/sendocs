@@ -56,7 +56,6 @@ export function RequestDetailPage() {
   // The file last asked about; closing the panel keeps its questions.
   const [chat, setChat] = useState<{ itemId: string; open: boolean } | null>(null)
   // Shown in the chat of the file it happened to.
-  const [chatError, setChatError] = useState<{ itemId: string; message: string } | null>(null)
 
   const load = useCallback(
     (requestId: string) => {
@@ -167,28 +166,6 @@ export function RequestDetailPage() {
   /** Open the chat about a file. Nothing is sent until the first question. */
   function askAbout(item: RequestItem) {
     setChat({ itemId: item.id, open: true })
-    setChatError(null)
-  }
-
-  /** Download a cited file. Signed URLs last five minutes, so sign a fresh one. */
-  async function downloadSource(itemId: string) {
-    setChatError(null)
-
-    try {
-      const { items } = await requestsApi.get(id)
-      const file = items.find((item) => item.id === itemId)?.document
-
-      if (file?.downloadUrl) {
-        const link = document.createElement('a')
-        link.href = file.downloadUrl
-        link.download = file.originalName
-        link.click()
-      } else {
-        setChatError({ itemId, message: 'This file is no longer available.' })
-      }
-    } catch (error) {
-      setChatError({ itemId, message: errorMessage(error) })
-    }
   }
 
   function downloadDocument(item: RequestItem) {
@@ -335,9 +312,7 @@ export function RequestDetailPage() {
           requestId={request.id}
           item={{ ...chatItem, document: chatItem.document }}
           open={chat?.open ?? false}
-          error={chatError?.itemId === chatItem.id ? chatError.message : null}
           onPrepare={() => prepareForAi(chatItem)}
-          onOpenCitation={({ itemId }) => void downloadSource(itemId)}
           onClose={() => setChat({ itemId: chatItem.id, open: false })}
         />
       ) : null}
