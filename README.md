@@ -50,7 +50,7 @@ The React (web) app and API are separate parts of the same repository. PostgreSQ
 
 ## Engineering Highlights
 
-**AI you can check**
+**Reliable and safe AI**
 
 - **Every answer shows its source:** every claim must cite a passage from the file. Claims without a valid citation are removed before the owner sees them.
 - **Hybrid search in PostgreSQL:** vector and full-text results are merged, and exact values such as `INV-105` rank first. No separate vector database to run.
