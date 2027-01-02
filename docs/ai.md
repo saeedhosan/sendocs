@@ -50,7 +50,7 @@ Columns are defined by the migrations in `api/` and `ai/`, and the public endpoi
 - **Hybrid search:** cosine similarity and PostgreSQL full-text search each give their best 20 chunks, reciprocal-rank fusion (`weight / (60 + rank)`) merges them, and the top 8 go to the model.
 - A chunk holding the question's exact value, such as `INV-105` or `2026-03-15`, ranks first, so a near miss never outranks it.
 - A follow-up is searched alone and together with the two questions before it, so "and in May?" finds the right page.
-- With one file, its first chunk and best matches are always sent. With several, weak matches are dropped (`AI_MIN_SIMILARITY`, default 0.70, and `AI_MIN_LEXICAL_MATCH`); none left means "not found".
+- With one file, its first chunk and best matches are always sent. With several, weak matches are dropped (`AI_MIN_SIMILARITY`, default 0.55, and `AI_MIN_LEXICAL_MATCH`); none left means "not found". The default comes from a real run with Gemini embeddings (Jan 2, 2027): the closest right match of a case scored 0.60 to 0.87, so 0.70 dropped some of them.
 - `AI_RETRIEVAL_*` settings tune this; `AI_RETRIEVAL_MODE=vector` turns full-text search off.
 - **`pgvector` is optional** and only makes long files faster. Turn it on with `CREATE EXTENSION vector;` in the AI database as a superuser and off with `DROP EXTENSION vector;`; neither needs a migration or restart. There is no approximate index: search never crosses requests, so comparing every chunk is exact and small.
 

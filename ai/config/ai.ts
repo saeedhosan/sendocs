@@ -279,7 +279,7 @@ export default {
 
   retrieval: {
     limit: 8,
-    minSimilarity: env('AI_MIN_SIMILARITY', 0.7),
+    minSimilarity: env('AI_MIN_SIMILARITY', 0.55),
     mode: oneOf('AI_RETRIEVAL_MODE', env('AI_RETRIEVAL_MODE', 'hybrid'), retrievalModes),
     candidates: atLeast('AI_RETRIEVAL_CANDIDATES', env('AI_RETRIEVAL_CANDIDATES', 20), 1, true),
     vectorWeight: atLeast('AI_RETRIEVAL_VECTOR_WEIGHT', env('AI_RETRIEVAL_VECTOR_WEIGHT', 1), 0),
