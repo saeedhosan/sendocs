@@ -172,10 +172,12 @@ Individual steps:
 | API     | `composer test:unit`     | Pest unit and feature tests |
 | Web     | `bun run test:lint`      | TypeScript and ESLint       |
 | Web     | `bun run test:unit`      | Vitest                      |
-| Web     | `bun run test:e2e`       | Playwright                  |
+| Web     | `bun run test:e2e`       | Playwright, with axe        |
 | AI      | `bun run test:types`     | TypeScript                  |
 | AI      | `bun run test:lint`      | ESLint                      |
 | AI      | `bun run test:unit`      | Vitest                      |
+
+Key screens in the Playwright tests also call `expectAccessible(page)`, which fails on a serious or critical problem found by axe. Add it when a test reaches a new screen.
 
 ## Security checks
 
