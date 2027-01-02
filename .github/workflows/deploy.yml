@@ -33,7 +33,7 @@ jobs:
     tests:
         name: Tests
         uses: ./.github/workflows/ci.yml
-        # CI's Analyze job asks for this. GitHub refuses to start the deploy
+        # CI's Static job asks for this. GitHub refuses to start the deploy
         # without it, even though that job is skipped here.
         permissions:
             contents: read

@@ -126,15 +126,14 @@ jobs:
 
     # The Deploy workflow also runs this file for its tests. The two security
     # jobs only run in CI, so a newly published advisory can't block a release.
-    analyze:
-        name: Analyze
+    static:
+        name: Static
         if: github.workflow == 'CI'
         runs-on: ubuntu-latest
         timeout-minutes: 15
         permissions:
             contents: read
             security-events: write
-
         steps:
             - name: Check out repository
               uses: actions/checkout@v7
