@@ -64,6 +64,21 @@ Each table reports the representative 30-minute run at each load level. The targ
 | [2,000](https://github.com/saeedhosan/sendocs/actions/runs/45246296425) | 862.43 | 2,401.90 ms | 0.00% |
 | [3,000](https://github.com/saeedhosan/sendocs/actions/runs/46116819350) | 856.43 | 3,967.21 ms | 0.00% |
 
+## Thresholds
+
+The K6 Load workflow fails when a workload crosses a limit. The latency limits are about 1.5 times the 3,000-VU baseline above, and apply to runs of up to 3,000 virtual users.
+
+| Workload | p95 latency | Failed requests | Successful checks |
+| --- | ---: | ---: | ---: |
+| Landing | 400 ms | under 1% | over 99% |
+| Authentication | 5,500 ms | under 1% | over 99% |
+| Client portal | 4,500 ms | under 1% | over 99% |
+| Owner portal | 6,000 ms | under 1% | over 99% |
+
+The load test is started by hand. It does not run on pull requests: a short run on a shared runner varies too much to show a real slowdown, as the different CPUs in the results above show. The Build workflow checks on `main` that the production images start and serve a full user journey.
+
+After a deploy, `deploy.yml`, `stage.yml`, and `cloud.yml` call the health check of each service they deploy, and fail when one does not answer.
+
 ## Observations
 
 - The landing workload recorded the highest throughput across all tested load levels.

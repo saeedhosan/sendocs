@@ -55,7 +55,7 @@ The React (web) app and API are separate parts of the same repository. PostgreSQ
 - **Private-by-default files:** validated uploads stored under random keys; access is a 5-minute signed link, never a public path.
 - **Transactional outbox:** the database and object store can't share a transaction, so object deletions are queued in PostgreSQL and retried with exponential backoff, avoiding blocked deletes and orphaned files.
 - **Dev/prod parity:** one Compose file and multi-stage images run the same code everywhere; Vite and nginx proxy the API so sessions and CSRF match.
-- **Automated quality gates:** CI runs Pest, PHPStan, Pint, Rector, Vitest, Playwright, ESLint, and tsc, then builds images and ships production on a version tag.
+- **Automated quality gates:** CI runs Pest, PHPStan, Pint, Rector, Vitest, Playwright, ESLint, and tsc, scans [code, secrets, and packages](docs/development.md#security-checks), then builds images and ships production on a version tag.
 
 ## Performance
 

@@ -23,8 +23,15 @@ if (accounts && accounts.length !== TARGET_VUS) {
     throw new Error('Expected ' + TARGET_VUS + ' prepared accounts, found ' + accounts.length + '.');
 }
 
+// Highest p95 latency in ms at up to 3,000 users: about 1.5 times the recorded
+// baseline in docs/performance.md, as GitHub's runners differ in speed.
+const P95_LIMITS = { landing: 400, auth: 5500, owner: 6000, client: 4500 };
+
 function groupThresholds() {
     const thresholds = { workload_http_failed: ['rate<0.01'] };
+    if (TARGET_VUS <= 3000) {
+        thresholds.workload_http_req_duration = ['p(95)<' + P95_LIMITS[WORKLOAD_GROUP]];
+    }
     const names = {
         landing: ['landing_success'],
         auth: ['auth_login_success', 'auth_session_success'],
