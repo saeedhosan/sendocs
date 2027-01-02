@@ -24,6 +24,7 @@
     "eval": "bun --bun run eval/run.ts",
     "eval:live": "bun --bun run eval/run.ts --live",
     "eval:free": "bun --bun run eval/run.ts --free",
+    "eval:judge": "bun --bun run eval/judge.ts",
     "bench:retrieval": "bun --bun run eval/benchmark.ts",
     "bench:retrieval:live": "bun --bun run eval/benchmark.ts --live"
   },
