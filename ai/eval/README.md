@@ -15,7 +15,7 @@ Asks the AI fixed questions about made-up files and checks its answers. Cost lim
 
 - **More than one try:** add `--repeat=3` to `eval:free` or `eval:live`. The report then shows pass@3 (at least one try passed) and pass^3 (every try passed). Judge by pass^3.
 - **Locally:** put the key in the root `.env`, then run `docker compose run --rm ai bun run eval:free`.
-- **On GitHub:** save the key as an Actions secret, then use Actions > AI evaluation > Run workflow. Tick `judge` to run the judge after `eval:free` or `eval:live`.
+- **On GitHub:** save the key in the `ai-evaluation` environment (Settings > Environments), then use Actions > AI evaluation > Run workflow. Tick `judge` to run the judge after `eval:free` or `eval:live`.
 
 ## A normal round
 

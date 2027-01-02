@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 
 import { mean } from '../scorer/metrics.js'
-import { useMemoryDatabase } from '../support/environment.js'
+import { requireKeys, useMemoryDatabase } from '../support/environment.js'
 import { flag, option } from '../support/options.js'
 import { percent as percentOf, writeReport } from '../support/reports.js'
 
@@ -104,8 +104,10 @@ async function main(): Promise<void> {
     const { cases } = await loadDataset()
     const rows: { id: string; category: string; mode: Mode; hit: boolean | null; top1: boolean | null; reciprocalRank: number | null; empty: boolean; ms: number }[] = []
 
-    if (live) useModels(configured)
-    else useMock(() => vector(1, config.embeddingDims))
+    if (live) {
+      requireKeys(process.env, configured.embeddingProviderName)
+      useModels(configured)
+    } else useMock(() => vector(1, config.embeddingDims))
 
     for (const item of cases) {
       const ownerId = randomUUID()
