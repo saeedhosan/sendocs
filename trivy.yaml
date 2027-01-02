@@ -1,0 +1,9 @@
+# Read by every Trivy run from the repository root, in CI and locally.
+severity: [HIGH, CRITICAL]
+exit-code: 1
+ignorefile: .trivyignore.yaml
+scan:
+    skip-dirs: ["**/node_modules", "**/vendor"]
+vulnerability:
+    # A problem with no fixed version yet can't be acted on.
+    ignore-unfixed: true

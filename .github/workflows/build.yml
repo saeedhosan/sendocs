@@ -69,6 +69,21 @@ jobs:
               working-directory: web
               run: bun run test:journey
 
+            # Pinned to a commit: Trivy's action tags were hijacked in March 2026.
+            - name: Set up Trivy
+              uses: aquasecurity/setup-trivy@3fb12ec12f41e471780db15c232d5dd185dcb514 # v0.2.6
+              with:
+                  version: v0.77.0
+
+            # Settings: trivy.yaml. Every image is scanned before the step fails.
+            - name: Scan the images
+              run: |
+                  failed=0
+                  for service in api web ai; do
+                      trivy image --scanners vuln "sendocs-$service:prod" || failed=1
+                  done
+                  exit "$failed"
+
             - name: Show service logs
               if: failure()
               run: docker compose logs --tail 200 api worker ai fake-ai web rustfs

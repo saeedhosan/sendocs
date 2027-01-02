@@ -7,7 +7,7 @@ An owner creates a document request; the API returns a magic link once; the clie
 - `api/` - Laravel 13 API, PHP 8.4, Octane on FrankenPHP. Own rules in `api/CLAUDE.md`.
 - `ai/` - internal AI service, Fastify + strict TypeScript, runtime-portable, run on Bun in Docker. Own rules in `ai/CLAUDE.md`.
 - `web/` - React 19 + TypeScript + Vite, Bun, Tailwind 4, shadcn/Base UI. Own rules in `web/CLAUDE.md`.
-- `cloud/`, `scripts/` - optional cloud server (AWS or Google Cloud): Terraform, and the deploy, backup, and restore scripts -> `docs/production.md`.
+- `cloud/`, `scripts/` - optional cloud server (AWS or Google Cloud): Terraform, and the deploy, backup, and restore scripts -> `docs/production.md`. `scripts/scan.sh` runs the security checks.
 - `docs/` - design docs. One doc owns each rule; read only the one you need:
   - auth, sessions, cookies, CSRF -> `docs/features/auth-and-access.md`
   - request schema, uploads, file validation, storage -> `docs/features/document-requests.md`
@@ -34,6 +34,7 @@ docker compose up -d                          # web :3000, api :8000
 docker compose run --rm api composer test     # Pint, Rector, PHPStan, type coverage, Pest
 docker compose run --rm web bun run test      # tsc, ESLint, Vitest, Playwright
 docker compose run --rm ai bun run test       # tsc, ESLint, Vitest
+./scripts/scan.sh                             # security checks, same as CI's Scan job
 ```
 
 Run the narrowest check for what you changed (single test file or filter) before the full suite.
