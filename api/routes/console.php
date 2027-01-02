@@ -12,6 +12,7 @@ Schedule::command('ai:ingestions:retry')->everyMinute()->withoutOverlapping();
 Schedule::command('ai:ingestions:reconcile')->hourly()->withoutOverlapping();
 Schedule::command('ai:index:migrate')->everyMinute()->withoutOverlapping();
 Schedule::command('passport:purge')->daily()->withoutOverlapping();
+Schedule::command('model:prune')->daily()->withoutOverlapping();
 Schedule::command('demo:reset')->dailyAt('03:00')->withoutOverlapping();
 
 Artisan::command('inspire', function (): void {

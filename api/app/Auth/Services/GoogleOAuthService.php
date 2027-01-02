@@ -7,6 +7,7 @@ namespace App\Auth\Services;
 use App\Auth\Support\Jwk;
 use App\Exceptions\ApiException;
 use App\Models\AuthIdentity;
+use App\Models\DeletedAccount;
 use App\Models\User;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Client\ConnectionException;
@@ -183,7 +184,10 @@ final readonly class GoogleOAuthService
 
             // Only Google has confirmed the address, so the owner never needs
             // to verify it again. Not mass assignable anywhere else.
-            $user->forceFill(['email_verified_at' => now()])->save();
+            $user->forceFill([
+                'email_verified_at'  => now(),
+                'free_requests_used' => DeletedAccount::freeRequestsUsed($user->email),
+            ])->save();
 
             AuthIdentity::query()->create([
                 'user_id'     => $user->getKey(),

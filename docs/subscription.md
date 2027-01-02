@@ -57,7 +57,7 @@ The subscription system defines Free, Pro, and Max plans for Sendocs owners and 
 - Request quota is consumed only after a request is successfully created.
 - Completing, deleting, revoking, or expiring a request does not restore request quota.
 - Unused Pro and Max request quota does not roll over.
-- Free request quota is lifetime-based and never resets.
+- Free request quota is lifetime-based and never resets, not even by deleting the account and signing up again ([Account Deletion](features/auth-and-access.md)).
 - Paid request quota resets on each subscription renewal date.
 - Client portal users do not need an account or subscription.
 - Storage usage includes files pending object deletion until cleanup succeeds.

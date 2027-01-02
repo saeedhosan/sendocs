@@ -3,7 +3,7 @@ import type { LegalDocumentContent } from "./legal";
 
 export const termsOfService: LegalDocumentContent = {
     title: "Terms of Service",
-    updated: "December 15, 2026",
+    updated: "January 2, 2027",
     intro: `These Terms of Service govern your use of ${app.name}, a document-request service operated from ${app.address}. By creating an owner account or using a client upload link, you agree to these terms.`,
     sections: [
         {
@@ -50,7 +50,7 @@ export const termsOfService: LegalDocumentContent = {
             blocks: [
                 {
                     type: "paragraph",
-                    text: "The Free plan is available at no charge. Paid plans are billed monthly through Stripe Checkout. We do not collect or store your full payment-card number. Paid plan access and changes are confirmed through the payment provider and our billing system.",
+                    text: "The Free plan is available at no charge and includes a one-time number of document requests. Deleting your account and signing up again with the same email does not restart that number while we keep the deletion record described in our Privacy Policy. Paid plans are billed monthly through Stripe Checkout. We do not collect or store your full payment-card number. Paid plan access and changes are confirmed through the payment provider and our billing system.",
                 },
                 {
                     type: "paragraph",

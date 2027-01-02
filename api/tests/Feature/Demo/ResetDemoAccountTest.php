@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Models\DeletedAccount;
 use App\Models\Document;
 use App\Models\DocumentRequest;
 use App\Models\Session;
@@ -59,6 +60,7 @@ it('restores the demo account after testers changed it', function (): void {
     Storage::assertMissing('tester/file.pdf');
     Document::query()->pluck('storage_key')->each(fn (string $key) => Storage::assertExists($key));
     $this->assertDatabaseHas('ai_deletion_outbox', ['scope' => 'owner', 'target_id' => $demo->getKey()]);
+    expect(DeletedAccount::query()->count())->toBe(0);
     Notification::assertNothingSent();
 });
 

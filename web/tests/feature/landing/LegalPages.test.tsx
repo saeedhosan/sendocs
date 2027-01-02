@@ -35,7 +35,7 @@ describe('Terms of Service page', () => {
     expect(
       screen.getByRole('heading', { name: 'Terms of Service' }),
     ).toBeInTheDocument()
-    expect(screen.getByText('Last updated: December 15, 2026')).toBeInTheDocument()
+    expect(screen.getByText('Last updated: January 2, 2027')).toBeInTheDocument()
     expect(
       screen.getByRole('heading', {
         name: '1. The Service',

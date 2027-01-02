@@ -150,6 +150,16 @@ Every Other Session Revoked
 | `created_at`  | `TIMESTAMPTZ` | `NOT NULL`       | Created time.        |
 | `updated_at`  | `TIMESTAMPTZ` | `NOT NULL`       | Updated time.        |
 
+**deleted_accounts**
+
+| Column               | Type          | Key / Constraint  | Purpose                               |
+| -------------------- | ------------- | ----------------- | ------------------------------------- |
+| `id`                 | `UUID`        | `PK`              | Old user id; no FK, the user is gone. |
+| `name`               | `VARCHAR 120` | `NOT NULL`        | Name at deletion.                     |
+| `email`              | `VARCHAR 254` | `NOT NULL`, index | Email at deletion.                    |
+| `free_requests_used` | `INTEGER`     | `NOT NULL`        | Free request count at deletion.       |
+| `deleted_at`         | `TIMESTAMPTZ` | `NOT NULL`, index | Deletion time; the retention clock.   |
+
 **Indexes:**
 
 - `users (email)` unique - the only user read path
@@ -386,6 +396,10 @@ Only the guard boundary is noted here; the endpoint itself is defined in secure-
 - The paid subscription check runs before the link is sent and again at deletion.
 - Deleting the user cascades to sessions and tokens in one statement.
 - Stored files are removed separately; a failure is retried from a cleanup job.
+- After commit, the queued job `RecordDeletedAccount` saves the account in `deleted_accounts`, to prevent Free plan abuse. Its payload is encrypted, and a failed deletion queues nothing.
+- The record is history only: no route shows it, it cannot restore the account, and the same email can sign up again. A new sign-up with that email continues the old Free request count.
+- Records are kept for 12 months (`DeletedAccount::RETENTION_MONTHS`) and removed by a daily `model:prune`. To erase one sooner on request, delete its row.
+- The nightly `demo:reset` creates no record.
 
 **Rate Limiting**
 

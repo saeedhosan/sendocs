@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Auth\Actions;
 
 use App\Assistant\Services\AiDeletionOutbox;
+use App\Auth\Jobs\RecordDeletedAccount;
 use App\Auth\Services\AccountTokenService;
 use App\Auth\Services\AuthMailer;
 use App\Auth\Services\SessionService;
@@ -47,10 +48,19 @@ final readonly class DeleteAccount
 
             $this->spendToken($lockedUser, $token);
 
-            $email = $lockedUser->email;
+            $email  = $lockedUser->email;
+            $record = new RecordDeletedAccount(
+                (string) $lockedUser->getKey(),
+                $lockedUser->name,
+                $email,
+                $lockedUser->free_requests_used,
+                now(),
+            );
 
             $this->erase($lockedUser);
 
+            // After commit, so a failed deletion leaves no record.
+            dispatch($record)->afterCommit();
             DB::afterCommit(fn () => $this->mailer->sendAccountDeleted($email));
         });
 

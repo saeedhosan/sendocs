@@ -2,12 +2,14 @@
 
 declare(strict_types=1);
 
+use App\Auth\Jobs\RecordDeletedAccount;
 use App\Auth\Notifications\AccountDeletedNotification;
 use App\Auth\Notifications\ConfirmAccountDeletionNotification;
 use App\Auth\Services\AccountTokenService;
 use App\Billing\Plan;
 use App\Models\AccountToken;
 use App\Models\AuthIdentity;
+use App\Models\DeletedAccount;
 use App\Models\DocumentRequest;
 use App\Models\Session;
 use App\Models\User;
@@ -16,6 +18,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 
 dataset('deletion endpoints', [
@@ -308,4 +311,55 @@ it('deletes an account whose paid subscription has ended', function (): void {
     deleteAccount($session)->assertNoContent();
 
     expect(User::query()->whereKey($this->owner->getKey())->exists())->toBeFalse();
+});
+
+it('records the deleted account and continues its free count on a new sign-up', function (): void {
+    $this->freezeSecond();
+    [$session] = signInAndKeepToken();
+    $this->owner->forceFill(['free_requests_used' => 4])->save();
+
+    deleteAccount($session)->assertNoContent();
+
+    expect(DeletedAccount::query()->sole()->toArray())->toEqual([
+        'id'                 => $this->owner->getKey(),
+        'name'               => $this->owner->name,
+        'email'              => 'ada@example.com',
+        'free_requests_used' => 4,
+        'deleted_at'         => now()->toJSON(),
+    ]);
+
+    $this->postJson('/api/v1/auth/register', [
+        'name'     => 'Ada',
+        'email'    => 'ada@example.com',
+        'password' => 'analytical-engine',
+    ])->assertCreated();
+
+    expect(User::query()->sole()->free_requests_used)->toBe(4);
+});
+
+it('queues no record when the deletion fails', function (): void {
+    Queue::fake();
+    [$session] = signInAndKeepToken();
+
+    deleteAccount($session, 'not-a-token')->assertStatus(410);
+    Queue::assertNotPushed(RecordDeletedAccount::class);
+
+    User::deleted(static fn (): never => throw new RuntimeException('The deletion failed.'));
+    deleteAccount($session)->assertStatus(500);
+
+    expect($this->owner->fresh())->not->toBeNull();
+    Queue::assertNotPushed(RecordDeletedAccount::class);
+});
+
+it('removes records after the retention period', function (): void {
+    (new RecordDeletedAccount($this->owner->getKey(), 'Ada', 'ada@example.com', 4, now()))->handle();
+
+    $this->travel(DeletedAccount::RETENTION_MONTHS)->months();
+    $this->travel(-2)->days();
+    $this->artisan('model:prune')->assertSuccessful();
+    expect(DeletedAccount::query()->count())->toBe(1);
+
+    $this->travel(3)->days();
+    $this->artisan('model:prune')->assertSuccessful();
+    expect(DeletedAccount::query()->count())->toBe(0);
 });
