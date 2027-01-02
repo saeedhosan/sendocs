@@ -1,7 +1,7 @@
 name: Mutation tests
 
-# Changes the code in small ways and checks that a test notices. It takes
-# minutes for a few files, so it is not part of CI. Runs weekly and by hand.
+# Changes the code in small ways and checks that a test notices. It is
+# slow, so it is not part of CI. Runs weekly and by hand.
 on:
     schedule:
         - cron: "0 4 * * 1"
@@ -14,7 +14,7 @@ jobs:
     mutation:
         name: Mutation (${{ matrix.surface }})
         runs-on: ubuntu-latest
-        timeout-minutes: 20
+        timeout-minutes: 120
         strategy:
             fail-fast: false
             matrix:

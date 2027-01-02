@@ -1,10 +1,14 @@
 {
   "$schema": "./node_modules/@stryker-mutator/core/schema/stryker-schema.json",
   "testRunner": "vitest",
+  "concurrency": 1,
+  "testRunnerNodeArgs": [
+    "--max-old-space-size=768"
+  ],
   "mutate": [
-    "app/services/grounding.ts",
-    "app/services/file-validator.ts",
-    "app/services/fusion.ts",
+    "app/services/**/*.ts",
+    "!app/services/sandbox.ts",
+    "app/actions/**/*.ts",
     "app/support/encryption.ts"
   ],
   "reporters": [
@@ -17,10 +21,7 @@
   "tempDirName": "/tmp/stryker",
   "ignoreStatic": true,
   "testFiles": [
-    "tests/unit/answerer.test.ts",
-    "tests/unit/file-validator.test.ts",
-    "tests/unit/fusion.test.ts",
-    "tests/unit/encryption.test.ts"
+    "tests/**/!(sandbox).test.ts"
   ],
   "thresholds": {
     "high": 90,

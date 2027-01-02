@@ -186,9 +186,9 @@ Mutation testing changes the code in small ways and checks that a test fails eac
 | Surface | Command                  | Code                                                             |
 | :------ | :----------------------- | :--------------------------------------------------------------- |
 | API     | `composer test:mutation` | Services for requests, client links, and billing (Pest, needs PCOV) |
-| AI      | `bun run test:mutation`  | File validation, grounding, ranking, and encryption (Stryker)    |
+| AI      | `bun run test:mutation`  | `app/services`, `app/actions`, and encryption (Stryker)          |
 
-Keep the list short: add a folder or file only when a missed bug in it would be serious. There are no fuzz tests, as the risky parsers already run in a sandbox with limits, and their limits have boundary tests.
+Both are slow, and AI can take hours. They run few tests at a time and aim to stay near 1 GB of memory, so the laptop stays usable. The AI sandbox is left out, as changing it would remove its own memory limits. There are no fuzz tests, as the risky parsers already run in a sandbox with limits, and their limits have boundary tests.
 
 ## Security checks
 
