@@ -123,3 +123,75 @@ jobs:
             - name: Test
               working-directory: web
               run: bun run test
+
+    # The Deploy workflow also runs this file for its tests. The two security
+    # jobs only run in CI, so a newly published advisory can't block a release.
+    security:
+        name: Security
+        if: github.workflow == 'CI'
+        runs-on: ubuntu-latest
+        timeout-minutes: 10
+        env:
+            GITLEAKS_VERSION: 8.30.1
+            GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+
+        steps:
+            # Full history, as a secret removed in a later commit is still leaked.
+            - name: Check out repository
+              uses: actions/checkout@v7
+              with:
+                  fetch-depth: 0
+                  persist-credentials: false
+
+            - name: Scan for secrets
+              run: |
+                  archive="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+                  cd "$RUNNER_TEMP"
+                  curl -fsSLO --retry 3 "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/$archive"
+                  echo "$GITLEAKS_SHA256  $archive" | sha256sum --check
+                  tar -xzf "$archive" gitleaks
+                  ./gitleaks git "$GITHUB_WORKSPACE" --redact --verbose --no-banner
+
+            - name: Set up Bun
+              uses: oven-sh/setup-bun@v2
+              with:
+                  bun-version: 1.x
+
+            # These read the lock files only. High and critical advisories fail.
+            # Exceptions: see "Security checks" in docs/development.md.
+            - name: Audit API packages
+              if: ${{ !cancelled() }}
+              working-directory: api
+              run: composer audit --locked --abandoned=report --ignore-severity=low --ignore-severity=medium
+
+            - name: Audit web packages
+              if: ${{ !cancelled() }}
+              working-directory: web
+              run: bun audit --audit-level=high
+
+            - name: Audit AI packages
+              if: ${{ !cancelled() }}
+              working-directory: ai
+              run: bun audit --audit-level=high
+
+    codeql:
+        name: CodeQL
+        if: github.workflow == 'CI'
+        runs-on: ubuntu-latest
+        timeout-minutes: 15
+        permissions:
+            contents: read
+            security-events: write
+
+        steps:
+            - name: Check out repository
+              uses: actions/checkout@v7
+
+            # CodeQL has no PHP support; PHPStan checks the API's code.
+            - name: Set up CodeQL
+              uses: github/codeql-action/init@v4
+              with:
+                  languages: javascript-typescript, actions
+
+            - name: Analyze
+              uses: github/codeql-action/analyze@v4

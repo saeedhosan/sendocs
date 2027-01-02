@@ -16,6 +16,7 @@ Sendocs uses a monorepo containing the Laravel API, React web UI, and internal T
 - [Quick start (docker)](#quick-start-docker)
 - [Running a single service](#running-a-single-service)
 - [Tests and quality](#tests-and-quality)
+- [Security checks](#security-checks)
 - [Running without Docker](#running-without-docker)
 - [Ports](#ports)
 
@@ -107,7 +108,7 @@ The API container is a long-lived Octane application server. Queue and scheduler
 
 | Workflow file                  | Purpose                        |
 | :----------------------------- | :----------------------------- |
-| `.github/workflows/ci.yml`     | Run API and web checks         |
+| `.github/workflows/ci.yml`     | API, AI, and web checks, and [security checks](#security-checks) |
 | `.github/workflows/build.yml`  | Container tests and production image build |
 | `.github/workflows/stage.yml`  | Stage deployment               |
 | `.github/workflows/deploy.yml` | Test and production deploy     |
@@ -175,6 +176,30 @@ Individual steps:
 | AI      | `bun run test:types`     | TypeScript                  |
 | AI      | `bun run test:lint`      | ESLint                      |
 | AI      | `bun run test:unit`      | Vitest                      |
+
+## Security checks
+
+CI runs these on every pull request and on `main`. All are free and need no account or key.
+
+| Check    | Tool                            | Fails on                                                 |
+| :------- | :------------------------------ | :------------------------------------------------------- |
+| Code     | CodeQL (TypeScript, workflows)  | A new high or critical security alert                    |
+| Secrets  | Gitleaks                        | A secret in any commit, even one removed later           |
+| Packages | `composer audit`, `bun audit`   | A high or critical advisory in a locked package          |
+| Updates  | Dependabot                      | Nothing; it opens weekly update pull requests            |
+
+CodeQL can't read PHP, so the API's code is covered by PHPStan only.
+
+Run the package checks locally with `composer audit --locked` in `api/`, or `bun audit --audit-level=high` in `web/` or `ai/`. `bun audit fix` updates to the nearest safe versions.
+
+### Exceptions
+
+Fix a finding when a fix exists. Otherwise add the narrowest exception, with the reason and when to remove it in a comment or in the pull request:
+
+- **Code:** dismiss the alert in the repository's Security tab, with a reason.
+- **Secrets:** revoke the secret first. For a false positive, add its fingerprint to `.gitleaksignore`.
+- **API packages:** add the advisory and its reason to `config.audit.ignore` in `api/composer.json`.
+- **Web and AI packages:** add `--ignore=<GHSA id>` to the audit step in `ci.yml`.
 
 ## API contract
 
