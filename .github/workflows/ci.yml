@@ -175,7 +175,7 @@ jobs:
               run: bun audit --audit-level=high
 
     codeql:
-        name: CodeQL
+        name: Code analysis
         if: github.workflow == 'CI'
         runs-on: ubuntu-latest
         timeout-minutes: 15
