@@ -50,25 +50,26 @@ The React (web) app and API are separate parts of the same repository. PostgreSQ
 
 ## Engineering Highlights
 
-**Reliable and safe AI**
+**AI**
 
-- **Every answer shows its source:** every claim must cite a passage from the file. Claims without a valid citation are removed before the owner sees them.
-- **Hybrid search in PostgreSQL:** vector and full-text results are merged, and exact values such as `INV-105` rank first. No separate vector database to run.
-- **Tested like code:** 73 evaluation cases check retrieval, citations, and security on every pull request, using mock models. A separate command runs the same cases on real models.
-- **Controlled spending:** daily budgets per owner and for the whole app, and every model call records its tokens and cost.
-- **Safe access for AI apps:** an MCP server with 17 tools, OAuth with PKCE, and separate permissions for reading and changing data. An app can open a file only after the owner allows that file.
+- Ask AI cites the file and page behind its answers. Claims without a valid citation are removed before the owner sees them.
+- Search combines vectors and full-text in PostgreSQL, so there is no separate vector database to run.
+- 73 evaluation cases run on every pull request with mock models, and the same cases can run on real ones.
+- Daily budgets cap AI spending, and the tokens and cost of every model call are recorded.
+- Owners can connect their own AI app through an MCP server with OAuth. The app can't open a file until the owner allows it.
 
-**Secure and reliable by design**
+**Security and data**
 
-- **Magic links safe from database leaks:** only the SHA-256 hash of each 256-bit magic link is stored. Links expire and can be revoked at any time.
-- **Private files:** uploads are validated, stored under random keys, and downloaded through signed links that last 5 minutes.
-- **Deletes that finish:** a transactional outbox retries file and AI data deletion until it succeeds, even when storage or the AI service is down.
-- **Rules in the database:** PostgreSQL constraints, transactions, and row locks protect data and quotas when requests arrive at the same time.
+- Only the hash of a magic link is stored, so a leaked database doesn't expose working links.
+- Files are private. Downloads use signed links that expire after 5 minutes.
+- If storage or the AI service is down during a delete, a transactional outbox keeps retrying until the data is gone.
+- PostgreSQL constraints and row locks keep data and quotas correct when requests arrive at the same time.
 
-**Ready for production**
+**Testing and delivery**
 
-- **Checks before every merge:** tests, static analysis, accessibility, and scans for vulnerable code, leaked secrets, and risky packages. Weekly mutation tests check that the tests catch real mistakes in the core services.
-- **Tested as it ships:** after each merge, a full user journey runs on the production Docker images. A version tag starts the release.
+- Every pull request runs tests, static analysis, accessibility checks, and security scans.
+- Mutation tests run weekly on the core services to find weak tests.
+- After each merge, a browser test walks through the full user journey on the production Docker images.
 
 ## Performance
 
