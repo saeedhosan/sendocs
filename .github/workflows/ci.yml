@@ -127,8 +127,8 @@ jobs:
               working-directory: web
               run: bun run test
 
-    # The Deploy workflow also runs this file for its tests. This job only runs
-    # in CI, so a newly published advisory can't block a release.
+    # The Deploy workflow also runs this file for its tests. The two security
+    # jobs only run in CI, so a newly published advisory can't block a release.
     security:
         name: Security
         if: github.workflow == 'CI'
@@ -177,6 +177,28 @@ jobs:
               if: ${{ !cancelled() }}
               working-directory: ai
               run: bun audit --audit-level=high
+
+    codeql:
+        name: Code analysis
+        if: github.workflow == 'CI'
+        runs-on: ubuntu-latest
+        timeout-minutes: 15
+        permissions:
+            contents: read
+            security-events: write
+
+        steps:
+            - name: Check out repository
+              uses: actions/checkout@v7
+
+            # CodeQL has no PHP support; PHPStan checks the API's code.
+            - name: Set up CodeQL
+              uses: github/codeql-action/init@v4
+              with:
+                  languages: javascript-typescript, actions
+
+            - name: Analyze
+              uses: github/codeql-action/analyze@v4
 
     # Changes the code in small ways and checks that a test notices. It takes
     # minutes for a few files, so it runs weekly and by hand, not on each pull request.
