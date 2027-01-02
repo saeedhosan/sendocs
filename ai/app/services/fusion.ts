@@ -22,6 +22,7 @@ export function fuse(searches: RankedHits[], k: number): SearchHit[] {
     if (weight <= 0) continue
 
     hits.forEach((hit, index) => {
+      // Two searches can find the same chunk, and it must count as one.
       const key = `${hit.documentId}:${String(hit.position)}`
       const score = weight / (k + index + 1)
       const seen = fused.get(key)
