@@ -48,8 +48,6 @@ COPY --from=build /app/dist /usr/share/nginx/html
 
 RUN chown nginx:nginx /var/cache/nginx
 
-USER nginx
-
 RUN nginx -t
 
 EXPOSE 3000

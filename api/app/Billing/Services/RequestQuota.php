@@ -35,7 +35,7 @@ final readonly class RequestQuota
         return [
             'used'      => $used,
             'limit'     => $limit,
-            'remaining' => max(0, $limit - $used),
+            'remaining' => max(0, $limit),
             'resetsAt'  => $resetsAt,
         ];
     }
