@@ -179,7 +179,7 @@ Individual steps:
 
 ## Security checks
 
-CI runs these on every pull request and on `main`. All are free and need no account or key.
+These run on every pull request and on `main`. All are free and need no account or key.
 
 | Check    | Tool                            | Fails on                                                 |
 | :------- | :------------------------------ | :------------------------------------------------------- |
@@ -190,9 +190,16 @@ CI runs these on every pull request and on `main`. All are free and need no acco
 | Images   | Trivy, in `build.yml` on `main` | A high or critical vulnerability that has a fix          |
 | Updates  | Dependabot                      | Nothing; it opens weekly update pull requests            |
 
-CodeQL can't read PHP, so the API's code is covered by PHPStan only.
+CodeQL runs from GitHub's own default setup; the other checks are in `ci.yml`. It can't read PHP, so the API's code is covered by PHPStan only.
 
 Run the package checks locally with `composer audit --locked` in `api/`, or `bun audit --audit-level=high` in `web/` or `ai/`. `trivy config .` in the root checks the configuration files with the same settings as CI. `bun audit fix` updates to the nearest safe versions.
+
+### Repository settings
+
+These live in GitHub, not in the code:
+
+- **Settings > Rules > Protect main branch:** require the status checks `API`, `AI`, `Web`, and `Security`. Also turn on "Require code scanning results" for CodeQL, with security alerts at "High or higher".
+- **Settings > Advanced Security:** turn on Dependabot alerts, Dependabot security updates, and the CodeQL default setup. A CodeQL job in a workflow file fails while the default setup is on.
 
 ### Exceptions
 
