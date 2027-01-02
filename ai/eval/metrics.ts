@@ -49,6 +49,33 @@ export function scoreRanking(ranked: boolean[], relevant: number, k: number): Ra
   }
 }
 
+export interface Consistency {
+  /** Cases run all `k` times. */
+  cases: number
+  /** pass@k: the share of cases where at least one try passed. */
+  passAtK: number
+  /** pass^k: the share of cases where every try passed. */
+  passHatK: number
+  /** Cases where some tries passed and some failed. */
+  unstable: { id: string; passed: number }[]
+}
+
+/** How steady the results are when each case runs `k` times. A case stopped before its last try is left out. */
+export function consistency(results: { id: string; passed: boolean }[], k: number): Consistency {
+  const tries = new Map<string, boolean[]>()
+  results.forEach(({ id, passed }) => tries.set(id, [...(tries.get(id) ?? []), passed]))
+  const complete = [...tries].filter(([, outcomes]) => outcomes.length === k)
+    .map(([id, outcomes]) => ({ id, passed: outcomes.filter(Boolean).length }))
+  const share = (count: number) => (complete.length === 0 ? 0 : count / complete.length)
+
+  return {
+    cases: complete.length,
+    passAtK: share(complete.filter((entry) => entry.passed > 0).length),
+    passHatK: share(complete.filter((entry) => entry.passed === k).length),
+    unstable: complete.filter((entry) => entry.passed > 0 && entry.passed < k)
+  }
+}
+
 export interface Price {
   inputPerMillion: number
   outputPerMillion: number

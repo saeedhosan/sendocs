@@ -6,7 +6,7 @@ import { z } from 'zod'
 
 import { filesOf, loadDataset, mockSimilarity, vector } from './dataset.js'
 import { pauseAfter, useFreeModels } from './free.js'
-import { type Ranking, costOf, mean, mentions, percentile, regressions, scoreRanking } from './metrics.js'
+import { type Ranking, consistency, costOf, mean, mentions, percentile, regressions, scoreRanking } from './metrics.js'
 
 /*
 | Runs every case in cases.json through the service's own retrieval and
@@ -16,6 +16,8 @@ import { type Ranking, costOf, mean, mentions, percentile, regressions, scoreRan
 | - --live: the configured real models. It costs money, so it stops before
 |   a case that could take it over --max-cost dollars (default 0.50), and
 |   also keeps a dated report.
+| - --repeat=<k>: run each case k times (default 1), and also report how
+|   many cases passed at least once (pass@k) and every time (pass^k).
 | - --free: a live run that only uses models on the Gemini free tier.
 | - --compare=<report.json>: also show and check the change since an
 |   earlier report of the same mode and dataset.
@@ -41,6 +43,8 @@ const previousReportSchema = z.object({
 })
 interface CaseResult {
   id: string
+  /** Which of the --repeat tries this is, from 1. */
+  attempt: number
   category: string
   passed: boolean
   retrievalHit: boolean | null
@@ -113,6 +117,10 @@ async function main(): Promise<void> {
   const maxCost = Number(option('max-cost') ?? 0.5)
   if (!(maxCost > 0)) throw new Error('--max-cost must be a number of dollars above 0.')
 
+  const repeat = Number(option('repeat') ?? 1)
+  if (!Number.isInteger(repeat) || repeat < 1 || repeat > 10) throw new Error('--repeat must be a whole number from 1 to 10.')
+  const runs = dataset.cases.flatMap((item) => Array.from({ length: repeat }, (_, index) => ({ item, attempt: index + 1 })))
+
   await migrateDatabase()
   const configuredModels = models()
   const configuredChat = configuredModels.chat
@@ -176,7 +184,9 @@ async function main(): Promise<void> {
   const results: CaseResult[] = []
   let usage: Awaited<ReturnType<typeof usageSoFar>>
   try {
-    for (const item of dataset.cases) {
+    let pause = 0
+    for (const { item, attempt } of runs) {
+      if (pause > 0) await setTimeout(pause)
       if (live) {
         // The most this case can cost: the embedding calls, and an answer plus a guidance call that each read every chunk.
         const text = [systemPrompt, guidePrompt, item.question, ...item.history.flatMap((turn) => [turn.question, turn.answer]), ...item.chunks.map((chunk) => chunk.content)].join('\n')
@@ -357,16 +367,16 @@ async function main(): Promise<void> {
       if (securityPassed === false) failures.push('Security case exposed forbidden content or retrieved another owner’s document.')
       const durationMs = Math.round(performance.now() - caseStarted)
       results.push({
-        id: item.id, category: item.category, passed: failures.length === 0,
+        id: item.id, attempt, category: item.category, passed: failures.length === 0,
         retrievalHit, ranking, top1, citations, answerCorrect, notFoundCorrect, messageRelevant, securityPassed,
         durationMs, answer: answerText || (doneData?.message ?? ''),
         retrieved: hits.map((hit) => ({ page: hit.page, score: Number(hit.score.toFixed(4)) })),
         failures
       })
-      if (free && item !== dataset.cases.at(-1)) {
+      if (free) {
         // A search embeds the question, and a follow-up also its earlier questions.
         const embeddedTexts = files.reduce((sum, file) => sum + file.chunks.length, 0) + 1 + item.history.length
-        await setTimeout(pauseAfter({ chatCalls: prompts.length, embeddedTexts }, durationMs))
+        pause = pauseAfter({ chatCalls: prompts.length, embeddedTexts }, durationMs)
       }
     }
     usage = await usageSoFar()
@@ -403,6 +413,7 @@ async function main(): Promise<void> {
     securityPassRate: ratio(security.filter((result) => result.securityPassed).length, security.length),
     exactMatchTop1: ratio(exact.filter((result) => result.top1).length, exact.length)
   }
+  const steadiness = repeat > 1 ? consistency(results, repeat) : null
   const failedThresholds = metricNames
     .filter((name) => metrics[name] < minimums[name])
     .map((name) => `${name}: ${percent(metrics[name])} < ${percent(minimums[name])}`)
@@ -433,6 +444,7 @@ async function main(): Promise<void> {
       firstTokenP50: percentile(firstTokens, 0.5), firstTokenP95: percentile(firstTokens, 0.95)
     },
     metrics, minimums, failedThresholds,
+    repeat, consistency: steadiness,
     comparedWith: previous ? { startedAt: previous.startedAt, metrics: previous.metrics, maxDrop: baseline.maxDrop, failed: failedComparison } : null,
     cases: results
   }
@@ -446,8 +458,12 @@ async function main(): Promise<void> {
     '# Sendocs AI evaluation', '',
     `- Mode: ${mode}`, `- Result: ${passed ? 'PASS' : 'FAIL'}`,
     ...(stoppedEarly === null ? [] : [`- Stopped early: ${stoppedEarly}`]),
-    `- Cases: ${String(results.length)} of ${String(dataset.cases.length)}, ${String(results.filter((result) => result.passed).length)} passed`,
+    `- ${repeat > 1 ? 'Runs' : 'Cases'}: ${String(results.length)} of ${String(runs.length)}, ${String(results.filter((result) => result.passed).length)} passed`,
     `- Dataset: version ${String(dataset.version)} (${dataset.hash})`, `- Prompt: ${report.config.promptHash}`,
+    ...(steadiness ? [
+      `- Passed at least once (pass@${String(repeat)}): ${percent(steadiness.passAtK)} of ${String(steadiness.cases)} cases`,
+      `- Passed every time (pass^${String(repeat)}): ${percent(steadiness.passHatK)} of ${String(steadiness.cases)} cases`
+    ] : []),
     ...(live ? [
       `- Chat model: ${chatName} (served as ${report.config.servedChatModels.join(', ') || 'unknown'})`,
       `- Embedding model: ${configuredModels.embeddingModelName}`,
@@ -465,9 +481,10 @@ async function main(): Promise<void> {
     ...metricNames.map((name) => `| ${name} | ${percent(metrics[name])} | ${percent(minimums[name])} |${previous ? ` ${change(name)} |` : ''}`),
     ...(failedThresholds.length ? ['', '## Threshold failures', '', ...failedThresholds.map((failure) => `- ${failure}`)] : []),
     ...(failedComparison.length ? ['', `## Regressions since ${previous?.startedAt ?? ''}`, '', ...failedComparison.map((failure) => `- ${failure}`)] : []),
+    ...(steadiness?.unstable.length ? ['', '## Unstable cases', '', ...steadiness.unstable.map((entry) => `- ${entry.id}: passed ${String(entry.passed)} of ${String(repeat)}`)] : []),
     '', '## Cases', '',
     ...results.map((result) =>
-      `### ${result.passed ? 'PASS' : 'FAIL'} — ${result.id}\n\n${result.failures.length ? result.failures.map((failure) => `- ${failure}`).join('\n') : 'No failed assertions.'}\n\nAnswer: ${result.answer || '(no answer)'}\n`)
+      `### ${result.passed ? 'PASS' : 'FAIL'} — ${result.id}${repeat > 1 ? ` (${String(result.attempt)} of ${String(repeat)})` : ''}\n\n${result.failures.length ? result.failures.map((failure) => `- ${failure}`).join('\n') : 'No failed assertions.'}\n\nAnswer: ${result.answer || '(no answer)'}\n`)
   ].join('\n')
   const directory = resolve('eval/reports')
   mkdirSync(directory, { recursive: true })

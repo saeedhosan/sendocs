@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { filesOf, loadDataset, parseDataset } from '../../eval/dataset.js'
 import { pauseAfter, useFreeModels } from '../../eval/free.js'
-import { costOf, mentions, percentile, regressions, scoreRanking } from '../../eval/metrics.js'
+import { consistency, costOf, mentions, percentile, regressions, scoreRanking } from '../../eval/metrics.js'
 
 describe('evaluation metrics', () => {
   it('scores a perfect ranking as 1', () => {
@@ -37,6 +37,14 @@ describe('evaluation metrics', () => {
 
   it('prices tokens per million', () => {
     expect(costOf({ inputPerMillion: 0.1, outputPerMillion: 0.5 }, 1_000_000, 200_000)).toBeCloseTo(0.2)
+  })
+
+  it('tells cases that pass once from cases that pass every time', () => {
+    const tries = (id: string, ...outcomes: boolean[]) => outcomes.map((passed) => ({ id, passed }))
+    const results = [...tries('steady', true, true), ...tries('shaky', false, true), ...tries('broken', false, false), ...tries('stopped', true)]
+
+    expect(consistency(results, 2)).toEqual({ cases: 3, passAtK: 2 / 3, passHatK: 1 / 3, unstable: [{ id: 'shaky', passed: 1 }] })
+    expect(consistency([], 2)).toEqual({ cases: 0, passAtK: 0, passHatK: 0, unstable: [] })
   })
 
   it('reports only drops larger than the allowed one', () => {
