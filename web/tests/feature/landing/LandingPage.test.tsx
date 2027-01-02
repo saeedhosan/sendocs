@@ -106,8 +106,15 @@ describe('LandingPage', () => {
       const nav = screen.getByRole('navigation', { name: 'Main' })
       expect(within(nav).getByRole('link', { name: 'Features' })).toHaveAttribute('href', '/#features')
       expect(within(nav).getByRole('link', { name: 'How it works' })).toHaveAttribute('href', '/#how-it-works')
+      expect(within(nav).getByRole('link', { name: 'AI apps' })).toHaveAttribute('href', '/docs/mcp')
       expect(within(nav).getByRole('link', { name: 'Pricing' })).toHaveAttribute('href', '/#pricing')
       expect(within(nav).getByRole('link', { name: 'Contact' })).toHaveAttribute('href', '/contact')
+    })
+
+    it('points to the AI apps guide from the features section', () => {
+      renderHome()
+
+      expect(screen.getByRole('link', { name: 'See how to connect' })).toHaveAttribute('href', '/docs/mcp')
     })
 
     it('opens the mobile menu with the site links and log in', async () => {
@@ -156,7 +163,8 @@ describe('LandingPage', () => {
   })
 
   describe('as an authenticated owner', () => {
-    it('shows the profile menu button for authenticated owner', async () => {
+    it('shows the profile menu with its links for authenticated owner', async () => {
+      const user = userEvent.setup()
       renderWithProviders(
         <Routes>
           <Route element={<GuestLayout />}>
@@ -186,9 +194,13 @@ describe('LandingPage', () => {
       ).toBeInTheDocument()
 
       // Profile menu button should be present
-      expect(
+      await user.click(
         await screen.findByRole('button', { name: "Alex Morgan's account menu" }),
-      ).toBeInTheDocument()
+      )
+      expect(screen.getByRole('menuitem', { name: 'Connected apps' })).toHaveAttribute(
+        'href',
+        '/account/connected-apps',
+      )
       expect(
         screen.queryByRole('link', { name: 'Log in' }),
       ).not.toBeInTheDocument()

@@ -6,7 +6,7 @@ import { HEADER_ITEMS } from "@/components/navigation/menu-items";
 import { cn } from "@/lib/cn";
 
 const LINK =
-    "rounded-md px-3 py-1.5 text-[0.8125rem] font-medium text-ink-secondary transition-colors duration-150 hover:bg-surface-subtle hover:text-ink";
+    "inline-flex items-center gap-1.5 whitespace-nowrap rounded-md px-2.5 py-1.5 text-[0.8125rem] font-medium text-ink-secondary transition-colors duration-150 hover:bg-surface-subtle hover:text-ink";
 
 function isCurrent(to: string, pathname: string) {
     return !to.includes("#") && to === pathname;
@@ -17,7 +17,7 @@ export function SiteNav() {
     const { pathname } = useLocation();
 
     return (
-        <nav aria-label="Main" className="hidden md:flex items-center gap-1">
+        <nav aria-label="Main" className="hidden lg:flex items-center gap-1">
             {HEADER_ITEMS.map((item) => (
                 <Link
                     key={item.to}
@@ -25,6 +25,7 @@ export function SiteNav() {
                     aria-current={isCurrent(item.to, pathname) ? "page" : undefined}
                     className={cn(LINK, isCurrent(item.to, pathname) && "text-ink")}
                 >
+                    <item.icon className="size-3.5 shrink-0 text-ink-muted" aria-hidden="true" />
                     {item.label}
                 </Link>
             ))}
@@ -56,7 +57,7 @@ export function MobileNav({ showLogin = false }: MobileNavProps) {
     }, [open]);
 
     return (
-        <div className="md:hidden">
+        <div className="lg:hidden">
             <button
                 type="button"
                 className="inline-flex items-center justify-center size-8 rounded-md text-ink-secondary transition-colors duration-150 hover:bg-surface-subtle hover:text-ink cursor-pointer"
@@ -80,8 +81,9 @@ export function MobileNav({ showLogin = false }: MobileNavProps) {
                                 key={item.to}
                                 to={item.to}
                                 onClick={() => setOpen(false)}
-                                className="rounded-md px-3 py-2.5 text-sm font-medium text-ink-secondary transition-colors duration-150 hover:bg-surface-subtle hover:text-ink"
+                                className="flex items-center gap-2.5 rounded-md px-3 py-2.5 text-sm font-medium text-ink-secondary transition-colors duration-150 hover:bg-surface-subtle hover:text-ink"
                             >
+                                <item.icon className="size-4 shrink-0 text-ink-muted" aria-hidden="true" />
                                 {item.label}
                             </Link>
                         ))}

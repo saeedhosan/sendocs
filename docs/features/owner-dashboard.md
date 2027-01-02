@@ -85,7 +85,7 @@ Dashboard Shows Progress on Return
 - Request detail from list row.
 - Dashboard from brand and every detail screen.
 - Account settings and sign out from user menu.
-- Billing & Usage appears after Profile in the account menu.
+- Billing & Usage, then Connected apps, appear after Profile in the account menu.
 - After completed actions, navigate to dashboard (never dead detail URL).
 
 **Discovery Screens**

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link as RouterLink, useNavigate } from "react-router-dom";
-import { CreditCard, LayoutDashboard } from "lucide-react";
+import { CreditCard, LayoutDashboard, Plug } from "lucide-react";
 import { useAuth } from "../../../app/providers/useAuth";
 import {
     ChevronDownIcon,
@@ -111,6 +111,15 @@ export function UserMenu() {
                             >
                                 <CreditCard size={16} className={ICON} aria-hidden="true" />
                                 Billing &amp; usage
+                            </RouterLink>
+                            <RouterLink
+                                to="/account/connected-apps"
+                                role="menuitem"
+                                className={ITEM}
+                                onClick={() => setOpen(false)}
+                            >
+                                <Plug size={16} className={ICON} aria-hidden="true" />
+                                Connected apps
                             </RouterLink>
                             <RouterLink
                                 to="/dashboard"

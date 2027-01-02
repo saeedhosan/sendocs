@@ -9,7 +9,7 @@ export function GuestMenu() {
             <ThemeMenu />
             <Link
                 to="/login"
-                className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "hidden md:inline-flex")}
+                className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "hidden lg:inline-flex")}
             >
                 Log in
             </Link>
