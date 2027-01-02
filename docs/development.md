@@ -57,7 +57,7 @@ sendocs/
 ├── mobile/           Mobile client, when scheduled
 ├── desktop/          Desktop client, when scheduled
 ├── docs/             Design documents (OpenAPI contract is in api/docs/openapi/)
-├── scripts/          Helper scripts: migrations, bucket setup
+├── scripts/          Helper scripts: migrations, bucket setup, security checks
 ├── compose.yaml      Service composition for every environment
 └── .env.example      Documented environment variables
 ```
@@ -197,27 +197,37 @@ CI's `Scan` job runs these on every pull request and on `main`, each as its own 
 | Code     | CodeQL (TypeScript, workflows)  | Any finding in a pull request                            |
 | Secrets  | Gitleaks                        | A secret in any commit, even one removed later           |
 | Packages | `composer audit`, `bun audit`   | A high or critical advisory in a locked package          |
-| Updates  | Dependabot                      | Nothing; it opens weekly update pull requests            |
+| Config   | Trivy, Dockerfiles and Terraform | A high or critical misconfiguration                     |
+| Images   | Trivy, in `build.yml` on `main` | A high or critical vulnerability that has a fix          |
+| Updates  | Dependabot                      | Nothing; it opens pull requests for API security fixes   |
 
 CodeQL can't read PHP, so the API's code is covered by PHPStan only.
 
-Run the package checks locally with `composer audit --locked` in `api/`, or `bun audit --audit-level=high` in `web/` or `ai/`. `bun audit fix` updates to the nearest safe versions.
+Run the same checks locally before you push. This needs only Docker:
+
+```bash
+./scripts/scan.sh            # everything, for the API, web, and AI
+./scripts/scan.sh packages   # only one: secrets, config, packages, or code
+```
+
+CI runs this script too, except for the code check, where it uses GitHub's CodeQL action with the same version and settings. The first local code check downloads CodeQL (about 700 MB) to `~/.cache/sendocs`. It reads all the code, while a pull request reports only the lines it changes. To fix a package, `bun audit fix` updates to the nearest safe versions.
 
 ### Repository settings
 
 These live in GitHub, not in the code:
 
 - **Settings > Rules > Protect main branch:** require the status checks `API`, `AI`, `Web`, and `Scan`, each from GitHub Actions. Don't require `CodeQL`: it appears only when CodeQL finds something, and a required check that never appears blocks the merge.
-- **Settings > Advanced Security:** turn on Dependabot alerts and Dependabot security updates. Keep the CodeQL default setup off, as GitHub then refuses the results from `ci.yml`.
+- **Settings > Advanced Security:** turn on Dependabot alerts and Dependabot security updates. Packages get no routine updates. Dependabot can't open security fixes for Bun, so for web and AI the `Scan` job's package check is the one that reports a problem. Keep the CodeQL default setup off, as GitHub then refuses the results from `ci.yml`.
 
 ### Exceptions
 
 Fix a finding when a fix exists. Otherwise add the narrowest exception, with the reason and when to remove it in a comment or in the pull request:
 
-- **Code:** exclude the rule with `query-filters` in the `config` of CI's "Set up CodeQL" step. Dismissing the alert on GitHub doesn't clear the pull request check.
+- **Code:** exclude the rule in `.github/codeql.yml`. Dismissing the alert on GitHub doesn't clear the pull request check.
 - **Secrets:** revoke the secret first. For a false positive, add its fingerprint to `.gitleaksignore`.
 - **API packages:** add the advisory and its reason to `config.audit.ignore` in `api/composer.json`.
-- **Web and AI packages:** add `--ignore=<GHSA id>` to the audit step in `ci.yml`.
+- **Config and images:** add the finding and a `statement` to `.trivyignore.yaml`.
+- **Web and AI packages:** add `--ignore=<GHSA id>` to the audit in `scripts/scan.sh`.
 
 ## API contract
 

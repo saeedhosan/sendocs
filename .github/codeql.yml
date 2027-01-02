@@ -1,0 +1,7 @@
+# Read by CodeQL in CI and by scripts/scan.sh.
+query-filters:
+    # Flags the sandbox's shell start in ai/app/services/sandbox.ts, whose paths
+    # are separate arguments and never part of the command. Shell commands built
+    # from user input stay covered by js/command-line-injection.
+    - exclude:
+          id: js/shell-command-injection-from-environment

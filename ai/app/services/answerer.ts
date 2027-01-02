@@ -90,7 +90,7 @@ function couldBeNotFound(text: string): boolean {
 }
 
 function withoutCitations(text: string): string {
-  return text.replace(/\s*\[\d+(?:\s*,\s*\d+)*\]/g, '')
+  return text.replace(/(?<!\s)\s*\[\d+(?:\s*,\s*\d+)*\]/g, '')
 }
 
 /** The model's words after NOT_FOUND, without citations, which would have no source. */

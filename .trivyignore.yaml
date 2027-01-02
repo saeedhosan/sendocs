@@ -1,0 +1,14 @@
+# Accepted findings. Each needs a reason and the narrowest path.
+misconfigurations:
+    - id: AWS-0104
+      paths: [cloud/aws/terraform/security.tf]
+      statement: The server calls AI providers, Stripe, and mail services, whose addresses change.
+    - id: AWS-0132
+      paths: [cloud/aws/terraform/storage.tf]
+      statement: S3 already encrypts every file with AWS keys. An own key adds a monthly cost.
+    - id: GCP-0027
+      paths: [cloud/gcp/terraform/security.tf]
+      statement: This is a public website. Only ports 80 and 443 are open to everyone.
+    - id: GCP-0031
+      paths: [cloud/gcp/terraform/compute.tf]
+      statement: The one server answers the public website itself, without a paid load balancer.
