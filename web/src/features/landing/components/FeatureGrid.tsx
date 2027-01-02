@@ -1,4 +1,8 @@
 import type { ComponentType } from 'react'
+import { Plug } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { buttonVariants } from '@/components/ui/button'
+import { cn } from '@/lib/cn'
 import {
   RuleIcon,
   DevicesIcon,
@@ -103,6 +107,28 @@ export function FeatureGrid() {
           <ShieldCheckIcon size={15} className="text-marketing-success" />
           <span>Zero public buckets</span>
         </p>
+      </div>
+
+      <div className="flex flex-col gap-4 p-5 bg-surface-subtle border border-border-subtle rounded-[10px] sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:p-6">
+        <div className="flex items-start gap-3.5 max-w-[42rem]">
+          <span className="inline-flex shrink-0 items-center justify-center size-9 mt-0.5 border border-border rounded-[8px] bg-surface text-primary">
+            <Plug size={20} aria-hidden="true" />
+          </span>
+          <div className="flex flex-col gap-1">
+            <h3 className="text-[15px] leading-[1.5] font-semibold text-ink">
+              Works with your AI app
+            </h3>
+            <p className="text-[0.8125rem] leading-[1.625] text-marketing-text-secondary">
+              Connect Claude or ChatGPT and ask about your document requests in a normal chat.
+            </p>
+          </div>
+        </div>
+        <Link
+          to="/docs/mcp"
+          className={cn(buttonVariants({ variant: 'outline', size: 'sm' }), 'self-start sm:self-auto')}
+        >
+          See how to connect
+        </Link>
       </div>
     </section>
   )

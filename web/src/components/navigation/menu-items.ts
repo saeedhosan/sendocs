@@ -19,6 +19,7 @@ export const PUBLIC_FOOTER_ITEMS: MenuItemData[] = [
 export const HEADER_ITEMS: MenuItemData[] = [
   { label: 'Features', to: '/#features' },
   { label: 'How it works', to: '/#how-it-works' },
+  { label: 'AI apps', to: '/docs/mcp' },
   { label: 'Pricing', to: '/#pricing' },
   { label: 'Contact', to: '/contact' },
 ]

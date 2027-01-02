@@ -17,7 +17,7 @@ export function SiteNav() {
     const { pathname } = useLocation();
 
     return (
-        <nav aria-label="Main" className="hidden md:flex items-center gap-1">
+        <nav aria-label="Main" className="hidden lg:flex items-center gap-1">
             {HEADER_ITEMS.map((item) => (
                 <Link
                     key={item.to}
@@ -56,7 +56,7 @@ export function MobileNav({ showLogin = false }: MobileNavProps) {
     }, [open]);
 
     return (
-        <div className="md:hidden">
+        <div className="lg:hidden">
             <button
                 type="button"
                 className="inline-flex items-center justify-center size-8 rounded-md text-ink-secondary transition-colors duration-150 hover:bg-surface-subtle hover:text-ink cursor-pointer"
