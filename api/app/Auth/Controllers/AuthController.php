@@ -5,14 +5,16 @@ declare(strict_types=1);
 namespace App\Auth\Controllers;
 
 use App\Auth\Actions\ChangePassword;
+use App\Auth\Actions\CompleteGoogleSignIn;
 use App\Auth\Actions\DeleteAccount;
 use App\Auth\Actions\LoginOwner;
 use App\Auth\Actions\RegisterOwner;
 use App\Auth\Actions\RequestAccountDeletion;
 use App\Auth\Actions\ResetPassword;
-use App\Auth\Actions\SignInWithGoogle;
+use App\Auth\Actions\StartGoogleConnection;
 use App\Auth\Actions\VerifyEmail;
 use App\Auth\Requests\ChangePasswordRequest;
+use App\Auth\Requests\ConnectGoogleRequest;
 use App\Auth\Requests\DeleteAccountRequest;
 use App\Auth\Requests\ForgotPasswordRequest;
 use App\Auth\Requests\GoogleOAuthCallbackRequest;
@@ -160,18 +162,19 @@ class AuthController extends Controller
     {
         $browserBinding = Str::random(64);
 
-        return response()->json(['authUrl' => $google->generateAuthUrl($browserBinding)])
-            ->cookie(
-                self::GOOGLE_OAUTH_BINDING_COOKIE,
-                $browserBinding,
-                (int) config('services.google.state_lifetime_minutes'),
-                self::GOOGLE_OAUTH_BINDING_COOKIE_PATH,
-                null,
-                (bool) config('session.owner_cookie.secure'),
-                true,
-                false,
-                'lax',
-            );
+        return $this->googleAuthResponse($google->generateAuthUrl($browserBinding), $browserBinding);
+    }
+
+    public function oauthGoogleConnect(
+        ConnectGoogleRequest $request,
+        StartGoogleConnection $start,
+    ): JsonResponse {
+        $browserBinding = Str::random(64);
+
+        return $this->googleAuthResponse(
+            $start->handle($request->user(), $request->validated('password'), $browserBinding),
+            $browserBinding,
+        );
     }
 
     public function resolveSession(
@@ -188,7 +191,8 @@ class AuthController extends Controller
 
     public function oauthGoogleCallback(
         GoogleOAuthCallbackRequest $request,
-        SignInWithGoogle $signIn,
+        CompleteGoogleSignIn $signIn,
+        SessionService $sessions,
         CsrfTokenService $csrf,
     ): JsonResponse {
         $attributes     = $request->validated();
@@ -198,6 +202,7 @@ class AuthController extends Controller
             $attributes['code'],
             $attributes['state'],
             is_string($browserBinding) ? $browserBinding : '',
+            $sessions->resolveFromRequest($request),
         );
 
         return response()->json(
@@ -206,5 +211,24 @@ class AuthController extends Controller
                 'csrfToken' => $csrf->derive($session->id),
             ])->resolve($request),
         );
+    }
+
+    /**
+     * Return the Google URL with the cookie that ties the attempt to this browser.
+     */
+    private function googleAuthResponse(string $authUrl, string $browserBinding): JsonResponse
+    {
+        return response()->json(['authUrl' => $authUrl])
+            ->cookie(
+                self::GOOGLE_OAUTH_BINDING_COOKIE,
+                $browserBinding,
+                (int) config('services.google.state_lifetime_minutes'),
+                self::GOOGLE_OAUTH_BINDING_COOKIE_PATH,
+                null,
+                (bool) config('session.owner_cookie.secure'),
+                true,
+                false,
+                'lax',
+            );
     }
 }

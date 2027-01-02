@@ -44,9 +44,10 @@ final readonly class GoogleOAuthService
      * Generate a state-protected authorization URL with a PKCE challenge.
      *
      * The verifier, state, and browser-binding hash are stored, so the callback
-     * can prove it belongs to the sign-in started by this browser.
+     * can prove it belongs to the sign-in started by this browser. An owner is
+     * stored too when the attempt connects Google to their account.
      */
-    public function generateAuthUrl(string $browserBinding): string
+    public function generateAuthUrl(string $browserBinding, ?User $connectTo = null): string
     {
         $state    = Str::random(40);
         $verifier = Str::random(96);
@@ -54,6 +55,7 @@ final readonly class GoogleOAuthService
         Cache::put($this->stateKey($state), [
             'verifier'             => $verifier,
             'browser_binding_hash' => hash('sha256', $browserBinding),
+            'connect_user_id'      => $connectTo?->getKey(),
         ], now()->addMinutes((int) config('services.google.state_lifetime_minutes')));
 
         return self::AUTHORIZE_URL.'?'.http_build_query([
@@ -68,12 +70,15 @@ final readonly class GoogleOAuthService
     }
 
     /**
-     * Consume a callback state and return its PKCE verifier.
+     * Consume a callback state and return its PKCE verifier, with the owner who
+     * is connecting Google, or null for a sign-in.
      *
      * The state is removed only after the browser binding matches. A callback
      * opened in another browser therefore cannot consume the original attempt.
+     *
+     * @return array{verifier: string, connectUserId: ?string}
      */
-    public function consumeState(string $state, string $browserBinding): string
+    public function consumeState(string $state, string $browserBinding): array
     {
         $key    = $this->stateKey($state);
         $stored = Cache::get($key);
@@ -84,7 +89,10 @@ final readonly class GoogleOAuthService
             $consumed = Cache::pull($key);
 
             if (is_array($consumed) && isset($consumed['verifier']) && is_string($consumed['verifier'])) {
-                return $consumed['verifier'];
+                return [
+                    'verifier'      => $consumed['verifier'],
+                    'connectUserId' => $consumed['connect_user_id'] ?? null,
+                ];
             }
         }
 

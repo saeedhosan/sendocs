@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Laravel\Cashier\Billable;
@@ -35,6 +36,16 @@ class User extends Authenticatable implements OAuthenticatable
     protected $attributes = [
         'free_requests_used' => 0,
     ];
+
+    /**
+     * The Google account this owner can sign in with, if any.
+     *
+     * @return HasOne<AuthIdentity, $this>
+     */
+    public function googleIdentity(): HasOne
+    {
+        return $this->hasOne(AuthIdentity::class)->where('provider', AuthIdentity::PROVIDER_GOOGLE);
+    }
 
     /**
      * The owner's plan subscription, if one has ever been started.

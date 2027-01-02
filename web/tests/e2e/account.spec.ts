@@ -12,6 +12,7 @@ const sessionPayload = {
     email: 'alex@example.com',
     emailVerifiedAt: null,
     hasPassword: true,
+    googleConnected: false,
     pictureUrl,
   },
   csrfToken: 'csrf-123',
@@ -95,6 +96,22 @@ test.describe('account profile', () => {
     await expect(
       page.getByRole('main').getByRole('img', { name: 'Alex Morgan profile picture' }),
     ).toHaveText('A')
+  })
+
+  test('connects Google and returns to the account page', async ({ page }) => {
+    await signInAndOpenAccount(page)
+    await page.route('**/api/v1/auth/oauth/google/connect', (route) =>
+      route.fulfill(json(200, { authUrl: '/auth/google/callback?code=google-code&state=state-token' })),
+    )
+    await page.route('**/api/v1/auth/oauth/google/callback*', (route) =>
+      route.fulfill(json(200, { ...sessionPayload, user: { ...sessionPayload.user, googleConnected: true } })),
+    )
+
+    await page.getByLabel('Password', { exact: true }).fill('correcthorsebattery')
+    await page.getByRole('button', { name: 'Connect Google' }).click()
+
+    await expect(page).toHaveURL(/\/account$/)
+    await expect(page.getByText('Google is connected')).toBeVisible()
   })
 
   test('updates the display name and refreshes the initials avatar', async ({ page }) => {

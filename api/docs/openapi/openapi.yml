@@ -93,6 +93,8 @@ paths:
     $ref: "./authentication.yml#/paths/~1api~1v1~1auth~1email~1resend"
   /api/v1/auth/oauth/google:
     $ref: "./authentication.yml#/paths/~1api~1v1~1auth~1oauth~1google"
+  /api/v1/auth/oauth/google/connect:
+    $ref: "./authentication.yml#/paths/~1api~1v1~1auth~1oauth~1google~1connect"
   /api/v1/auth/oauth/google/callback:
     $ref: "./authentication.yml#/paths/~1api~1v1~1auth~1oauth~1google~1callback"
 

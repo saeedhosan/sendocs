@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Auth\Resources;
 
-use App\Models\AuthIdentity;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -13,14 +12,10 @@ class SessionPayloadResource extends JsonResource
     /** @return array<string, mixed> */
     public function toArray(Request $request): array
     {
-        $session    = $this['session'];
-        $pictureUrl = AuthIdentity::query()
-            ->where('user_id', $session->user->getKey())
-            ->where('provider', AuthIdentity::PROVIDER_GOOGLE)
-            ->value('picture_url');
+        $session = $this['session'];
 
         return [
-            'user'      => new UserResource($session->user, $pictureUrl),
+            'user'      => new UserResource($session->user, $session->user->googleIdentity()->first()),
             'csrfToken' => $this['csrfToken'],
             'expiresAt' => $session->expires_at->toIso8601String(),
         ];

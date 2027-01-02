@@ -12,7 +12,9 @@ import { authApi } from '../api'
 export function GoogleCallbackPage() {
   const [searchParams] = useSearchParams()
   const navigate = useNavigate()
-  const { setSession } = useAuth()
+  const { status, user, setSession } = useAuth()
+  // Only a signed-in owner connecting Google in their settings gets here with a session.
+  const connecting = user !== null
   const started = useRef(false)
   const [requestError, setRequestError] = useState<string | null>(null)
 
@@ -21,16 +23,17 @@ export function GoogleCallbackPage() {
   const providerError = searchParams.get('error')
   const callbackMessage = providerError
     ? providerError === 'access_denied'
-      ? 'Google sign-in was cancelled. You can try again when you are ready.'
-      : 'Google could not complete sign-in. Please try again.'
+      ? 'Google was cancelled. You can try again when you are ready.'
+      : 'Google could not finish. Please try again.'
     : !code || !oauthState
-      ? 'This Google sign-in link is incomplete or has expired. Please try again.'
+      ? 'This Google link is incomplete or has expired. Please try again.'
       : null
   const message = callbackMessage ?? requestError
   const hasError = message !== null
 
   useEffect(() => {
-    if (started.current || providerError || !code || !oauthState) {
+    // Wait for the saved session, so its answer cannot replace the one from this callback.
+    if (status === 'checking' || started.current || providerError || !code || !oauthState) {
       return
     }
 
@@ -47,14 +50,14 @@ export function GoogleCallbackPage() {
       .catch((error: unknown) => {
         setRequestError(errorMessage(error))
       })
-  }, [code, navigate, oauthState, providerError, setSession])
+  }, [code, navigate, oauthState, providerError, setSession, status])
 
   if (!hasError) {
     return (
       <AuthLayout>
         <LoadingState
-          title="Signing you in"
-          message="Finishing your Google sign-in. This should only take a moment."
+          title={connecting ? 'Connecting Google' : 'Signing you in'}
+          message="Finishing with Google. This should only take a moment."
         />
       </AuthLayout>
     )
@@ -64,10 +67,12 @@ export function GoogleCallbackPage() {
     <AuthLayout>
       <div className="mb-6">
         <h1 className="mb-2 text-2xl leading-8 font-semibold tracking-[-0.025em] text-foreground">
-          Google sign-in failed
+          {connecting ? 'Google was not connected' : 'Google sign-in failed'}
         </h1>
         <p className="text-sm leading-5 text-muted-foreground">
-          We couldn&apos;t sign you in with Google.
+          {connecting
+            ? 'You can still sign in with your password.'
+            : "We couldn't sign you in with Google."}
         </p>
       </div>
 
@@ -75,8 +80,8 @@ export function GoogleCallbackPage() {
         {message}
       </Alert>
 
-      <Button className="w-full" onClick={() => navigate('/login', { replace: true })}>
-        Back to sign in
+      <Button className="w-full" onClick={() => navigate(connecting ? '/account' : '/login', { replace: true })}>
+        {connecting ? 'Back to account' : 'Back to sign in'}
       </Button>
     </AuthLayout>
   )

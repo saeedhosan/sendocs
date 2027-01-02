@@ -54,6 +54,10 @@ Route::get('oauth/google', [AuthController::class, 'oauthGoogleStart'])
     ->middleware('throttle:auth.oauth')
     ->name('auth.oauth.google');
 
+Route::post('oauth/google/connect', [AuthController::class, 'oauthGoogleConnect'])
+    ->middleware(['auth:owner', VerifyCsrfToken::class, 'throttle:auth.oauth'])
+    ->name('auth.oauth.google.connect');
+
 Route::get('oauth/google/callback', [AuthController::class, 'oauthGoogleCallback'])
     ->middleware('throttle:auth.oauth')
     ->name('auth.oauth.google.callback');

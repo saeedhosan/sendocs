@@ -11,6 +11,7 @@ Authenticated users get one Account page to view and update their application-ow
 - Google users see their provider picture URL, resolved from the linked identity on every session.
 - Users without a usable provider picture get a generated avatar using the first character of their display name.
 - Owners can see their connected AI apps and disconnect each one ([ai.md](../ai.md)).
+- Owners with a password can connect Google sign-in, and see whether it is connected. The rules are in [auth-and-access.md](auth-and-access.md).
 - Account settings navigation is grouped in a card alongside the profile card.
 
 ### Out of Scope
@@ -19,7 +20,7 @@ Authenticated users get one Account page to view and update their application-ow
 - Uploading, replacing, or removing custom profile pictures.
 - Saving profile image data or files.
 - Importing, caching, proxying, or synchronizing provider-hosted profile images.
-- Linking, unlinking, or managing authentication providers.
+- Disconnecting Google, and other authentication providers.
 - Notifications and other account preferences.
 
 ## API Design

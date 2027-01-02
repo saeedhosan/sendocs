@@ -198,9 +198,21 @@ Every Other Session Revoked
 **GET /api/v1/auth/session** - Resolve the caller, used by the UI on load and refresh.
 
 - **Payload:** none; session cookie
-- **Response:** `200` - user, CSRF token, session expiry; `user.hasPassword` is false for an owner who never created a password
+- **Response:** `200` - user, CSRF token, session expiry; `user.hasPassword` is false for an owner who never created a password, and `user.googleConnected` says whether Google can sign in
 - **Failure:** `401` - no valid session
 - **Failure:** `429` - rate limited (120 per minute per owner)
+
+### Google Connection
+
+**POST /api/v1/auth/oauth/google/connect** - Start connecting Google to the signed-in owner. The Google callback finishes it.
+
+- **Payload:** `password`
+- **Response:** `200` - Google authorization URL, and the browser-binding cookie
+- **Failure:** `400` `password_not_supported` - the account has no password
+- **Failure:** `401` - wrong password
+- **Failure:** `409` `google_already_connected` - the owner already has a Google account connected
+- **Failure:** `422` - the password is missing
+- **Failure:** `429` - rate limited (10 per minute per IP, shared with Google sign-in)
 
 ### Password Reset
 
@@ -315,7 +327,11 @@ Only the guard boundary is noted here; the endpoint itself is defined in secure-
 - Google emails are treated as verified if `email_verified` is true.
 - First Google sign-in creates a user and an auth_identities entry and set provider.
 - If an identity (provider, provider_id) exists, the user is signed in.
-- If the email exists but under a different identity, linking is rejected with 409.
+- If the email exists but under a different identity, sign-in is rejected with 409. Google is never linked by email alone.
+- A signed-in owner connects Google from the account page after entering their password. The state record also stores that owner, and the callback connects only when the same owner is signed in; otherwise it returns 400.
+- The Google address may differ from the login email, because sign-in matches Google's account id. The owner's name and login email stay unchanged.
+- One Google account per owner. A Google account that belongs to another owner is refused with 409 `google_account_in_use`.
+- Connecting keeps the current session and emails the owner.
 - An owner without a password creates one from the emailed reset link. Until then, password change returns 400.
 
 **Session**
@@ -449,12 +465,13 @@ Only the guard boundary is noted here; the endpoint itself is defined in secure-
 - `sendPasswordReset(User $u, string $token): void` - the reset link, worded as creating a password when the owner has none
 - `sendPasswordChanged(User $u): void` - after a password change or reset
 - `sendPasswordCreated(User $u): void` - after a first password is created
+- `sendGoogleConnected(User $u): void` - after Google is connected
 - `sendDeletionLink(User $u, string $token): void` - the deletion link
 - `sendAccountDeleted(string $email): void` - after account deletion
 
 **GoogleOAuthService** - Handle Google OAuth authentication.
 
-- `generateAuthUrl(): string` - generates state-protected authorization URL
+- `generateAuthUrl(string $browserBinding, ?User $connectTo): string` - generates state-protected authorization URL, for a sign-in or for connecting Google
 - `exchangeCode(string $code): array` - exchanges code for tokens and returns user info
 - `findOrCreateUser(array $googleUser): User` - finds/creates user from Google profile
 
@@ -705,6 +722,7 @@ Only the guard boundary is noted here; the endpoint itself is defined in secure-
 - Login with a wrong password and an unknown email return byte-identical 401 bodies.
 - Google OAuth: new user creates account and signs in.
 - Google OAuth: existing user signs in, same email different provider returns 409.
+- Connecting Google: both sign-in methods then open one account; a wrong password, another owner's Google account, or another owner's attempt connects nothing.
 - Logout returns 204 and the cookie is 401 afterwards.
 - Changing password for Google-only account returns 400.
 - A Google-only owner creates a password from the emailed link, then signs in with either method.
@@ -809,15 +827,12 @@ Only the guard boundary is noted here; the endpoint itself is defined in secure-
 
 - Store Google Client ID, Client Secret, and Redirect URI in environment variables.
 - Open: which OAuth scopes are needed? Minimum: name, email, profile.
-- Open: allow linking existing email/password accounts to Google later?
 
 **OAuth Configuration**
 
 - Store Google Client ID, Client Secret, and Redirect URI in environment variables.
 - Open: which OAuth scopes are needed? Minimum: name, email, profile.
 - Option: Request only the minimum required scopes for name, email and profile.
-- Open: allow linking existing email/password accounts to Google later?
-- Option: Keep Google and email/password accounts separate for now.
 
 **OAuth State Lifetime**
 
