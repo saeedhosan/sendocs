@@ -192,6 +192,13 @@ CodeQL can't read PHP, so the API's code is covered by PHPStan only.
 
 Run the package checks locally with `composer audit --locked` in `api/`, or `bun audit --audit-level=high` in `web/` or `ai/`. `bun audit fix` updates to the nearest safe versions.
 
+### Repository settings
+
+These live in GitHub, not in the code:
+
+- **Settings > Rules > Protect main branch:** require the status checks `API`, `AI`, `Web`, `Security`, and `CodeQL`, each from GitHub Actions or GitHub Advanced Security. `CodeQL` is the result check; `Code analysis` only says that the scan ran.
+- **Settings > Advanced Security:** turn on Dependabot alerts and Dependabot security updates.
+
 ### Exceptions
 
 Fix a finding when a fix exists. Otherwise add the narrowest exception, with the reason and when to remove it in a comment or in the pull request:
