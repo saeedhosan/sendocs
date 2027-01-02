@@ -73,11 +73,11 @@ function plain(file: Uint8Array): Page[] {
   return [{ page: null, text: decode(file) }]
 }
 
-const extractors: Record<string, Extract> = {
-  'text/plain': plain,
-  'text/csv': csv,
-  'application/csv': csv,
-}
+const extractors = new Map<string, Extract>([
+  ['text/plain', plain],
+  ['text/csv', csv],
+  ['application/csv', csv],
+])
 
 export type Extraction =
   | { status: 'text'; pages: Page[] }
@@ -105,10 +105,10 @@ export async function extract(file: Uint8Array, mimeType: string): Promise<Extra
     return { status: 'scan', mimeType: type, pageCount: 1 }
   }
 
-  const extractor = extractors[type]
+  const extractor = extractors.get(type)
   let pages: Page[] | null
 
-  if (extractor !== undefined) {
+  if (typeof extractor === 'function') {
     pages = extractor(file)
   } else if (binaryTypes.includes(type)) {
     pages = await parseInSandbox(file, type)

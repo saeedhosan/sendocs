@@ -57,7 +57,7 @@ sendocs/
 ├── mobile/           Mobile client, when scheduled
 ├── desktop/          Desktop client, when scheduled
 ├── docs/             Design documents (OpenAPI contract is in api/docs/openapi/)
-├── scripts/          Helper scripts: migrations, bucket setup
+├── scripts/          Helper scripts: migrations, bucket setup, security checks
 ├── compose.yaml      Service composition for every environment
 └── .env.example      Documented environment variables
 ```
@@ -192,7 +192,14 @@ CI's `Scan` job runs these on every pull request and on `main`, each as its own 
 
 CodeQL can't read PHP, so the API's code is covered by PHPStan only.
 
-Run the package checks locally with `composer audit --locked` in `api/`, or `bun audit --audit-level=high` in `web/` or `ai/`. `trivy config .` in the root checks the configuration files with the same settings as CI. `bun audit fix` updates to the nearest safe versions.
+Run the same checks locally before you push. This needs only Docker:
+
+```bash
+./scripts/scan.sh            # everything, for the API, web, and AI
+./scripts/scan.sh packages   # only one: secrets, config, packages, or code
+```
+
+CI runs this script too, except for the code check, where it uses GitHub's CodeQL action with the same version and settings. The first local code check downloads CodeQL (about 700 MB) to `~/.cache/sendocs`. It reads all the code, while a pull request reports only the lines it changes. To fix a package, `bun audit fix` updates to the nearest safe versions.
 
 ### Repository settings
 
@@ -205,11 +212,11 @@ These live in GitHub, not in the code:
 
 Fix a finding when a fix exists. Otherwise add the narrowest exception, with the reason and when to remove it in a comment or in the pull request:
 
-- **Code:** exclude the rule with `query-filters` in the `config` of CI's "Set up CodeQL" step. Dismissing the alert on GitHub doesn't clear the pull request check.
+- **Code:** exclude the rule in `.github/codeql.yml`. Dismissing the alert on GitHub doesn't clear the pull request check.
 - **Secrets:** revoke the secret first. For a false positive, add its fingerprint to `.gitleaksignore`.
 - **API packages:** add the advisory and its reason to `config.audit.ignore` in `api/composer.json`.
 - **Config and images:** add the finding and a `statement` to `.trivyignore.yaml`.
-- **Web and AI packages:** add `--ignore=<GHSA id>` to the audit step in `ci.yml`.
+- **Web and AI packages:** add `--ignore=<GHSA id>` to the audit in `scripts/scan.sh`.
 
 ## API contract
 
