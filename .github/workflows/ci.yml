@@ -9,6 +9,9 @@ on:
             - main
     workflow_dispatch:
     workflow_call:
+    # Weekly, for the slow mutation tests and for advisories published since.
+    schedule:
+        - cron: "0 3 * * 1"
 
 permissions:
     contents: read
@@ -195,3 +198,50 @@ jobs:
 
             - name: Analyze
               uses: github/codeql-action/analyze@v4
+
+    # Changes the code in small ways and checks that a test notices. It takes
+    # minutes for a few files, so it runs weekly and by hand, not on each pull request.
+    mutation:
+        name: Mutation tests (${{ matrix.surface }})
+        if: github.workflow == 'CI' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+        runs-on: ubuntu-latest
+        timeout-minutes: 20
+        strategy:
+            fail-fast: false
+            matrix:
+                surface: [api, ai]
+
+        steps:
+            - name: Check out repository
+              uses: actions/checkout@v7
+
+            - name: Set up PHP
+              if: matrix.surface == 'api'
+              uses: shivammathur/setup-php@v2
+              with:
+                  php-version: "8.4"
+                  extensions: bcmath, intl, mbstring, pcntl, pdo_sqlite, zip
+                  tools: composer:v2
+                  coverage: pcov
+
+            - name: Test the API
+              if: matrix.surface == 'api'
+              working-directory: api
+              run: |
+                  cp .env.example .env
+                  composer install --prefer-dist --no-interaction --no-progress
+                  php artisan key:generate
+                  composer test:mutation
+
+            - name: Set up Bun
+              if: matrix.surface == 'ai'
+              uses: oven-sh/setup-bun@v2
+              with:
+                  bun-version: 1.x
+
+            - name: Test the AI service
+              if: matrix.surface == 'ai'
+              working-directory: ai
+              run: |
+                  bun install --frozen-lockfile
+                  bun run test:mutation
