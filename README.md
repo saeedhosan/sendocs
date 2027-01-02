@@ -50,12 +50,26 @@ The React (web) app and API are separate parts of the same repository. PostgreSQ
 
 ## Engineering Highlights
 
-- **Constraint-first database:** PostgreSQL enforces the invariants (one token hash, one item per position, cascading deletes); a request commits with its items and token in one transaction.
-- **Hash-only magic links:** a 256-bit token stored as its SHA-256 hash, so a database leak yields no working links; expiry and revocation end a link with no background job.
-- **Private-by-default files:** validated uploads stored under random keys; access is a 5-minute signed link, never a public path.
-- **Transactional outbox:** the database and object store can't share a transaction, so object deletions are queued in PostgreSQL and retried with exponential backoff, avoiding blocked deletes and orphaned files.
-- **Dev/prod parity:** one Compose file and multi-stage images run the same code everywhere; Vite and nginx proxy the API so sessions and CSRF match.
-- **Automated quality gates:** CI runs Pest, PHPStan, Pint, Rector, Vitest, Playwright, ESLint, and tsc, scans [code, secrets, and packages](docs/development.md#security-checks), then builds images and ships production on a version tag.
+**AI**
+
+- Ask AI cites the file and page behind its answers. Claims without a valid citation are removed before the owner sees them.
+- Search combines vectors and full-text in PostgreSQL, so there is no separate vector database to run.
+- 73 evaluation cases run on every pull request with mock models, and the same cases can run on real ones.
+- Daily budgets cap AI spending, and the tokens and cost of every model call are recorded.
+- Owners can connect their own AI app through an MCP server with OAuth. The app can't open a file until the owner allows it.
+
+**Security and data**
+
+- Only the hash of a magic link is stored, so a leaked database doesn't expose working links.
+- Files are private. Downloads use signed links that expire after 5 minutes.
+- If storage or the AI service is down during a delete, a transactional outbox keeps retrying until the data is gone.
+- PostgreSQL constraints and row locks keep data and quotas correct when requests arrive at the same time.
+
+**Testing and delivery**
+
+- Every pull request runs tests, static analysis, accessibility checks, and security scans.
+- Mutation tests run weekly on the core services to find weak tests.
+- After each merge, a browser test walks through the full user journey on the production Docker images.
 
 ## Performance
 
