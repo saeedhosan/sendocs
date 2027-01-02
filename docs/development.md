@@ -196,7 +196,7 @@ Run the package checks locally with `composer audit --locked` in `api/`, or `bun
 
 These live in GitHub, not in the code:
 
-- **Settings > Rules > Protect main branch:** require the status checks `API`, `AI`, `Web`, `Security`, and `CodeQL`, each from GitHub Actions or GitHub Advanced Security. `CodeQL` is the result check; `Code analysis` only says that the scan ran.
+- **Settings > Rules > Protect main branch:** require the status checks `API`, `AI`, `Web`, `Security`, and `CodeQL`, each from GitHub Actions or GitHub Advanced Security. `CodeQL` is the result check; `Analyze` only says that the scan ran.
 - **Settings > Advanced Security:** turn on Dependabot alerts and Dependabot security updates. Keep the CodeQL default setup off, as GitHub then refuses the results from `ci.yml`.
 
 ### Exceptions
