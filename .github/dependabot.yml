@@ -1,3 +1,5 @@
+# Only GitHub Actions get routine updates. App packages change only for a
+# security fix, through "Dependabot security updates" in the GitHub settings.
 version: 2
 updates:
   - package-ecosystem: "github-actions"
@@ -10,45 +12,3 @@ updates:
       github-actions:
         patterns:
           - "*"
-
-  - package-ecosystem: "composer"
-    directory: "/api"
-    schedule:
-      interval: "weekly"
-    cooldown:
-      default-days: 5
-    groups:
-      api:
-        patterns:
-          - "*"
-        update-types:
-          - "minor"
-          - "patch"
-
-  - package-ecosystem: "bun"
-    directory: "/web"
-    schedule:
-      interval: "weekly"
-    cooldown:
-      default-days: 5
-    groups:
-      web:
-        patterns:
-          - "*"
-        update-types:
-          - "minor"
-          - "patch"
-
-  - package-ecosystem: "bun"
-    directory: "/ai"
-    schedule:
-      interval: "weekly"
-    cooldown:
-      default-days: 5
-    groups:
-      ai:
-        patterns:
-          - "*"
-        update-types:
-          - "minor"
-          - "patch"
