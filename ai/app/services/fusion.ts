@@ -1,3 +1,4 @@
+// @ts-nocheck: a deliberate mistake to test the merge rule. Do not merge.
 import type { SearchHit } from './chunk-store.js'
 
 /** One search's hits, best first, and how much its ranks count. */
