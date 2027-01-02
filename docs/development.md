@@ -27,7 +27,6 @@ sendocs/
 ├── .github/          Automation
 │   ├── workflows/    Dispatch and reusable per-surface workflows
 │   ├── actions/      Shared composite steps
-│   ├── dependabot.yml
 │   └── CODEOWNERS
 ├── api/              Laravel API application
 │   ├── app/
@@ -192,7 +191,7 @@ Both are slow, and AI can take hours. They run few tests at a time and aim to st
 
 ## Security checks
 
-CI's `Scan` job runs these on every pull request and on `main`, each as its own step. Dependabot runs separately. All are free and need no account or key.
+CI's `Scan` job runs these on every pull request, on `main`, and every Monday, each as its own step. All are free and need no account or key.
 
 | Check    | Tool                            | Fails on                                                 |
 | :------- | :------------------------------ | :------------------------------------------------------- |
@@ -201,7 +200,6 @@ CI's `Scan` job runs these on every pull request and on `main`, each as its own 
 | Packages | `composer audit`, `bun audit`   | A high or critical advisory in a locked package          |
 | Config   | Trivy, Dockerfiles and Terraform | A high or critical misconfiguration                     |
 | Images   | Trivy, in `build.yml` on `main` | A high or critical vulnerability that has a fix          |
-| Updates  | Dependabot                      | Nothing; it opens pull requests for API security fixes   |
 
 CodeQL can't read PHP, so the API's code is covered by PHPStan only.
 
@@ -212,14 +210,14 @@ Run the same checks locally before you push. This needs only Docker:
 ./scripts/scan.sh packages   # only one: secrets, config, packages, or code
 ```
 
-CI runs this script too, except for the code check, where it uses GitHub's CodeQL action with the same version and settings. The first local code check downloads CodeQL (about 700 MB) to `~/.cache/sendocs`. It reads all the code, while a pull request reports only the lines it changes. To fix a package, `bun audit fix` updates to the nearest safe versions.
+CI runs this script too, except for the code check, where it uses GitHub's CodeQL action with the same version and settings. The first local code check downloads CodeQL (about 700 MB) to `~/.cache/sendocs`. It reads all the code, while a pull request reports only the lines it changes. Packages get no automatic updates: a version changes only for a reason, such as a finding here. To fix a package, `bun audit fix` updates to the nearest safe versions.
 
 ### Repository settings
 
 These live in GitHub, not in the code:
 
 - **Settings > Rules > Protect main branch:** require the status checks `API`, `AI`, `Web`, and `Scan`, each from GitHub Actions. Don't require `CodeQL`: it appears only when CodeQL finds something, and a required check that never appears blocks the merge.
-- **Settings > Advanced Security:** turn on Dependabot alerts and Dependabot security updates. Packages get no routine updates. Dependabot can't open security fixes for Bun, so for web and AI the `Scan` job's package check is the one that reports a problem. Keep the CodeQL default setup off, as GitHub then refuses the results from `ci.yml`.
+- **Settings > Advanced Security:** keep the CodeQL default setup off, as GitHub then refuses the results from `ci.yml`.
 
 ### Exceptions
 
