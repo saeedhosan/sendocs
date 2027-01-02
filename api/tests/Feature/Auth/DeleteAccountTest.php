@@ -356,10 +356,10 @@ it('removes records after the retention period', function (): void {
 
     $this->travel(DeletedAccount::RETENTION_MONTHS)->months();
     $this->travel(-2)->days();
-    $this->artisan('model:prune', ['--model' => [DeletedAccount::class]])->assertSuccessful();
+    $this->artisan('model:prune')->assertSuccessful();
     expect(DeletedAccount::query()->count())->toBe(1);
 
     $this->travel(3)->days();
-    $this->artisan('model:prune', ['--model' => [DeletedAccount::class]])->assertSuccessful();
+    $this->artisan('model:prune')->assertSuccessful();
     expect(DeletedAccount::query()->count())->toBe(0);
 });
