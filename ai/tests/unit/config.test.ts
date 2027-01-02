@@ -54,7 +54,7 @@ describe('config', () => {
 
     expect(defaults.retrieval).toEqual({
       limit: 8,
-      minSimilarity: 0.7,
+      minSimilarity: 0.55,
       mode: 'hybrid',
       candidates: 20,
       vectorWeight: 1,

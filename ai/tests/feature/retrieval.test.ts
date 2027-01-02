@@ -222,15 +222,15 @@ describe.each([
       useModels()
       Object.assign(config.retrieval, defaults)
     })
-    it('applies the 0.70 floor when several files are searched', async () => {
+    it('applies the 0.55 floor when several files are searched', async () => {
       const embedding = useEmbeddings()
       const target = scope()
-      const documentIds = [await store(target, [0.5, 0.9]), await store(target, [0.6, 0.75])]
+      const documentIds = [await store(target, [0.4, 0.9]), await store(target, [0.5, 0.6])]
 
       const hits = await retrieve({ ...target, documentIds, question: 'When is rent due?' })
 
       expect(embedding.doEmbedCalls.flatMap((call) => call.values)).toEqual(['When is rent due?'])
-      expect(hits.map((hit) => hit.content)).toEqual(['Score 0.9', 'Score 0.75'])
+      expect(hits.map((hit) => hit.content)).toEqual(['Score 0.9', 'Score 0.6'])
     })
 
     it('also searches a follow-up together with the questions before it', async () => {
@@ -280,8 +280,8 @@ describe.each([
       const target = scope()
       const documentIds = [
         await storeTexts(target, [['Invoice INV-104. Total due: $1,250.', 0.9]]),
-        await storeTexts(target, [['Invoice INV-105. Total due: $980.', 0.6]]),
-        await storeTexts(target, [['Payment is due within 30 days.', 0.5]]),
+        await storeTexts(target, [['Invoice INV-105. Total due: $980.', 0.5]]),
+        await storeTexts(target, [['Payment is due within 30 days.', 0.4]]),
       ]
       const question = 'What is the total of INV-105?'
 
@@ -390,7 +390,7 @@ describe.each([
       const target = scope()
       const documentIds = [
         await storeTexts(target, [['Invoice INV-104.', 0.9]]),
-        await storeTexts(target, [['Invoice INV-105.', 0.6]]),
+        await storeTexts(target, [['Invoice INV-105.', 0.5]]),
       ]
       config.retrieval.lexicalWeight = 0
 
