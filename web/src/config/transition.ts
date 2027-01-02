@@ -18,6 +18,9 @@ export const transitions = {
             minimum: 0.08,
             speed: 200,
             trickleSpeed: 200,
+            // The default markup uses role="bar", which is not a real ARIA role.
+            template: '<div class="bar"><div class="peg"></div></div>',
+            barSelector: ".bar",
         },
     },
     view: {

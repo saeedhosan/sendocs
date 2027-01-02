@@ -10,7 +10,7 @@ type Faq = {
   answer: ReactNode
 }
 
-const INLINE_LINK = 'font-medium text-primary hover:underline'
+const INLINE_LINK = 'font-medium text-primary underline underline-offset-4'
 
 const faqs: Faq[] = [
   {

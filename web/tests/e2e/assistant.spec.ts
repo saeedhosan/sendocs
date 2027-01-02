@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
+import { expectAccessible } from '../helpers/accessibility'
 
 /*
  * Browser tests for Ask AI, driven against a mocked /api/v1 contract. The AI
@@ -115,6 +116,7 @@ test('an owner asks about a file and downloads the cited source', async ({ page 
   await openRequest(page, found)
   await ask(page, 'What is the closing balance?')
   await expect(page.getByText('The closing balance is $4,210.55 [1].')).toBeVisible()
+  await expectAccessible(page)
 
   const download = page.waitForEvent('download')
   await page.getByRole('button', { name: source }).click()

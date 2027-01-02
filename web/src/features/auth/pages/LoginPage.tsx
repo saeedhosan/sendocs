@@ -158,7 +158,7 @@ export function LoginPage() {
                 Don&apos;t have an account?{" "}
                 <Link
                     to={redirectTo === "/dashboard" ? "/register" : `/register?redirect=${encodeURIComponent(redirectTo)}`}
-                    className="text-primary hover:text-primary/80 transition-colors"
+                    className="text-primary underline underline-offset-4 hover:text-primary/80 transition-colors"
                 >
                     Create account
                 </Link>

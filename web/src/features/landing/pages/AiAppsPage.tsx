@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { app } from '@/config/app'
 import { CopyField } from '../components/CopyField'
 
-const INLINE_LINK = 'font-medium text-primary hover:underline'
+const INLINE_LINK = 'font-medium text-primary underline underline-offset-4'
 const CARD =
   'flex flex-col gap-3 rounded-[10px] border border-border bg-surface p-5 shadow-[0_1px_2px_rgba(0,0,0,0.02)]'
 
