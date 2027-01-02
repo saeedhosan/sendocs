@@ -185,10 +185,10 @@ Mutation testing changes the code in small ways and checks that a test fails eac
 
 | Surface | Command                  | Code                                                             |
 | :------ | :----------------------- | :--------------------------------------------------------------- |
-| API     | `composer test:mutation` | File types, client links, and the request quota (Pest, needs PCOV) |
+| API     | `composer test:mutation` | Services for requests, client links, and billing (Pest, needs PCOV) |
 | AI      | `bun run test:mutation`  | File validation, grounding, ranking, and encryption (Stryker)    |
 
-Keep the list short: add a file only when a missed bug in it would be serious. There are no fuzz tests, as the risky parsers already run in a sandbox with limits, and their limits have boundary tests.
+Keep the list short: add a folder or file only when a missed bug in it would be serious. There are no fuzz tests, as the risky parsers already run in a sandbox with limits, and their limits have boundary tests.
 
 ## Security checks
 

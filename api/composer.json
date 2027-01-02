@@ -92,7 +92,7 @@
             "rector --dry-run"
         ],
         "test:unit": "pest --parallel",
-        "test:mutation": "php -d memory_limit=2G ./vendor/bin/pest --mutate --covered-only --parallel --min=80 --class='App\\DocumentRequests\\Services\\DocumentTypeDetector,App\\DocumentRequests\\Services\\MagicLinkService,App\\Portal\\Services\\MagicLinkGuard,App\\Billing\\Services\\RequestQuota'",
+        "test:mutation": "php -d memory_limit=2G ./vendor/bin/pest --mutate --covered-only --parallel --min=80 --path=app/DocumentRequests/Services,app/Portal/Services,app/Billing/Services",
         "test:types": "phpstan --memory-limit=1G",
         "test": [
             "@test:lint",
