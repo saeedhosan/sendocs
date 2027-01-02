@@ -1,7 +1,7 @@
 name: AI evaluation
 
 # Started by hand only. "eval" and "eval:bench" need no key. The others
-# call real models with the API keys in the repository's Actions secrets.
+# call real models with the API keys in the "ai-evaluation" environment.
 on:
     workflow_dispatch:
         inputs:
@@ -48,6 +48,8 @@ jobs:
     evaluate:
         name: ${{ inputs.command }}
         runs-on: ubuntu-latest
+        # Only a job that names this environment can read its keys.
+        environment: ai-evaluation
         timeout-minutes: 180
         defaults:
             run:
