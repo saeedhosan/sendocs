@@ -25,8 +25,8 @@
     "eval:live": "bun --bun run eval/harness/eval.ts --live",
     "eval:free": "bun --bun run eval/harness/eval.ts --free",
     "eval:judge": "bun --bun run eval/harness/judge.ts",
-    "bench:retrieval": "bun --bun run eval/bench/retrieval.ts",
-    "bench:retrieval:live": "bun --bun run eval/bench/retrieval.ts --live"
+    "eval:bench": "bun --bun run eval/bench/retrieval.ts",
+    "eval:bench:live": "bun --bun run eval/bench/retrieval.ts --live"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "^4.0.126",

@@ -112,6 +112,7 @@ The API container is a long-lived Octane application server. Queue and scheduler
 | `.github/workflows/build.yml`  | Container tests and production image build |
 | `.github/workflows/stage.yml`  | Stage deployment               |
 | `.github/workflows/deploy.yml` | Test and production deploy     |
+| `.github/workflows/eval.yml`   | [Ask AI evaluation](ai.md#evaluation), started by hand |
 
 ## Root Commands
 
