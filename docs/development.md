@@ -181,7 +181,7 @@ Key screens in the Playwright tests also call `expectAccessible(page)`, which fa
 
 ## Security checks
 
-CI runs these on every pull request and on `main`. All are free and need no account or key.
+CI's `Scan` job runs these on every pull request and on `main`, each as its own step. Dependabot runs separately. All are free and need no account or key.
 
 | Check    | Tool                            | Fails on                                                 |
 | :------- | :------------------------------ | :------------------------------------------------------- |
@@ -198,7 +198,7 @@ Run the package checks locally with `composer audit --locked` in `api/`, or `bun
 
 These live in GitHub, not in the code:
 
-- **Settings > Rules > Protect main branch:** require the status checks `API`, `AI`, `Web`, `Static`, and `Security`, each from GitHub Actions. Don't require `CodeQL`: it appears only when `Static` finds something, and a required check that never appears blocks the merge.
+- **Settings > Rules > Protect main branch:** require the status checks `API`, `AI`, `Web`, and `Scan`, each from GitHub Actions. Don't require `CodeQL`: it appears only when CodeQL finds something, and a required check that never appears blocks the merge.
 - **Settings > Advanced Security:** turn on Dependabot alerts and Dependabot security updates. Keep the CodeQL default setup off, as GitHub then refuses the results from `ci.yml`.
 
 ### Exceptions
