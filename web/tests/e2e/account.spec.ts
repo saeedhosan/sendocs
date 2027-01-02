@@ -3,6 +3,7 @@ import path from 'node:path'
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
 import type { SessionPayload } from '../../src/features/auth/types.js'
+import { expectAccessible } from '../helpers/accessibility'
 
 const pictureUrl = 'https://lh3.googleusercontent.com/a/example'
 const sessionPayload = {
@@ -56,6 +57,7 @@ test.describe('account profile', () => {
     await expect(page.getByLabel('Full name')).toHaveValue('Alex Morgan')
     await expect(page.getByLabel('Email address')).toBeDisabled()
     await expect(page.getByRole('button', { name: 'Update profile' })).toBeDisabled()
+    await expectAccessible(page)
     await expect(page.getByRole('main').getByRole('img', { name: 'Alex Morgan profile picture' })).toBeVisible()
 
     const storageLength = await page.evaluate(() => sessionStorage.length)
@@ -165,6 +167,7 @@ test.describe('account profile', () => {
     await expect(page.getByText('2 of 5 used')).toBeVisible()
     await expect(page.getByText('50 MB of 250 MB')).toBeVisible()
     await expect(page.getByRole('link', { name: 'Upgrade to Pro' })).toBeVisible()
+    await expectAccessible(page)
   })
 })
 
@@ -200,6 +203,7 @@ test('returns to an app connection after signing in', async ({ page }) => {
   await page.getByRole('button', { name: /^sign in$/i }).click()
 
   await expect(page.getByRole('heading', { name: 'Connect AI app to Sendocs?' })).toBeVisible()
+  await expectAccessible(page)
   await page.getByRole('button', { name: 'Allow access' }).click()
   await expect(page).toHaveURL(appUrl)
 })

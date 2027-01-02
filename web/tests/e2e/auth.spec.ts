@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { expectAccessible } from '../helpers/accessibility'
 
 /*
  * End-to-end coverage for the Phase 1 auth journeys.
@@ -45,6 +46,7 @@ test.describe('unauthenticated shell', () => {
 
     await expect(page.getByText('Enter your email address.')).toBeVisible()
     await expect(page.getByText('Enter your password.')).toBeVisible()
+    await expectAccessible(page)
   })
 
   test('a guest can reach account creation', async ({ page }) => {

@@ -1,6 +1,7 @@
 import { Buffer } from 'node:buffer'
 import { expect, test } from '@playwright/test'
 import type { Route } from '@playwright/test'
+import { expectAccessible } from '../helpers/accessibility'
 
 /*
  * Browser smoke tests for the Phase 3 client portal.
@@ -72,6 +73,7 @@ test('a client uploads a required document', async ({ page }) => {
     page.getByRole('heading', { name: 'Documents for Corporate Onboarding' }),
   ).toBeVisible()
   await expect(page.getByText('0 of 1 uploaded')).toBeVisible()
+  await expectAccessible(page)
 
   await page
     .getByLabel('Choose a file for Government-issued photo ID')
@@ -83,6 +85,7 @@ test('a client uploads a required document', async ({ page }) => {
 
   await expect(page.getByText('Uploaded', { exact: true }).first()).toBeVisible()
   await expect(page.getByText('All documents received')).toBeVisible()
+  await expectAccessible(page)
 })
 
 test('an invalid link shows the dead-link screen with no request data', async ({

@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
+import { expectAccessible } from '../helpers/accessibility'
 
 /*
  * Browser smoke tests for the Phase 2 owner journeys.
@@ -84,6 +85,7 @@ test.describe('owner requests', () => {
     await expect(
       page.getByRole('button', { name: /create request/i }),
     ).toBeVisible()
+    await expectAccessible(page)
   })
 
   test('a session that expires mid-request returns the owner to sign in', async ({
@@ -128,6 +130,7 @@ test.describe('owner requests', () => {
       .getByRole('textbox', { name: 'Document 1', exact: true })
       .fill('Government-issued photo ID')
     await page.getByLabel('Link expires in').selectOption('7 days')
+    await expectAccessible(page)
 
     const created = page.waitForRequest((request) => request.method() === 'POST')
     await page.getByRole('button', { name: /create request/i }).click()
@@ -138,6 +141,7 @@ test.describe('owner requests', () => {
     await expect(dialog.getByLabel('Client portal link')).toHaveValue(
       'https://portal.example.com/r/abc123',
     )
+    await expectAccessible(page)
     await expect(dialog.getByText('This link is shown only once.')).toBeVisible()
   })
 })

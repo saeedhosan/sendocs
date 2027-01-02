@@ -171,11 +171,11 @@ export function RegisterPage() {
 
       <p className="my-4 text-center text-xs leading-4 text-muted-foreground">
         By creating an account, you agree to our{' '}
-        <Link to="/terms" className="text-primary underline-offset-4 hover:underline">
+        <Link to="/terms" className="text-primary underline underline-offset-4">
           Terms of Service
         </Link>{' '}
         and{' '}
-        <Link to="/privacy" className="text-primary underline-offset-4 hover:underline">
+        <Link to="/privacy" className="text-primary underline underline-offset-4">
           Privacy Policy
         </Link>
         .
@@ -185,7 +185,7 @@ export function RegisterPage() {
         Already have an account?{' '}
         <Link
           to={redirectTo === '/dashboard' ? '/login' : `/login?redirect=${encodeURIComponent(redirectTo)}`}
-          className="text-primary hover:text-primary/80 transition-colors"
+          className="text-primary underline underline-offset-4 hover:text-primary/80 transition-colors"
         >
           Sign in
         </Link>
