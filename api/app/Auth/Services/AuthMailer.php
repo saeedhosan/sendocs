@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Auth\Services;
 
 use App\Auth\Notifications\AccountDeletedNotification;
+use App\Auth\Notifications\ConfirmAccountDeletionNotification;
 use App\Auth\Notifications\CreatePasswordNotification;
 use App\Auth\Notifications\PasswordChangedNotification;
 use App\Auth\Notifications\PasswordCreatedNotification;
@@ -78,6 +79,15 @@ final class AuthMailer
     {
         Notification::route('mail', $user->email)
             ->notify(new PasswordCreatedNotification);
+    }
+
+    /**
+     * Send the link that confirms deleting an account.
+     */
+    public function sendDeletionLink(User $user, string $token): void
+    {
+        Notification::route('mail', $user->email)
+            ->notify(new ConfirmAccountDeletionNotification($token));
     }
 
     /**

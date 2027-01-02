@@ -1,81 +1,19 @@
-import { useState } from 'react'
-import type { FormEvent } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../../../app/providers/useAuth'
-import { FormField } from '../../../components/forms/FormField'
-import { AlertIcon, TrashIcon } from '../../../components/icons'
-import { PasswordInput } from "@/components/PasswordInput"
-import { Alert } from "@/components/ui/alert"
-import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
-import { Spinner } from "@/components/ui/spinner"
+import { AlertIcon } from '../../../components/icons'
 import { AuthLayout } from '../../../layouts/AuthLayout'
-import { ApiError } from '../../../lib/api/client'
-import { errorMessage, validationErrors } from '../../../lib/api/errors'
-import { deleteAccountSchema, fieldErrors } from '../schemas'
+import { ConfirmDeletion } from '../components/ConfirmDeletion'
+import { RequestDeletionLink } from '../components/RequestDeletionLink'
 import { app } from '../../../config/app'
 
 /**
- * Account deletion. The API requires the password and the address typed as
- * confirmation, so a replayed request cannot trigger it; both are collected
- * here before the irreversible DELETE.
+ * Account deletion, confirmed through an emailed link. Opening the link only
+ * shows the final button, because email scanners open links too.
  */
 export function DeleteAccountPage() {
-  const { user, deleteAccount } = useAuth()
-  const navigate = useNavigate()
-
-  const [password, setPassword] = useState('')
-  const [confirm, setConfirm] = useState('')
-  const [errors, setErrors] = useState<Record<string, string>>({})
-  const [formError, setFormError] = useState<string | null>(null)
-  const [submitting, setSubmitting] = useState(false)
-
-  const accountEmail = user?.email ?? ''
-
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    setFormError(null)
-
-    const parsed = deleteAccountSchema(accountEmail).safeParse({
-      password,
-      confirm,
-    })
-
-    if (!parsed.success) {
-      setErrors(fieldErrors(parsed.error))
-      return
-    }
-
-    setErrors({})
-    setSubmitting(true)
-
-    try {
-      await deleteAccount({
-        password: parsed.data.password,
-        confirm: parsed.data.confirm,
-      })
-      navigate('/login', { replace: true })
-    } catch (error) {
-      if (error instanceof ApiError && error.code === 'invalid_credentials') {
-        setErrors({ password: 'Password is incorrect.' })
-      } else if (
-        error instanceof ApiError &&
-        error.code === 'password_not_supported'
-      ) {
-        setFormError('Accounts created with Google cannot be deleted here.')
-      } else {
-        const fields = validationErrors(error)
-
-        if (Object.keys(fields).length > 0) {
-          setErrors(fields)
-        } else {
-          setFormError(errorMessage(error))
-        }
-      }
-    } finally {
-      setSubmitting(false)
-    }
-  }
+  const { user } = useAuth()
+  const [searchParams] = useSearchParams()
+  const token = searchParams.get('token') ?? ''
 
   return (
     <AuthLayout headerAction={{ label: 'Back to account', to: '/dashboard' }}>
@@ -98,65 +36,11 @@ export function DeleteAccountPage() {
         </span>
       </div>
 
-      {formError ? (
-        <Alert variant="destructive" className="mb-4">
-          {formError}
-        </Alert>
-      ) : null}
-
-      <form className="flex flex-col gap-4" onSubmit={handleSubmit} noValidate>
-        <FormField label="Password" error={errors.password}>
-          <PasswordInput
-            name="password"
-            autoComplete="current-password"
-            placeholder="••••••••••••"
-            value={password}
-            onChange={(event) => {
-              setPassword(event.target.value)
-              setErrors({})
-            }}
-          />
-        </FormField>
-
-        <FormField
-          label="Confirm your email"
-          error={errors.confirm}
-          hint={
-            <>
-              Type <span className="font-medium text-foreground">{accountEmail}</span> to
-              confirm.
-            </>
-          }
-        >
-          <Input
-            type="email"
-            name="confirm"
-            autoComplete="off"
-            placeholder={accountEmail}
-            value={confirm}
-            onChange={(event) => {
-              setConfirm(event.target.value)
-              setErrors({})
-            }}
-          />
-        </FormField>
-
-        <div className="mt-2">
-          <Button
-            type="submit"
-            variant="destructive"
-            disabled={submitting}
-            className="w-full"
-          >
-            {submitting ? (
-              <Spinner data-icon="inline-start" />
-            ) : (
-              <TrashIcon data-icon="inline-start" size={16} />
-            )}
-            Delete account
-          </Button>
-        </div>
-      </form>
+      {token === '' ? (
+        <RequestDeletionLink email={user?.email ?? ''} />
+      ) : (
+        <ConfirmDeletion token={token} />
+      )}
 
       <div className="mt-3 text-center">
         <Link

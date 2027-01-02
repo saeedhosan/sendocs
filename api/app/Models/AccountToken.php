@@ -10,7 +10,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
- * A single-use password reset or email verification token.
+ * A single-use token emailed to an owner for one purpose.
  *
  * Only the SHA-256 hash of the emailed token is stored, and redemption is one
  * conditional update, so a replay loses the race and finds nothing to claim.
@@ -27,6 +27,8 @@ class AccountToken extends Model
     public const PURPOSE_PASSWORD_RESET = 'password_reset';
 
     public const PURPOSE_EMAIL_VERIFICATION = 'email_verification';
+
+    public const PURPOSE_ACCOUNT_DELETION = 'account_deletion';
 
     /**
      * The owner this token belongs to.

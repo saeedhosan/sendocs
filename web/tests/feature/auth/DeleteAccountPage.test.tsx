@@ -30,14 +30,14 @@ function errorEnvelope(status: number, code: string, message: string): Response 
   return json(status, { error: { code, message } })
 }
 
-function renderPage() {
+function renderPage(path = '/settings/delete') {
   return renderWithProviders(
     <Routes>
       <Route path="/settings/delete" element={<DeleteAccountPage />} />
       <Route path="/login" element={<h1>Sign in</h1>} />
     </Routes>,
     {
-      initialEntries: ['/settings/delete'],
+      initialEntries: [path],
       initialSession: sessionPayload,
     },
   )
@@ -47,16 +47,6 @@ function deleteCalls() {
   return fetchMock.mock.calls.filter((call) =>
     String(call[0]).endsWith('/auth/account'),
   )
-}
-
-async function fillForm(password: string, confirm: string) {
-  const user = userEvent.setup()
-  await screen.findByRole('heading', { name: 'Delete account' })
-  await screen.findByText('alex@example.com')
-
-  await user.type(screen.getByLabelText('Password'), password)
-  await user.type(screen.getByLabelText('Confirm your email'), confirm)
-  await user.click(screen.getByRole('button', { name: /^delete account$/i }))
 }
 
 beforeEach(() => {
@@ -89,50 +79,44 @@ describe('DeleteAccountPage', () => {
     ).not.toBeInTheDocument()
   })
 
-  it('requires the account email typed exactly as confirmation', async () => {
-    renderPage()
+  it('emails a confirmation link once the account email is typed exactly', async () => {
+    fetchMock.mockResolvedValue(json(202, {}))
+    renderPage('/settings/delete')
 
-    await fillForm('correcthorsebattery', 'someone@example.com')
+    expect(screen.queryByLabelText('Password')).not.toBeInTheDocument()
+    const send = screen.getByRole('button', { name: 'Email me a confirmation link' })
+    await userEvent.type(screen.getByLabelText('Confirm your email'), 'someone@example.com')
+    await userEvent.click(send)
+    expect(screen.getByText('Enter your account email exactly to confirm.')).toBeInTheDocument()
+    expect(fetchMock).not.toHaveBeenCalled()
 
-    expect(
-      await screen.findByText('Enter your account email exactly to confirm.'),
-    ).toBeInTheDocument()
-    expect(deleteCalls()).toHaveLength(0)
+    await userEvent.clear(screen.getByLabelText('Confirm your email'))
+    await userEvent.type(screen.getByLabelText('Confirm your email'), 'alex@example.com')
+    await userEvent.click(send)
+
+    expect(await screen.findByRole('status')).toHaveTextContent('We sent a link to alex@example.com')
+    expect(String(fetchMock.mock.calls[0][0])).toMatch(/\/auth\/account\/deletion-link$/)
   })
 
-  it('surfaces an incorrect password from the API', async () => {
-    fetchMock.mockImplementation((input: RequestInfo | URL) => {
-      void input
-      return Promise.resolve(
-        errorEnvelope(401, 'invalid_credentials', 'Password is incorrect.'),
-      )
-    })
+  it('deletes from the emailed link only after the button is clicked', async () => {
+    renderPage('/settings/delete?token=emailed-token')
 
-    renderPage()
+    const button = await screen.findByRole('button', { name: 'Delete account' })
+    expect(fetchMock).not.toHaveBeenCalled()
+    await userEvent.click(button)
 
-    await fillForm('wrongpassword', 'alex@example.com')
-
-    expect(await screen.findByText('Password is incorrect.')).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Delete account' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument()
+    const [, init] = deleteCalls()[0] as [string, RequestInit]
+    expect(JSON.parse(init.body as string)).toEqual({ token: 'emailed-token' })
   })
 
-  it('deletes the account and leaves the authenticated area', async () => {
-    renderPage()
+  it('offers a new link when the emailed one no longer works', async () => {
+    fetchMock.mockResolvedValue(errorEnvelope(410, 'invalid_token', 'Expired.'))
+    renderPage('/settings/delete?token=old-token')
 
-    await fillForm('correcthorsebattery', 'alex@example.com')
+    await userEvent.click(await screen.findByRole('button', { name: 'Delete account' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Request a new link' }))
 
-    expect(
-      await screen.findByRole('heading', { name: 'Sign in' }),
-    ).toBeInTheDocument()
-
-    const calls = deleteCalls()
-    expect(calls).toHaveLength(1)
-
-    const [, init] = calls[0] as [string, RequestInit]
-    expect(init.method).toBe('DELETE')
-    expect(JSON.parse(init.body as string)).toEqual({
-      password: 'correcthorsebattery',
-      confirm: 'alex@example.com',
-    })
+    expect(screen.getByRole('button', { name: 'Email me a confirmation link' })).toBeInTheDocument()
   })
 })

@@ -75,19 +75,12 @@ export const changePasswordSchema = z
     path: ['password'],
   })
 
-export function deleteAccountSchema(email: string) {
-  return z
-    .object({
-      password: z
-        .string()
-        .min(1, 'Enter your password.')
-        .max(200, 'Password must be 200 characters or fewer.'),
-      confirm: emailSchema,
-    })
-    .refine((values) => values.confirm === email, {
+export function deletionLinkSchema(email: string) {
+  return z.object({
+    confirm: emailSchema.refine((value) => value === email, {
       message: 'Enter your account email exactly to confirm.',
-      path: ['confirm'],
-    })
+    }),
+  })
 }
 
 export type FieldErrors = Record<string, string>

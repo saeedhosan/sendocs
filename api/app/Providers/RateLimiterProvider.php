@@ -65,6 +65,10 @@ class RateLimiterProvider extends ServiceProvider
         RateLimiter::for('auth.account.destroy', fn (Request $request) => Limit::perMinute(120)
             ->by($request->user()?->getKey() ?? $request->ip()));
 
+        // Each call sends an email, so it gets the ceiling of the other links.
+        RateLimiter::for('auth.account.deletion-link', fn (Request $request) => Limit::perHour(5)
+            ->by($request->user()?->getKey() ?? $request->ip()));
+
         RateLimiter::for('auth.logout', fn (Request $request) => Limit::perMinute(120)
             ->by($request->user()?->getKey() ?? $request->ip()));
 
