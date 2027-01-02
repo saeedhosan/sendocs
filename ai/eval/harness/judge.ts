@@ -5,6 +5,7 @@ import { z } from 'zod'
 
 import { agreement, labelSheet, pickSample, readLabels } from '../scorer/labels.js'
 import { type Verdict, criteria, judgePrompt, keyOf, passes, rubricHash, verdictSchema } from '../scorer/rubric.js'
+import { requireKeys } from '../support/environment.js'
 import { freeJudge, pauseAfter, useFreeModels } from '../support/free.js'
 import { flag, maxCostOption, option } from '../support/options.js'
 import { reportsDirectory as directory, runName } from '../support/reports.js'
@@ -68,6 +69,7 @@ async function main(): Promise<void> {
   // Some providers cannot be sent the schema and warn on every call; the prompt describes it too.
   globalThis.AI_SDK_LOG_WARNINGS = false
   const { chat, chatOptions, chatProviderName, chatModelName } = models()
+  requireKeys(process.env, chatProviderName)
   const judgeModel = `${chatProviderName}/${chatModelName}`
   const price = free ? freeJudge.price : priceOf(judgeModel)
 

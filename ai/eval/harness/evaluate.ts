@@ -12,6 +12,7 @@ import { type EvaluationCase, loadDataset } from '../datasets/loader.js'
 import { loadBaseline } from '../scorer/baseline.js'
 import { scoreCase } from '../scorer/score-case.js'
 import { costOf, priceOf } from '../support/cost.js'
+import { requireKeys } from '../support/environment.js'
 import { pauseAfter } from '../support/free.js'
 import { liveCases, mockCases } from './models.js'
 import { type CaseResult, loadPreviousReport, saveReport } from './report.js'
@@ -52,7 +53,11 @@ export async function evaluate({ live, free, maxCost, repeat, comparePath }: Eva
   const configured = models()
   const chatModel = `${configured.chatProviderName}/${configured.chatModelName}`
   const embeddingModel = configured.embeddingModelName
-  if (live) [chatModel, embeddingModel].forEach(priceOf)
+  if (live) {
+    requireKeys(process.env, configured.chatProviderName, configured.embeddingProviderName)
+    priceOf(chatModel)
+    priceOf(embeddingModel)
+  }
 
   // Usage is recorded by the service's own recorder, into the in-memory database.
   const logger = fastify({ logger: false }).log

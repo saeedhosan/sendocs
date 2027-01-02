@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { costOf } from '../../../eval/support/cost.js'
+import { requireKeys } from '../../../eval/support/environment.js'
 import { pauseAfter, useFreeModels } from '../../../eval/support/free.js'
 
 describe('evaluation cost', () => {
@@ -29,5 +30,15 @@ describe('free evaluation mode', () => {
     expect(pauseAfter({ chatCalls: 2, embeddedTexts: 4 }, 2000)).toBe(10_000)
     expect(pauseAfter({ chatCalls: 1, embeddedTexts: 12 }, 2000)).toBe(7000)
     expect(pauseAfter({ chatCalls: 1, embeddedTexts: 2 }, 9000)).toBe(0)
+  })
+})
+
+describe('provider keys', () => {
+  it('names every missing key once', () => {
+    expect(() => { requireKeys({ GEMINI_API_KEY: '' }, 'openai', 'gemini', 'openai') }).toThrow('Set OPENAI_API_KEY and GEMINI_API_KEY,')
+  })
+
+  it('accepts a set key, and Ollama without one', () => {
+    expect(() => { requireKeys({ GEMINI_API_KEY: 'key' }, 'gemini', 'ollama') }).not.toThrow()
   })
 })
