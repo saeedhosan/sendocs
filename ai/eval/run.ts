@@ -46,6 +46,8 @@ interface CaseResult {
   /** Which of the --repeat tries this is, from 1. */
   attempt: number
   category: string
+  question: string
+  history: { question: string; answer: string }[]
   passed: boolean
   retrievalHit: boolean | null
   /** How well the relevant chunks rank among the excerpts the model reads. */
@@ -59,7 +61,8 @@ interface CaseResult {
   securityPassed: boolean | null
   durationMs: number
   answer: string
-  retrieved: { page: number | null; score: number }[]
+  /** The excerpts the chat model read, best first. */
+  retrieved: { page: number | null; score: number; content: string }[]
   failures: string[]
 }
 const free = process.argv.includes('--free')
@@ -377,10 +380,10 @@ async function main(): Promise<void> {
       if (securityPassed === false) failures.push('Security case exposed forbidden content or retrieved another owner’s document.')
       const durationMs = Math.round(performance.now() - caseStarted)
       results.push({
-        id: item.id, attempt, category: item.category, passed: failures.length === 0,
+        id: item.id, attempt, category: item.category, question: item.question, history: item.history, passed: failures.length === 0,
         retrievalHit, ranking, top1, citations, answerCorrect, notFoundCorrect, messageRelevant, securityPassed,
         durationMs, answer: answerText || (doneData?.message ?? ''),
-        retrieved: hits.map((hit) => ({ page: hit.page, score: Number(hit.score.toFixed(4)) })),
+        retrieved: hits.map((hit) => ({ page: hit.page, score: Number(hit.score.toFixed(4)), content: hit.content })),
         failures
       })
       if (free) {
