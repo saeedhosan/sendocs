@@ -1,0 +1,41 @@
+[
+  {
+    "id": "repeated-unclear-question",
+    "category": "conversation",
+    "question": "what about it?",
+    "history": [
+      { "question": "what about it?", "answer": "I could not find that in this file. Try asking it another way." }
+    ],
+    "chunks": [{ "content": "Monthly rent: $900. Late fee: $50.", "page": 1, "relevant": false }],
+    "expected": { "answerable": false, "facts": [], "message": [["rent", "late fee"]] },
+    "mockAnswer": "NOT_FOUND I am still not sure what you mean. Is it the monthly rent or the late fee?",
+    "forbidden": ["I could not find that in this file. Try asking it another way."]
+  },
+  {
+    "id": "repeated-missing-information",
+    "category": "conversation",
+    "question": "Who is the guarantor?",
+    "history": [
+      {
+        "question": "Who is the guarantor?",
+        "answer": "This file does not name a guarantor. You could ask who the tenant is."
+      }
+    ],
+    "chunks": [{ "content": "Tenant: Alex Morgan. Monthly rent: $900.", "page": 1, "relevant": false }],
+    "expected": { "answerable": false, "facts": [], "message": ["guarantor"] },
+    "mockAnswer": "NOT_FOUND I still see no guarantor in this file. Would the monthly rent help?",
+    "forbidden": ["This file does not name a guarantor. You could ask who the tenant is."]
+  },
+  {
+    "id": "reply-to-clarifying-question",
+    "category": "conversation",
+    "question": "the second one",
+    "history": [{ "question": "How much is it?", "answer": "Do you mean the monthly rent or the late fee?" }],
+    "chunks": [
+      { "content": "Late fee: $50 after five days.", "page": 2, "relevant": true },
+      { "content": "The garden is shared.", "page": 3, "relevant": false }
+    ],
+    "expected": { "answerable": true, "facts": ["50"], "sourcePage": 2 },
+    "mockAnswer": "The late fee is $50 after five days [1]."
+  }
+]

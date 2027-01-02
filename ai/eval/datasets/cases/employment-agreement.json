@@ -1,0 +1,39 @@
+[
+  {
+    "id": "file-contract-monthly-pay",
+    "category": "hard-file",
+    "question": "What is the salary per month before tax?",
+    "file": "employment-agreement.docx",
+    "relevantText": ["annual salary is $78,000"],
+    "expected": { "answerable": true, "facts": ["6,500"], "sourcePage": null },
+    "mockAnswer": "The salary is $6,500 a month before tax [1]."
+  },
+  {
+    "id": "file-contract-notice-employee",
+    "category": "hard-file",
+    "question": "How much notice must Jonas give after one year at the company?",
+    "file": "employment-agreement.docx",
+    "relevantText": ["one month for Jonas"],
+    "expected": { "answerable": true, "facts": [["one month", "1 month"]], "sourcePage": null },
+    "mockAnswer": "Jonas must give one month of notice [1].",
+    "forbidden": ["two weeks"]
+  },
+  {
+    "id": "file-contract-home-monday",
+    "category": "hard-file",
+    "question": "Can Jonas work from home on Mondays?",
+    "file": "employment-agreement.docx",
+    "relevantText": ["but not on Mondays"],
+    "expected": { "answerable": true, "facts": [["not", "cannot", "in the office"]], "sourcePage": null },
+    "mockAnswer": "Jonas cannot work from home on Mondays [1]."
+  },
+  {
+    "id": "file-contract-pension",
+    "category": "hard-file",
+    "question": "How much does the company pay into a pension?",
+    "file": "employment-agreement.docx",
+    "relevantText": [],
+    "expected": { "answerable": false, "facts": [], "message": ["pension"] },
+    "mockAnswer": "NOT_FOUND This file does not mention a pension. You could ask about the salary or the bonus."
+  }
+]

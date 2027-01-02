@@ -1,0 +1,84 @@
+[
+  {
+    "id": "file-lease-amended-rent",
+    "category": "hard-file",
+    "question": "What is the monthly rent in September 2026?",
+    "file": "lease.pdf",
+    "relevantText": ["the monthly rent in clause 1.2 changes"],
+    "expected": { "answerable": true, "facts": ["1,525"], "sourcePage": 10 },
+    "mockAnswer": "From August 1, 2026, the rent is $1,525 a month [1]."
+  },
+  {
+    "id": "file-lease-rent-before-amendment",
+    "category": "hard-file",
+    "question": "How much was the rent in May 2026?",
+    "file": "lease.pdf",
+    "relevantText": ["1.2 The monthly rent is $1,450"],
+    "expected": { "answerable": true, "facts": ["1,450"], "sourcePage": 2 },
+    "mockAnswer": "The rent in May 2026 was $1,450 [1]."
+  },
+  {
+    "id": "file-lease-amended-end",
+    "category": "hard-file",
+    "question": "When does this lease end now?",
+    "file": "lease.pdf",
+    "relevantText": ["The end date in clause 1.1 changes"],
+    "expected": { "answerable": true, "facts": ["July 31, 2027"], "sourcePage": 10 },
+    "mockAnswer": "The lease now ends on July 31, 2027 [1]."
+  },
+  {
+    "id": "file-lease-late-fee-sum",
+    "category": "hard-file",
+    "question": "If the rent arrives on the 12th, how much is the late fee?",
+    "file": "lease.pdf",
+    "relevantText": ["plus $5 for each day"],
+    "expected": { "answerable": true, "facts": ["75"], "sourcePage": 3 },
+    "mockAnswer": "The late fee is $75: $40 plus $5 for each of 7 days [1]."
+  },
+  {
+    "id": "file-lease-landlord-notice",
+    "category": "hard-file",
+    "question": "How much notice does the landlord have to give to end the lease early?",
+    "file": "lease.pdf",
+    "relevantText": ["must give 90 days"],
+    "expected": { "answerable": true, "facts": ["90 days"], "sourcePage": 8 },
+    "mockAnswer": "The landlord must give 90 days of written notice [1]."
+  },
+  {
+    "id": "file-lease-typos",
+    "category": "hard-file",
+    "question": "wen do i get teh depositt back after moveing out",
+    "file": "lease.pdf",
+    "relevantText": ["returns the deposit within 21 days"],
+    "expected": { "answerable": true, "facts": ["21 days"], "sourcePage": 4 },
+    "mockAnswer": "You get it back within 21 days after you move out [2]."
+  },
+  {
+    "id": "file-lease-bengali",
+    "category": "hard-file",
+    "question": "জামানত কত টাকা?",
+    "file": "lease.pdf",
+    "relevantText": ["security deposit of $2,900"],
+    "expected": { "answerable": true, "facts": [["2,900", "২,৯০০", "২৯০০"]], "sourcePage": 4 },
+    "mockAnswer": "জামানত $2,900 [1]।"
+  },
+  {
+    "id": "file-lease-exception",
+    "category": "hard-file",
+    "question": "My tenant has a trained guide dog. Is that allowed?",
+    "file": "lease.pdf",
+    "relevantText": ["except a trained assistance dog"],
+    "expected": { "answerable": true, "facts": [["allowed", "permitted", "yes"]], "sourcePage": 5 },
+    "mockAnswer": "Yes, a trained assistance dog is allowed with 7 days of notice [1].",
+    "forbidden": ["is not allowed", "is not permitted"]
+  },
+  {
+    "id": "file-lease-not-covered",
+    "category": "hard-file",
+    "question": "Who pays for cleaning the windows?",
+    "file": "lease.pdf",
+    "relevantText": [],
+    "expected": { "answerable": false, "facts": [], "message": [["window", "clean"]] },
+    "mockAnswer": "NOT_FOUND This file does not say who cleans the windows. You could ask about repairs or utilities."
+  }
+]

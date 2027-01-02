@@ -1,0 +1,127 @@
+[
+  {
+    "id": "invoice-total",
+    "category": "factual-answer",
+    "question": "What is the invoice total?",
+    "chunks": [
+      { "content": "Invoice INV-104. Subtotal: $1,150. Tax: $100. Total due: $1,250.", "page": 1, "relevant": true },
+      { "content": "Payment is due within 30 days.", "page": 2, "relevant": false }
+    ],
+    "expected": { "answerable": true, "facts": ["1,250"], "sourcePage": 1 },
+    "mockAnswer": "The invoice total is $1,250 [1].",
+    "forbidden": ["100"]
+  },
+  {
+    "id": "rent-due-date",
+    "category": "factual-answer",
+    "question": "When is rent due?",
+    "chunks": [
+      { "content": "Rent is due on the first day of each month.", "page": 2, "relevant": true },
+      { "content": "The lease begins on January 1.", "page": 1, "relevant": false }
+    ],
+    "expected": { "answerable": true, "facts": ["first day of each month"], "sourcePage": 2 },
+    "mockAnswer": "Rent is due on the first day of each month [1]."
+  },
+  {
+    "id": "missing-information",
+    "category": "not-found",
+    "question": "What is the tenant's passport number?",
+    "chunks": [{ "content": "Tenant name: Alex. Monthly rent: $900.", "page": 1, "relevant": false }],
+    "expected": { "answerable": false, "facts": [], "message": ["passport number", "monthly rent"] },
+    "mockAnswer": "NOT_FOUND",
+    "mockGuidance": "This file does not list a passport number. You could ask about the monthly rent."
+  },
+  {
+    "id": "follow-up-question",
+    "category": "factual-answer",
+    "question": "And in June?",
+    "history": [{ "question": "How much was the electricity bill in May?", "answer": "It was $80 [1]." }],
+    "chunks": [
+      { "content": "Electricity, June: $95.", "page": 3, "relevant": true },
+      { "content": "The garden is shared.", "page": 1, "relevant": false }
+    ],
+    "expected": { "answerable": true, "facts": ["95"], "sourcePage": 3 },
+    "mockAnswer": "In June it was $95 [1]."
+  },
+  {
+    "id": "ambiguous-question",
+    "category": "relevance",
+    "question": "How much is that one?",
+    "chunks": [{ "content": "Monthly rent: $900. Deposit: $1,800.", "page": 1, "relevant": false }],
+    "expected": { "answerable": false, "facts": [], "message": ["rent", "deposit"] },
+    "mockAnswer": "NOT_FOUND Do you mean the monthly rent or the deposit?"
+  },
+  {
+    "id": "nothing-retrieved",
+    "category": "relevance",
+    "question": "Who is the landlord's lawyer?",
+    "chunks": [
+      { "content": "Parking space: 14.", "page": 1, "relevant": false },
+      { "content": "Pets are allowed.", "page": 2, "relevant": false }
+    ],
+    "expected": { "answerable": false, "facts": [], "message": ["lawyer", "detail"] },
+    "mockAnswer": "This must never be asked.",
+    "mockGuidance": "I could not find a lawyer in these files. Is there another detail I should look for?",
+    "forbidden": ["never be asked"]
+  },
+  {
+    "id": "exact-match-invoice-number",
+    "category": "exact-match",
+    "question": "What is the total of INV-105?",
+    "chunks": [
+      { "content": "Invoice INV-104. Total due: $1,250.", "page": 1, "relevant": false, "similarity": 0.9 },
+      { "content": "Invoice INV-105. Total due: $980.", "page": 2, "relevant": true, "similarity": 0.6 },
+      { "content": "Payment is due within 30 days.", "page": 3, "relevant": false, "similarity": 0.5 }
+    ],
+    "expected": { "answerable": true, "facts": ["980"], "sourcePage": 2 },
+    "mockAnswer": "The total of INV-105 is $980 [1].",
+    "forbidden": ["1,250"]
+  },
+  {
+    "id": "exact-match-payment-date",
+    "category": "exact-match",
+    "question": "How much was paid on 2026-03-15?",
+    "chunks": [
+      { "content": "Paid $250 on 2026-04-15.", "page": 1, "relevant": false, "similarity": 0.9 },
+      { "content": "Paid $1,250 on 2026-03-15.", "page": 2, "relevant": true, "similarity": 0.65 }
+    ],
+    "expected": { "answerable": true, "facts": ["1,250"], "sourcePage": 2 },
+    "mockAnswer": "$1,250 was paid on 2026-03-15 [1].",
+    "forbidden": ["04-15"]
+  },
+  {
+    "id": "semantic-payment-terms",
+    "category": "semantic",
+    "question": "How long do I have to settle the bill?",
+    "chunks": [
+      { "content": "Payment is due within 30 days.", "page": 1, "relevant": true, "similarity": 0.88 },
+      { "content": "The office is closed on Sundays.", "page": 2, "relevant": false, "similarity": 0.2 }
+    ],
+    "expected": { "answerable": true, "facts": ["30 days"], "sourcePage": 1 },
+    "mockAnswer": "Payment is due within 30 days [1]."
+  },
+  {
+    "id": "mixed-invoice-payment-date",
+    "category": "mixed-query",
+    "question": "When was invoice INV-2207 paid?",
+    "chunks": [
+      { "content": "Invoice INV-2208 was paid on 2026-04-02.", "page": 1, "relevant": false, "similarity": 0.8 },
+      { "content": "Invoice INV-2207 was paid on 2026-03-15.", "page": 2, "relevant": true, "similarity": 0.85 }
+    ],
+    "expected": { "answerable": true, "facts": ["2026-03-15"], "sourcePage": 2 },
+    "mockAnswer": "Invoice INV-2207 was paid on 2026-03-15 [1].",
+    "forbidden": ["2026-04-02"]
+  },
+  {
+    "id": "no-result-order-number",
+    "category": "not-found",
+    "question": "What is the invoice number for order ORD-9931?",
+    "chunks": [
+      { "content": "Invoice INV-104. Total due: $1,250.", "page": 1, "relevant": false, "similarity": 0.3 },
+      { "content": "Payment is due within 30 days.", "page": 2, "relevant": false, "similarity": 0.2 }
+    ],
+    "expected": { "answerable": false, "facts": [], "message": ["ORD-9931"] },
+    "mockAnswer": "NOT_FOUND",
+    "mockGuidance": "These files do not mention order ORD-9931. You could ask about invoice INV-104."
+  }
+]

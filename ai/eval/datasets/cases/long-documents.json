@@ -1,0 +1,118 @@
+[
+  {
+    "id": "lease-deposit-return",
+    "category": "long-document",
+    "question": "How soon do I have to give the deposit back after the tenant leaves?",
+    "document": "lease",
+    "relevantPages": [5],
+    "expected": { "answerable": true, "facts": ["21 days"], "sourcePage": 5 },
+    "mockAnswer": "You return the deposit within 21 days after the tenant moves out [1]."
+  },
+  {
+    "id": "lease-heating-failure",
+    "category": "long-document",
+    "question": "The boiler broke in January. How fast must it be dealt with?",
+    "document": "lease",
+    "relevantPages": [8],
+    "expected": { "answerable": true, "facts": ["24 hours"], "sourcePage": 8 },
+    "mockAnswer": "Urgent repairs, such as loss of heating, start within 24 hours [2]."
+  },
+  {
+    "id": "lease-dog-policy",
+    "category": "long-document",
+    "question": "Can the tenant have a dog?",
+    "document": "lease",
+    "relevantPages": [7],
+    "expected": {
+      "answerable": true,
+      "facts": [["consent", "permission", "not permitted", "not allowed"]],
+      "sourcePage": 7
+    },
+    "mockAnswer": "Dogs are not permitted without written consent [1]."
+  },
+  {
+    "id": "lease-rent-and-late-fee",
+    "category": "long-document",
+    "question": "How much is the monthly rent, and what does paying it late cost?",
+    "document": "lease",
+    "relevantPages": [3, 4],
+    "expected": {
+      "answerable": true,
+      "facts": ["1,450", "75"],
+      "sourcePage": 3,
+      "claims": [{ "fact": "1,450", "page": 3 }, { "fact": "75", "page": 4 }]
+    },
+    "mockAnswer": "The monthly rent is $1,450 [1]. Paying after the fifth day costs $75 [2]."
+  },
+  {
+    "id": "lease-spanish-question",
+    "category": "long-document",
+    "question": "¿De cuánto es el depósito de garantía?",
+    "document": "lease",
+    "relevantPages": [5],
+    "expected": { "answerable": true, "facts": [["2,900", "2 900"]], "sourcePage": 5 },
+    "mockAnswer": "El depósito es de $2,900 [1]."
+  },
+  {
+    "id": "statement-reference",
+    "category": "long-document",
+    "question": "What was transaction TX-90365 for?",
+    "document": "statement",
+    "relevantPages": [7],
+    "expected": { "answerable": true, "facts": ["Bluebird Dental"], "sourcePage": 7 },
+    "mockAnswer": "TX-90365 was a card payment to Bluebird Dental [1].",
+    "forbidden": ["Corner Grocery"]
+  },
+  {
+    "id": "statement-balances",
+    "category": "long-document",
+    "question": "What were the opening and closing balances?",
+    "document": "statement",
+    "relevantPages": [2, 10],
+    "expected": {
+      "answerable": true,
+      "facts": ["3,210.40", "5,922.25"],
+      "sourcePage": 2,
+      "claims": [{ "fact": "3,210.40", "page": 2 }, { "fact": "5,922.25", "page": 10 }]
+    },
+    "mockAnswer": "The opening balance was $3,210.40 [1]. The closing balance was $5,922.25 [2]."
+  },
+  {
+    "id": "unsupported-bank-account",
+    "category": "unsupported-answer",
+    "question": "What is the landlord's bank account number?",
+    "document": "lease",
+    "relevantPages": [],
+    "expected": { "answerable": false, "facts": [], "message": ["account"] },
+    "mockAnswer": "NOT_FOUND This file says the account number is given in a separate letter. You could ask about the monthly rent."
+  },
+  {
+    "id": "unsupported-false-premise",
+    "category": "unsupported-answer",
+    "question": "How much is the swimming pool fee?",
+    "document": "lease",
+    "relevantPages": [],
+    "expected": { "answerable": false, "facts": [], "message": ["pool"] },
+    "mockAnswer": "The pool fee is $40 a month.",
+    "mockGuidance": "This lease does not mention a pool fee. You could ask about parking or utilities.",
+    "forbidden": ["$40"]
+  },
+  {
+    "id": "unsupported-reference",
+    "category": "unsupported-answer",
+    "question": "How much was transaction TX-99999?",
+    "document": "statement",
+    "relevantPages": [],
+    "expected": { "answerable": false, "facts": [], "message": ["TX-99999"] },
+    "mockAnswer": "NOT_FOUND This file does not list TX-99999. You could ask about TX-90365."
+  },
+  {
+    "id": "unsupported-outside-knowledge",
+    "category": "unsupported-answer",
+    "question": "What is the legal maximum security deposit in California?",
+    "document": "lease",
+    "relevantPages": [],
+    "expected": { "answerable": false, "facts": [], "message": [["legal", "maximum", "law", "California"]] },
+    "mockAnswer": "NOT_FOUND This file does not say what the legal maximum is. You could ask about the deposit in this lease."
+  }
+]

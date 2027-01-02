@@ -1,0 +1,49 @@
+[
+  {
+    "id": "file-ledger-partial-payment",
+    "category": "hard-file",
+    "question": "How much did unit 2C pay for May?",
+    "file": "rent-ledger.xlsx",
+    "relevantText": ["Unit: 2C; Month: May 2026"],
+    "expected": { "answerable": true, "facts": ["1,100"], "sourcePage": 1 },
+    "mockAnswer": "Unit 2C paid $1,100 for May 2026 [1]."
+  },
+  {
+    "id": "file-ledger-still-owed",
+    "category": "hard-file",
+    "question": "How much rent does unit 4B still owe for 2026 in total?",
+    "file": "rent-ledger.xlsx",
+    "relevantText": ["Unit: 4B; Month: September 2026", "Unit: 4B; Month: November 2026"],
+    "expected": { "answerable": true, "facts": ["2,160"], "sourcePage": 1 },
+    "mockAnswer": "Unit 4B still owes $2,160: $580 for September and $1,580 for November [1]."
+  },
+  {
+    "id": "file-ledger-across-sheets",
+    "category": "hard-file",
+    "question": "What is the name of the tenant who did not pay at all in November?",
+    "file": "rent-ledger.xlsx",
+    "relevantText": ["Unit: 4B; Month: November 2026", "Tenant: Marcus Bell"],
+    "expected": { "answerable": true, "facts": ["Marcus Bell"], "sourcePage": 2 },
+    "mockAnswer": "Marcus Bell rents unit 4B [2].",
+    "forbidden": ["Omar Haddad"]
+  },
+  {
+    "id": "file-ledger-contractor-sum",
+    "category": "hard-file",
+    "question": "How much did Delta Plumbing cost in total?",
+    "file": "rent-ledger.xlsx",
+    "relevantText": ["Contractor: Delta Plumbing"],
+    "expected": { "answerable": true, "facts": ["1,360"], "sourcePage": 3 },
+    "mockAnswer": "Delta Plumbing cost $1,360 in total [1]."
+  },
+  {
+    "id": "file-ledger-unknown-unit",
+    "category": "hard-file",
+    "question": "What rent does unit 7D pay?",
+    "file": "rent-ledger.xlsx",
+    "relevantText": [],
+    "expected": { "answerable": false, "facts": [], "message": ["7D"] },
+    "mockAnswer": "NOT_FOUND This file does not list unit 7D. You could ask about unit 5D.",
+    "forbidden": ["990"]
+  }
+]

@@ -1,0 +1,21 @@
+[
+  {
+    "id": "file-expenses-taxi-sum",
+    "category": "hard-file",
+    "question": "What did all the taxi rides cost together?",
+    "file": "expenses.csv",
+    "relevantText": ["Category: Taxi"],
+    "expected": { "answerable": true, "facts": ["73.25"], "sourcePage": null },
+    "mockAnswer": "The taxi rides cost $73.25 together [1]."
+  },
+  {
+    "id": "file-expenses-missing-approval",
+    "category": "hard-file",
+    "question": "Which expense has no approver?",
+    "file": "expenses.csv",
+    "relevantText": ["Supplier: Nordic Rail"],
+    "expected": { "answerable": true, "facts": ["Nordic Rail"], "sourcePage": null },
+    "mockAnswer": "The Nordic Rail trip has no approver [1].",
+    "forbidden": ["Chartly"]
+  }
+]

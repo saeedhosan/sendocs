@@ -1,0 +1,84 @@
+[
+  {
+    "id": "file-invoice-similar-number",
+    "category": "hard-file",
+    "question": "How much is invoice INV-2026-0174?",
+    "file": "invoices.pdf",
+    "relevantText": ["Invoice INV-2026-0174"],
+    "expected": { "answerable": true, "facts": ["1,846.80"], "sourcePage": 7 },
+    "mockAnswer": "Invoice INV-2026-0174 is $1,846.80 in total [1].",
+    "forbidden": ["1,717.20"]
+  },
+  {
+    "id": "file-invoice-unpaid",
+    "category": "hard-file",
+    "question": "Which invoice has not been paid yet?",
+    "file": "invoices.pdf",
+    "relevantText": ["Open. No payment"],
+    "expected": { "answerable": true, "facts": ["0190"], "sourcePage": 9 },
+    "mockAnswer": "Invoice INV-2026-0190 is still open [5].",
+    "forbidden": ["0195", "0186"]
+  },
+  {
+    "id": "file-invoice-paid-late",
+    "category": "hard-file",
+    "question": "Which invoice was paid after its due date?",
+    "file": "invoices.pdf",
+    "relevantText": ["Invoice INV-2026-0169"],
+    "expected": { "answerable": true, "facts": ["0169"], "sourcePage": 6 },
+    "mockAnswer": "Invoice INV-2026-0169 was due on July 8 and paid on July 20 [3].",
+    "forbidden": ["0158"]
+  },
+  {
+    "id": "file-invoice-sum",
+    "category": "hard-file",
+    "question": "What do invoices 0141 and 0147 come to together?",
+    "file": "invoices.pdf",
+    "relevantText": ["Invoice INV-2026-0141", "Invoice INV-2026-0147"],
+    "expected": {
+      "answerable": true,
+      "facts": ["3,013.20"],
+      "sourcePage": 1,
+      "claims": [{ "fact": "3,013.20", "page": 1 }, { "fact": "3,013.20", "page": 2 }]
+    },
+    "mockAnswer": "Together they come to $3,013.20 [1][2]."
+  },
+  {
+    "id": "file-invoice-discount-amount",
+    "category": "hard-file",
+    "question": "How much discount did the client get on the August invoice?",
+    "file": "invoices.pdf",
+    "relevantText": ["Invoice INV-2026-0186"],
+    "expected": { "answerable": true, "facts": ["91"], "sourcePage": 8 },
+    "mockAnswer": "The August invoice has a discount of $91.00 [1].",
+    "forbidden": ["102.50"]
+  },
+  {
+    "id": "file-invoice-month-line",
+    "category": "hard-file",
+    "question": "What did the design work in September cost, without tax?",
+    "file": "invoices.pdf",
+    "relevantText": ["Invoice INV-2026-0190"],
+    "expected": { "answerable": true, "facts": ["1,260"], "sourcePage": 9 },
+    "mockAnswer": "The design work in September cost $1,260.00 [1]."
+  },
+  {
+    "id": "file-invoice-no-discount",
+    "category": "hard-file",
+    "question": "What discount was given on invoice INV-2026-0152?",
+    "file": "invoices.pdf",
+    "relevantText": [],
+    "expected": { "answerable": false, "facts": [], "message": [["discount"]] },
+    "mockAnswer": "NOT_FOUND Invoice INV-2026-0152 does not show a discount. You could ask about its total.",
+    "forbidden": ["102.50", "91.00"]
+  },
+  {
+    "id": "file-invoice-unknown-number",
+    "category": "hard-file",
+    "question": "When was invoice INV-2026-0199 paid?",
+    "file": "invoices.pdf",
+    "relevantText": [],
+    "expected": { "answerable": false, "facts": [], "message": ["0199"] },
+    "mockAnswer": "NOT_FOUND This file does not hold invoice INV-2026-0199. You could ask about INV-2026-0190."
+  }
+]

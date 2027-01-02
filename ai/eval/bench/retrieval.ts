@@ -9,7 +9,7 @@ import { percent as percentOf, writeReport } from '../support/reports.js'
 | Compares hybrid retrieval with the vector-only baseline, which is
 | AI_RETRIEVAL_MODE=vector. Two parts:
 |
-| - Quality: every case in cases.json is retrieved in both modes; hit rate,
+| - Quality: every case in datasets/cases/ is retrieved in both modes; hit rate,
 |   mean reciprocal rank, and empty results for unanswerable questions over
 |   several files, overall and per category. By default the mock embedding
 |   scores chunks as the case says, so this measures what the code does with

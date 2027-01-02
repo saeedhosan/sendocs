@@ -1,0 +1,32 @@
+{
+  "version": 5,
+  "documents": {
+    "lease": [
+      "RESIDENTIAL LEASE AGREEMENT. This agreement is made between Harbor Lane Properties (the landlord) and Alex Morgan (the tenant) for the apartment at 48 Harbor Lane, Unit 5B.",
+      "Term. The lease begins on February 1, 2026 and ends on January 31, 2027. The tenant receives two sets of keys on the first day.",
+      "Rent. The monthly rent is $1,450, payable by bank transfer on or before the first day of each month. The account details are given to the tenant in a separate letter.",
+      "Late payment. Rent received after the fifth day of the month carries a late fee of $75. A returned payment carries a separate charge of $30.",
+      "Security deposit. The tenant pays a deposit of $2,900 before moving in. The landlord returns it within 21 days after the tenant moves out, less the cost of any damage beyond normal wear.",
+      "Utilities. The tenant pays for electricity, gas, and internet. The landlord pays for water, sewage, and garbage collection.",
+      "Animals. The tenant may keep one cat. Dogs, birds, and reptiles are not permitted without written consent.",
+      "Repairs. The tenant reports defects in writing within three days. The landlord starts urgent repairs, such as a burst pipe or loss of heating, within 24 hours.",
+      "Entry. The landlord may enter the apartment after giving 48 hours of written notice, except in an emergency.",
+      "Subletting. The tenant may not sublet the apartment or list it on a short-stay platform.",
+      "Ending the lease. Either party may end the lease early by giving 60 days of written notice. A tenant who leaves without notice owes two months of rent.",
+      "Parking. Space 14 in the rear courtyard is reserved for the tenant at no extra cost. Visitors park on the street."
+    ],
+    "statement": [
+      "NORTHWIND BANK. Account statement for Alex Morgan. Period: March 1 to March 31, 2026. Account ending in 4471.",
+      "Opening balance on March 1, 2026: $3,210.40.",
+      "March 2, 2026. Card payment to Corner Grocery: $64.15. Reference TX-90311.",
+      "March 5, 2026. Salary from Brightwater Studio: $4,800.00. Reference TX-90324.",
+      "March 6, 2026. Bank transfer to Harbor Lane Properties: $1,450.00. Reference TX-90342.",
+      "March 11, 2026. Card payment to City Transit: $52.00. Reference TX-90356.",
+      "March 18, 2026. Card payment to Bluebird Dental: $210.00. Reference TX-90365.",
+      "March 24, 2026. Cash withdrawal at Main Street branch: $300.00. Reference TX-90378.",
+      "March 29, 2026. Monthly account fee: $12.00. Reference TX-90391.",
+      "Closing balance on March 31, 2026: $5,922.25.",
+      "Questions about this statement must reach the bank within 60 days of its closing date."
+    ]
+  }
+}

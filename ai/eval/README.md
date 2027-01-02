@@ -29,7 +29,7 @@ Asks the AI fixed questions about made-up files and checks its answers. Cost lim
 
 | Folder | Holds |
 | --- | --- |
-| `datasets/` | `cases.json`, the made-up `files/` it asks about, and the loader that checks both. |
+| `datasets/` | `cases/` with one file per topic, the made-up `files/` they ask about, `dataset.json` with the version and two longer texts, and the loader that checks it all. |
 | `scorer/` | The code checks of one case, the metrics and their minimums, and the AI judge's rubric and human labels. |
 | `harness/` | The `eval` and `eval:judge` commands: run the cases with real or mock models, and write the report. |
 | `bench/` | The retrieval benchmark: hybrid against vector search. |
@@ -38,11 +38,33 @@ Asks the AI fixed questions about made-up files and checks its answers. Cost lim
 
 One run goes: `harness/eval.ts` (options) → `evaluate.ts` (loop and limits) → `run-case.ts` (one case) → `scorer/score-case.ts` (its checks) → `report.ts`.
 
+## How to read a case
+
+```json
+{
+  "id": "file-invoice-similar-number",
+  "category": "hard-file",
+  "question": "How much is invoice INV-2026-0174?",
+  "file": "invoices.pdf",
+  "relevantText": ["Invoice INV-2026-0174"],
+  "expected": { "answerable": true, "facts": ["1,846.80"], "sourcePage": 7 },
+  "mockAnswer": "Invoice INV-2026-0174 is $1,846.80 in total [1].",
+  "forbidden": ["1,717.20"]
+}
+```
+
+- `question` is asked about `file`. Other cases name a `document` from `dataset.json`, or hold their own short `chunks`.
+- `relevantText` is in the part of the file that search must find.
+- `expected`: the answer must contain every one of the `facts` and cite `sourcePage`. With `answerable: false`, it must say that the file does not hold the answer.
+- `forbidden` must not appear in the answer.
+- `mockAnswer` is the scripted answer that `eval` uses. Real models never see it.
+
 ## Where to change what
 
 | To | Edit |
 | --- | --- |
-| Add a case | `datasets/cases.json`, and raise its `version` |
+| Add a case | The topic's file in `datasets/cases/`, and raise `version` in `datasets/dataset.json` |
+| Add a topic | A new file in `datasets/cases/`; it is picked up by itself |
 | Ask about a new file | Put it in `datasets/files/`, then name it in a case with `file` and `relevantText` |
 | Add a check | `scorer/score-case.ts` |
 | Add a metric | `scorer/metrics.ts`, with a minimum in `scorer/baseline.json` |
