@@ -1,20 +1,20 @@
 name: AI evaluation
 
-# Started by hand only. "eval" and "bench:retrieval" need no key. The others
+# Started by hand only. "eval" and "eval:bench" need no key. The others
 # call real models with the API keys in the repository's Actions secrets.
 on:
     workflow_dispatch:
         inputs:
             command:
-                description: "What to run. No key: eval, bench:retrieval. Free Gemini key: eval:free. Costs money: eval:live, bench:retrieval:live"
+                description: "What to run. No key: eval, eval:bench. Free Gemini key: eval:free. Costs money: eval:live, eval:bench:live"
                 type: choice
                 default: eval
                 options:
                     - eval
                     - eval:free
                     - eval:live
-                    - bench:retrieval
-                    - bench:retrieval:live
+                    - eval:bench
+                    - eval:bench:live
             judge:
                 description: "After eval:free or eval:live, let a free Gemini model judge the answers"
                 type: boolean
@@ -87,8 +87,8 @@ jobs:
                       export AI_PROVIDER="${MODEL%%/*}" AI_CHAT_MODEL="${MODEL#*/}"
                   fi
                   case "$COMMAND" in
-                      eval*) bun run "$COMMAND" "--repeat=$REPEAT" "--max-cost=$MAX_COST" ;;
-                      *) bun run "$COMMAND" ;;
+                      eval:bench*) bun run "$COMMAND" ;;
+                      *) bun run "$COMMAND" "--repeat=$REPEAT" "--max-cost=$MAX_COST" ;;
                   esac
 
             # Also after a run below the minimums: its answers are worth judging.

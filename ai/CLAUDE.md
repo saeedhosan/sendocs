@@ -45,6 +45,6 @@ bun run eval                             # offline evaluation (CI runs it)
 bun run eval:live --max-cost=0.5         # same cases with the real models; costs money
 bun run eval:free                        # the same on Gemini's free tier; --repeat=3 runs each case 3 times
 bun run eval:judge --free                # a second model checks the answers of the newest live run
-bun run bench:retrieval                  # hybrid vs vector-only quality and latency
+bun run eval:bench                       # hybrid vs vector-only quality and latency
 bun run build && bun run start           # compiled build
 ```
