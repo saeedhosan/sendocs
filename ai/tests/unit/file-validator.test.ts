@@ -1,9 +1,9 @@
 import { readFileSync } from 'node:fs'
 
-import { zipSync } from 'fflate'
+import { unzipSync, zipSync } from 'fflate'
 import { describe, expect, it } from 'vitest'
 
-import { isValidFile, maxFileBytes, maxZipEntries } from '../../app/services/file-validator.js'
+import { isValidFile, maxCompressionRatio, maxFileBytes, maxUnzippedBytes, maxZipEntries } from '../../app/services/file-validator.js'
 
 const pdf = 'application/pdf'
 const docx = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
@@ -12,6 +12,11 @@ const text = (value: string): Uint8Array => new TextEncoder().encode(value)
 
 function fixture(name: string): Uint8Array {
   return new Uint8Array(readFileSync(new URL(`../fixtures/${name}`, import.meta.url)))
+}
+
+/** The sample document with more parts in it. */
+function docxWith(parts: Record<string, Uint8Array>, level: 0 | 6 = 6): Uint8Array {
+  return zipSync({ ...unzipSync(fixture('sample.docx')), ...parts }, { level })
 }
 
 describe('isValidFile', () => {
@@ -42,14 +47,28 @@ describe('isValidFile', () => {
     expect(await isValidFile(fixture('bomb.docx'), docx)).toBe(false)
   })
 
-  it('rejects a zip with too many entries', async () => {
-    const entries: Record<string, Uint8Array> = { 'word/document.xml': text('<w:document/>') }
+  // Each file is a real document apart from the one limit, so nothing else can
+  // be the reason it is rejected.
+  it('allows a document at the entry limit and rejects one more', async () => {
+    const files = Object.keys(unzipSync(fixture('sample.docx'))).length
+    const fill = (count: number): Record<string, Uint8Array> =>
+      Object.fromEntries(Array.from({ length: count }, (_, index) => [`word/media/${String(index)}.xml`, text('x')]))
 
-    for (let index = 0; index <= maxZipEntries; index++) {
-      entries[`word/media/${String(index)}.xml`] = text('x')
-    }
+    expect(await isValidFile(docxWith(fill(maxZipEntries - files)), docx)).toBe(true)
+    expect(await isValidFile(docxWith(fill(maxZipEntries - files + 1)), docx)).toBe(false)
+  })
 
-    expect(await isValidFile(zipSync(entries), docx)).toBe(false)
+  it('rejects a document with one part compressed beyond the ratio limit', async () => {
+    const zeros = new Uint8Array(1024 * 1024)
+
+    expect(zeros.byteLength / zipSync({ zeros }).byteLength).toBeGreaterThan(maxCompressionRatio)
+    expect(await isValidFile(docxWith({ 'word/media/zeros.bin': zeros }), docx)).toBe(false)
+  })
+
+  it('rejects a document that unpacks to more than the size limit', async () => {
+    const stored = docxWith({ 'word/media/big.bin': new Uint8Array(maxUnzippedBytes) }, 0)
+
+    expect(await isValidFile(stored, docx)).toBe(false)
   })
 
   it('rejects a plain zip declared as DOCX', async () => {

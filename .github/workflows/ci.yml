@@ -9,6 +9,9 @@ on:
             - main
     workflow_dispatch:
     workflow_call:
+    # Weekly, for package problems published since the last change.
+    schedule:
+        - cron: "0 3 * * 1"
 
 permissions:
     contents: read
