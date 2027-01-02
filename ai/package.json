@@ -21,12 +21,12 @@
     "db:migrate": "drizzle-kit migrate && bun run db:backfill",
     "db:backfill": "tsx --env-file-if-exists=.env database/backfill.ts",
     "db:migrate:dist": "node --env-file-if-exists=.env dist/database/migrate.js",
-    "eval": "bun --bun run eval/run.ts",
-    "eval:live": "bun --bun run eval/run.ts --live",
-    "eval:free": "bun --bun run eval/run.ts --free",
-    "eval:judge": "bun --bun run eval/judge.ts",
-    "bench:retrieval": "bun --bun run eval/benchmark.ts",
-    "bench:retrieval:live": "bun --bun run eval/benchmark.ts --live"
+    "eval": "bun --bun run eval/harness/eval.ts",
+    "eval:live": "bun --bun run eval/harness/eval.ts --live",
+    "eval:free": "bun --bun run eval/harness/eval.ts --free",
+    "eval:judge": "bun --bun run eval/harness/judge.ts",
+    "bench:retrieval": "bun --bun run eval/bench/retrieval.ts",
+    "bench:retrieval:live": "bun --bun run eval/bench/retrieval.ts --live"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "^4.0.126",

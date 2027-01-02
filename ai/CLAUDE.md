@@ -16,6 +16,7 @@ Internal service for the AI assistant (Ask AI). Fastify 5, strict TypeScript 6. 
 - `.env.example` - for running without Docker; `dev`, `start`, and drizzle-kit load `ai/.env` if it exists. Docker uses the root `.env`.
 - `docker/` - Docker-only scripts; `db-setup.sh` creates the database and role.
 - `database/` - `migrations/` (from `bun run db:generate`), `migrate.ts` (production migrator, `bun run db:migrate:dist`). In development, `bun run db:migrate` runs `drizzle-kit migrate`; both use the same migrations table. In Docker, the pgsql service runs `docker/db-setup.sh` when its volume is first created, and `docker compose run --rm migrate --ai` migrates; on an older volume, run `docker compose exec pgsql sh /docker-entrypoint-initdb.d/ai-database.sh` once.
+- `eval/` - the Ask AI evaluation; `eval/README.md` maps its folders.
 - Other folders follow the tree in the design doc; empty ones keep a `.gitkeep`.
 
 ## Conventions

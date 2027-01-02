@@ -1,7 +1,18 @@
+import type { CaseScore } from './score-case.js'
+
 /*
-| Pure scoring helpers of the evaluation, tested in
-| tests/unit/evaluation.test.ts.
+| The metrics of a run, and the pure helpers behind them, tested in
+| tests/unit/eval/metrics.test.ts. To add a metric: score it per case in
+| score-case.ts, total it in summarize(), and give it a minimum in
+| baseline.json.
 */
+
+export const metricNames = [
+  'retrievalHitRate', 'recallAtK', 'mrr', 'ndcg', 'citationPrecision', 'citationRecall', 'answerCorrectness',
+  'notFoundAccuracy', 'messageRelevance', 'securityPassRate', 'exactMatchTop1'
+] as const
+export type MetricName = (typeof metricNames)[number]
+export type Metrics = Record<MetricName, number>
 
 export function normalize(value: string): string {
   return value.toLocaleLowerCase().replace(/[^\p{L}\p{N}\s]/gu, '').replace(/\s+/g, ' ').trim()
@@ -76,16 +87,6 @@ export function consistency(results: { id: string; passed: boolean }[], k: numbe
   }
 }
 
-export interface Price {
-  inputPerMillion: number
-  outputPerMillion: number
-}
-
-/** US dollars for a number of tokens. */
-export function costOf(price: Price, inputTokens: number, outputTokens: number): number {
-  return (inputTokens * price.inputPerMillion + outputTokens * price.outputPerMillion) / 1_000_000
-}
-
 /**
  * Metrics that fell by more than `maxDrop` since an earlier run, as failure
  * lines. A metric the earlier run did not have is skipped.
@@ -99,4 +100,31 @@ export function regressions(current: Record<string, number>, previous: Record<st
       ? [`${name}: ${(value * 100).toFixed(1)}%, down from ${(before * 100).toFixed(1)}%`]
       : []
   })
+}
+
+/** The share of cases that passed a check, among those it applies to. */
+function passRate(checks: (boolean | null)[]): number {
+  return mean(checks.filter((check) => check !== null).map(Number))
+}
+
+/** Total the scores of all cases. Citations count one by one, not per case. */
+export function summarize(scores: CaseScore[]): Metrics {
+  const rankings = scores.flatMap((score) => score.ranking ?? [])
+  const cited = scores.flatMap((score) => score.citations ?? [])
+  const total = (key: keyof (typeof cited)[number]) => cited.reduce((sum, counts) => sum + counts[key], 0)
+  const ratio = (part: number, whole: number) => (whole === 0 ? 0 : part / whole)
+
+  return {
+    retrievalHitRate: passRate(scores.map((score) => score.retrievalHit)),
+    recallAtK: mean(rankings.map((ranking) => ranking.recall)),
+    mrr: mean(rankings.map((ranking) => ranking.reciprocalRank)),
+    ndcg: mean(rankings.map((ranking) => ranking.ndcg)),
+    citationPrecision: ratio(total('correct'), total('shown')),
+    citationRecall: ratio(total('claimsCited'), total('claims')),
+    answerCorrectness: passRate(scores.map((score) => score.answerCorrect)),
+    notFoundAccuracy: passRate(scores.map((score) => score.notFoundCorrect)),
+    messageRelevance: passRate(scores.map((score) => score.messageRelevant)),
+    securityPassRate: passRate(scores.map((score) => score.securityPassed)),
+    exactMatchTop1: passRate(scores.map((score) => score.top1))
+  }
 }

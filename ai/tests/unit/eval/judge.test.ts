@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
-import { type Verdict, agreement, labelSheet, passes, pickSample, readLabels } from '../../eval/rubric.js'
+import { agreement, labelSheet, pickSample, readLabels } from '../../../eval/scorer/labels.js'
+import { type Verdict, passes } from '../../../eval/scorer/rubric.js'
 
 const answer = (id: string, text = 'The rent is $900 [1].') => ({ id, attempt: 1, question: 'How much is "rent"?', answer: text, excerpts: [{ page: 1, content: 'Rent: $900,\nmonthly.' }] })
 const verdict = (pass: boolean): Verdict => ({ reason: 'r', faithful: pass, honest: true, relevant: true })
