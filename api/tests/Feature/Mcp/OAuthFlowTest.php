@@ -114,7 +114,10 @@ it('connects an app from registration to a tool call', function (): void {
         ->assertOk()
         ->assertExactJson(['appName' => 'AI app', 'redirectUri' => MCP_CALLBACK, 'canWrite' => false, 'canReadFiles' => false, 'canViewAccount' => false]);
 
-    $tokens = connectMcpApp($clientId)->assertOk()->assertJsonPath('expires_in', 3600)->json();
+    // Counted from the real clock, so a second can pass before the response.
+    $tokens = connectMcpApp($clientId)->assertOk()
+        ->assertJsonPath('expires_in', fn (int $seconds): bool => $seconds > 3590 && $seconds <= 3600)
+        ->json();
 
     postMcp('tools/list', token: $tokens['access_token'])->assertOk();
 });
