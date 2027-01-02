@@ -6,6 +6,11 @@ on:
     schedule:
         - cron: "0 4 * * 1"
     workflow_dispatch:
+        inputs:
+            min:
+                description: Lowest score that passes, in percent
+                type: number
+                default: 80
 
 permissions:
     contents: read
@@ -15,6 +20,8 @@ jobs:
         name: Mutation (${{ matrix.surface }})
         runs-on: ubuntu-latest
         timeout-minutes: 120
+        env:
+            MUTATION_MIN: ${{ inputs.min || 80 }}
         strategy:
             fail-fast: false
             matrix:

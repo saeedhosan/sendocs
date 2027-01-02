@@ -92,7 +92,7 @@
             "rector --dry-run"
         ],
         "test:unit": "pest --parallel",
-        "test:mutation": "php -d memory_limit=1G ./vendor/bin/pest --mutate --covered-only --parallel --processes=2 --min=80 --path=app/DocumentRequests/Services,app/Portal/Services,app/Billing/Services",
+        "test:mutation": "php -d memory_limit=1G ./vendor/bin/pest --mutate --covered-only --parallel --processes=2 --min=${MUTATION_MIN:-80} --path=app/DocumentRequests/Services,app/Portal/Services,app/Billing/Services",
         "test:types": "phpstan --memory-limit=1G",
         "test": [
             "@test:lint",

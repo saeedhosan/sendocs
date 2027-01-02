@@ -181,7 +181,7 @@ Key screens in the Playwright tests also call `expectAccessible(page)`, which fa
 
 ### Mutation tests
 
-Mutation testing changes the code in small ways and checks that a test fails each time. It has its own workflow, `mutation.yml`, which runs weekly and when started by hand, and fails when fewer than 80% of the changes are noticed.
+Mutation testing changes the code in small ways and checks that a test fails each time. It has its own workflow, `mutation.yml`, which runs weekly and when started by hand, and fails when fewer than 80% of the changes are noticed. To try a higher minimum, set it when you start the workflow, or locally with `MUTATION_MIN=90` in front of the command.
 
 | Surface | Command                  | Code                                                             |
 | :------ | :----------------------- | :--------------------------------------------------------------- |
