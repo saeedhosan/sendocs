@@ -147,8 +147,30 @@ jobs:
               with:
                   languages: javascript-typescript, actions
 
+            # GitHub adds a "Code scanning results" check for every upload, so a pull
+            # request uploads only when something is found. Main always uploads, which
+            # also closes fixed alerts.
             - name: Analyze
+              id: analyze
               uses: github/codeql-action/analyze@v4
+              with:
+                  upload: ${{ github.event_name == 'pull_request' && 'never' || 'always' }}
+
+            - name: Fail on findings
+              id: findings
+              if: github.event_name == 'pull_request'
+              env:
+                  RESULTS: ${{ steps.analyze.outputs.sarif-output }}
+              run: |
+                  jq -r '.runs[].results[] | "\(.ruleId): \(.locations[0].physicalLocation | "\(.artifactLocation.uri):\(.region.startLine)")"' "$RESULTS"/*.sarif > "$RUNNER_TEMP/findings.txt"
+                  cat "$RUNNER_TEMP/findings.txt"
+                  test ! -s "$RUNNER_TEMP/findings.txt"
+
+            - name: Show findings on the pull request
+              if: ${{ failure() && steps.findings.outcome == 'failure' }}
+              uses: github/codeql-action/upload-sarif@v4
+              with:
+                  sarif_file: ${{ steps.analyze.outputs.sarif-output }}
 
     security:
         name: Security
