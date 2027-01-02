@@ -25,9 +25,8 @@ export function AuthDivider({
           compact
             ? 'absolute px-3 bg-surface text-xs'
             : 'relative px-3 bg-surface text-xs',
-          uppercase
-            ? 'uppercase tracking-[0.05em] text-ink-placeholder'
-            : 'text-ink-muted',
+          'text-ink-muted',
+          uppercase && 'uppercase tracking-[0.05em]',
         )}
       >
         {label}

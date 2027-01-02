@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { app } from "../../src/config/app.ts";
+import { expectAccessible } from "../helpers/accessibility.ts";
 
 /*
  * End-to-end coverage for the Phase 4 public pages.
@@ -41,11 +42,13 @@ test.describe("public landing", () => {
                 name: "Collect client documents without the back-and-forth.",
             }),
         ).toBeVisible();
+        await expectAccessible(page);
 
         await page.getByRole("link", { name: "Get started" }).first().click();
 
         await expect(page).toHaveURL(/\/register$/);
         await expect(page.getByRole("heading", { name: "Create your account" })).toBeVisible();
+        await expectAccessible(page);
     });
 
     test("the header menu jumps to landing sections and the contact page", async ({ page }) => {
@@ -97,6 +100,7 @@ test.describe("public landing", () => {
 
         await page.goto("/contact");
         await page.getByLabel("Name").fill("Ada Lovelace");
+        await expectAccessible(page);
         await page.getByLabel("Email address").fill("ada@example.com");
         await page.getByLabel("Topic").selectOption("sales");
         await page.getByLabel("Message", { exact: true }).fill("Do you offer team accounts?");

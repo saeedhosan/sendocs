@@ -76,9 +76,9 @@
 
   /* Marketing reference palette */
   --color-marketing-text-secondary: #475569;
-  --color-marketing-success: #16a34a;
+  --color-marketing-success: #15803d;
   --color-marketing-success-surface: #f0fdf4;
-  --color-marketing-success-border: rgba(22, 163, 74, 0.2);
+  --color-marketing-success-border: rgba(21, 128, 61, 0.2);
 
   /*
    * shadcn/ui tokens are aliases of the brand tokens above so both systems
