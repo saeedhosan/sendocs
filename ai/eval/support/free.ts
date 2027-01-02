@@ -30,6 +30,10 @@ export function useFreeModels(env: NodeJS.ProcessEnv, chatModel = freeModels.cha
   env['GEMINI_URL'] = ''
 }
 
+/** Before trying a failed case again: the per-minute limits are free again after this. */
+export const msBeforeRetry = 60_000
+export const freeRetries = 2
+
 /** How long to wait after a case, so that its calls stay within the limits. */
 export function pauseAfter(calls: { chatCalls: number; embeddedTexts: number }, elapsedMs: number): number {
   return Math.max(0, calls.chatCalls * msPerChatCall - elapsedMs, calls.embeddedTexts * msPerEmbeddedText - elapsedMs)

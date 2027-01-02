@@ -23,6 +23,8 @@ export interface CaseResult extends CaseScore {
   answer: string
   /** The excerpts the chat model read, best first. */
   retrieved: { page: number | null; score: number; content: string }[]
+  /** Over several files: the closest relevant and other chunk, to tune AI_MIN_SIMILARITY. Null when there is none. */
+  closest: { relevant: number | null; other: number | null } | null
 }
 
 type Mode = 'mock' | 'live'
@@ -72,7 +74,7 @@ function buildReport(run: EvaluationRun) {
     .filter((name) => metrics[name] < minimums[name])
     .map((name) => `${name}: ${percent(metrics[name])} < ${percent(minimums[name])}`)
   const failedComparison = previous ? regressions(metrics, previous.metrics, run.maxDrop) : []
-  const answers = usage.events.filter((event) => event.kind === 'answer')
+  const answers = usage.events.filter((event) => event.kind === 'answer' && event.status !== 'failed')
   const latencies = answers.map((event) => event.latencyMs)
   const firstTokens = answers.flatMap((event) => event.firstTokenMs ?? [])
 
@@ -143,6 +145,8 @@ function toMarkdown(report: Report): string {
     ...section('Threshold failures', report.failedThresholds),
     ...section(`Regressions since ${comparedWith?.startedAt ?? ''}`, comparedWith?.failed ?? []),
     ...section('Unstable cases', (steadiness?.unstable ?? []).map((entry) => `${entry.id}: passed ${String(entry.passed)} of ${String(repeat)}`)),
+    ...section(`Closest matches over several files (search drops those below ${String(report.config.retrieval.minSimilarity)})`, cases.flatMap(({ id, attempt, closest }) =>
+      closest && attempt === 1 ? [`${id}: relevant ${closest.relevant?.toFixed(3) ?? 'none'}, other ${closest.other?.toFixed(3) ?? 'none'}`] : [])),
     '', '## Cases', '',
     ...cases.map((result) =>
       `### ${result.passed ? 'PASS' : 'FAIL'} — ${result.id}${repeat > 1 ? ` (${String(result.attempt)} of ${String(repeat)})` : ''}\n\n${result.failures.length ? result.failures.map((failure) => `- ${failure}`).join('\n') : 'No failed assertions.'}\n\nAnswer: ${result.answer || '(no answer)'}\n`)

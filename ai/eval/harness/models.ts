@@ -1,4 +1,4 @@
-import { embedMany, simulateReadableStream, wrapLanguageModel } from 'ai'
+import { APICallError, cosineSimilarity, embedMany, simulateReadableStream, wrapEmbeddingModel, wrapLanguageModel } from 'ai'
 import { MockEmbeddingModelV4, MockLanguageModelV4 } from 'ai/test'
 import type { FastifyBaseLogger } from 'fastify'
 
@@ -22,13 +22,34 @@ export interface CaseModels {
   readonly prompts: unknown[]
   /** The exact model versions the provider reports back. */
   servedModels: Set<string>
+  /** Why the last model call failed, which the service itself keeps from its callers. */
+  readonly lastError: string | undefined
+  /** How close a chunk is to the last question, before search drops weak matches. Real embeddings only. */
+  similarity?: (content: string) => number
 }
 
 type ChatModel = Exclude<Models['chat'], string>
 
-/** Keeps the prompts a chat model is sent and the model versions it reports. */
+/** A provider's error in one line, such as "429 You exceeded your current quota". */
+export function reasonOf(error: unknown): string {
+  const status = APICallError.isInstance(error) && error.statusCode !== undefined ? `${String(error.statusCode)} ` : ''
+  const message = error instanceof Error ? error.message : typeof error === 'string' ? error : JSON.stringify(error)
+
+  return `${status}${message.replace(/\s+/g, ' ')}`.slice(0, 400)
+}
+
+/** Keeps the prompts a chat model is sent, the model versions it reports, and its last error. */
 function observer() {
   let prompts: unknown[] = []
+  let lastError: string | undefined
+  const noted = async <T>(call: PromiseLike<T>): Promise<T> => {
+    try {
+      return await call
+    } catch (error) {
+      lastError = reasonOf(error)
+      throw error
+    }
+  }
   const servedModels = new Set<string>()
   const observe = (model: ChatModel) => wrapLanguageModel({
     model,
@@ -36,20 +57,21 @@ function observer() {
       specificationVersion: 'v4',
       wrapGenerate: async ({ doGenerate, params }) => {
         prompts.push(params.prompt)
-        const result = await doGenerate()
+        const result = await noted(doGenerate())
         if (result.response?.modelId) servedModels.add(result.response.modelId)
 
         return result
       },
       wrapStream: async ({ doStream, params }) => {
         prompts.push(params.prompt)
-        const result = await doStream()
+        const result = await noted(doStream())
 
         return {
           ...result,
           stream: result.stream.pipeThrough(new TransformStream({
             transform(part, controller) {
               if (part.type === 'response-metadata' && part.modelId) servedModels.add(part.modelId)
+              if (part.type === 'error') lastError = reasonOf(part.error)
               controller.enqueue(part)
             }
           }))
@@ -58,13 +80,26 @@ function observer() {
     }
   })
 
-  return { observe, servedModels, prompts: () => prompts, reset: () => { prompts = [] } }
+  return { observe, noted, servedModels, prompts: () => prompts, lastError: () => lastError, reset: () => { prompts = []; lastError = undefined } }
 }
 
 export function liveCases(configured: Models, logger: FastifyBaseLogger): CaseModels {
-  const { chat } = configured
-  if (typeof chat === 'string') throw new Error('The chat model must be a model instance.')
-  const { observe, servedModels, prompts, reset } = observer()
+  const { chat, embedding } = configured
+  if (typeof chat === 'string' || typeof embedding === 'string' || embedding.specificationVersion === 'v2') throw new Error('The models must be model instances.')
+  const { observe, noted, servedModels, prompts, lastError, reset } = observer()
+  let question: number[][] = []
+  const questionEmbedding = wrapEmbeddingModel({
+    model: embedding,
+    middleware: {
+      specificationVersion: 'v4',
+      wrapEmbed: async ({ doEmbed }) => {
+        const result = await noted(doEmbed())
+        question = result.embeddings
+
+        return result
+      }
+    }
+  })
   // Several cases ask about the same file, so each text is embedded once.
   const known = new Map<string, number[]>()
 
@@ -72,16 +107,18 @@ export function liveCases(configured: Models, logger: FastifyBaseLogger): CaseMo
     indexVersion: configuredIndexVersion(),
     servedModels,
     get prompts() { return prompts() },
+    get lastError() { return lastError() },
+    similarity: (content) => Math.max(...question.map((vector) => cosineSimilarity(vector, known.get(content) ?? []))),
     start: () => {
       reset()
-      useModels({ ...configured, chat: observe(chat) })
+      useModels({ ...configured, chat: observe(chat), embedding: questionEmbedding })
     },
     embed: async (file, scope) => {
       const texts = file.chunks.map((chunk) => chunk.content)
       const fresh = [...new Set(texts)].filter((text) => !known.has(text))
       if (fresh.length > 0) {
         const started = performance.now()
-        const { embeddings, usage } = await embedMany({ model: configured.embedding, values: fresh, providerOptions: configured.embeddingOptions })
+        const { embeddings, usage } = await embedMany({ model: embedding, values: fresh, providerOptions: configured.embeddingOptions })
         fresh.forEach((text, index) => known.set(text, embeddings[index] ?? []))
         await recordUsage({
           ...scope, correlationId: scope.requestId, kind: 'embed_document',
@@ -121,12 +158,13 @@ function mockChat(item: EvaluationCase): ChatModel {
 }
 
 export function mockCases(configured: Models): CaseModels {
-  const { observe, servedModels, prompts, reset } = observer()
+  const { observe, servedModels, prompts, lastError, reset } = observer()
 
   return {
     indexVersion: indexVersionFor('eval/mock-embedding', config.embeddingDims, config.chunks.version),
     servedModels,
     get prompts() { return prompts() },
+    get lastError() { return lastError() },
     start: (item) => {
       reset()
       useModels({

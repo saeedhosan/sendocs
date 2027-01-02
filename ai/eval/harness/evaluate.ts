@@ -13,10 +13,10 @@ import { loadBaseline } from '../scorer/baseline.js'
 import { scoreCase } from '../scorer/score-case.js'
 import { costOf, priceOf } from '../support/cost.js'
 import { requireKeys } from '../support/environment.js'
-import { pauseAfter } from '../support/free.js'
+import { freeRetries, msBeforeRetry, pauseAfter } from '../support/free.js'
 import { liveCases, mockCases } from './models.js'
 import { type CaseResult, loadPreviousReport, saveReport } from './report.js'
-import { runCase } from './run-case.js'
+import { type CaseOutcome, runCase } from './run-case.js'
 import { usageSoFar } from './usage.js'
 
 export interface EvaluationOptions {
@@ -29,6 +29,16 @@ export interface EvaluationOptions {
   repeat: number
   /** An earlier report to compare with. */
   comparePath: string | undefined
+}
+
+function closestOf({ similarities }: CaseOutcome): CaseResult['closest'] {
+  const best = (relevant: boolean) => {
+    const scores = similarities.filter((entry) => entry.relevant === relevant).map((entry) => entry.score)
+
+    return scores.length === 0 ? null : Number(Math.max(...scores).toFixed(4))
+  }
+
+  return similarities.length === 0 ? null : { relevant: best(true), other: best(false) }
 }
 
 /** The most a case can cost: the embedding calls, and an answer plus a guidance call that each read every chunk. */
@@ -64,6 +74,24 @@ export async function evaluate({ live, free, maxCost, repeat, comparePath }: Eva
   const source = live ? liveCases(configured, logger) : mockCases(configured)
   const results: CaseResult[] = []
   let stoppedEarly: string | null = null
+  const failedCalls = async () => (await usageSoFar(live)).events.filter((event) => event.status === 'failed').length
+  /** A failed call stops the run, as a missing answer would pass or fail checks for the wrong reason. Free runs try again first. */
+  const answerCase = async (item: EvaluationCase): Promise<CaseOutcome> => {
+    for (let retries = free ? freeRetries : 0; ; retries--) {
+      const failedBefore = await failedCalls()
+      let reason: string
+      try {
+        const outcome = await runCase(item, source, { ownerId: randomUUID(), otherOwnerId: randomUUID(), requestId: randomUUID() }, logger)
+        if (await failedCalls() === failedBefore) return outcome
+        reason = source.lastError ?? 'unknown reason'
+      } catch (error) {
+        reason = source.lastError ?? (error instanceof Error ? error.message : String(error))
+      }
+      if (retries === 0) throw new Error(`Case ${item.id} failed: ${reason}`)
+      process.stderr.write(`Trying case ${item.id} again in a minute: ${reason}\n`)
+      await setTimeout(msBeforeRetry)
+    }
+  }
   let usage: Awaited<ReturnType<typeof usageSoFar>>
 
   try {
@@ -76,12 +104,7 @@ export async function evaluate({ live, free, maxCost, repeat, comparePath }: Eva
       }
 
       const started = performance.now()
-      const outcome = await runCase(item, source, { ownerId: randomUUID(), otherOwnerId: randomUUID(), requestId: randomUUID() }, logger)
-      if ((await usageSoFar(live)).events.some((event) => event.status === 'failed')) {
-        // A missing answer would pass or fail checks for the wrong reason.
-        stoppedEarly = `A model call failed in case ${item.id}.${free ? ' The free limit may be reached; the daily one resets at midnight Pacific time.' : ''}`
-        break
-      }
+      const outcome = await answerCase(item)
 
       const score = scoreCase(item, outcome, config.retrieval.limit)
       const durationMs = Math.round(performance.now() - started)
@@ -89,7 +112,8 @@ export async function evaluate({ live, free, maxCost, repeat, comparePath }: Eva
         id: item.id, attempt, category: item.category, question: item.question, history: item.history,
         passed: score.failures.length === 0, ...score,
         durationMs, answer: outcome.answer || outcome.message,
-        retrieved: outcome.hits.map((hit) => ({ page: hit.page, score: Number(hit.score.toFixed(4)), content: hit.content }))
+        retrieved: outcome.hits.map((hit) => ({ page: hit.page, score: Number(hit.score.toFixed(4)), content: hit.content })),
+        closest: closestOf(outcome)
       })
       if (free) pause = pauseAfter({ chatCalls: outcome.prompts.length, embeddedTexts: outcome.embeddedTexts }, durationMs)
     }
@@ -97,7 +121,7 @@ export async function evaluate({ live, free, maxCost, repeat, comparePath }: Eva
   } catch (error) {
     if (!live) throw error
     // The finished cases cost money, so their results are still reported.
-    stoppedEarly = `The run failed: ${error instanceof Error ? error.message : String(error)}`
+    stoppedEarly = error instanceof Error ? error.message : String(error)
     usage = await usageSoFar(live)
   } finally {
     useModels()

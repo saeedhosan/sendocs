@@ -13,7 +13,7 @@ const item = (changes: Partial<EvaluationCase> = {}): EvaluationCase => ({
 const outcome = (changes: Partial<CaseOutcome> = {}): CaseOutcome => ({
   files: [{ documentId: 'own', owner: 'same', chunks: [chunk] }],
   hits: [{ documentId: 'own', page: 1, position: 1, content: chunk.content, score: 1 }],
-  answer: 'The rent is $900 [1].', message: '', found: true, citations: [{ n: 1, documentId: 'own', page: 1 }], prompts: [], embeddedTexts: 1, ...changes
+  answer: 'The rent is $900 [1].', message: '', found: true, citations: [{ n: 1, documentId: 'own', page: 1 }], prompts: [], similarities: [], embeddedTexts: 1, ...changes
 })
 
 describe('case scorer', () => {
