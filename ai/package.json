@@ -26,13 +26,13 @@
     "bench:retrieval:live": "bun --bun run eval/benchmark.ts --live"
   },
   "dependencies": {
-    "@ai-sdk/anthropic": "^4.0.126",
-    "@ai-sdk/deepseek": "^3.0.103",
-    "@ai-sdk/google": "^4.0.146",
-    "@ai-sdk/groq": "^4.0.100",
-    "@ai-sdk/openai": "^4.0.141",
-    "@ai-sdk/openai-compatible": "^3.0.110",
-    "@ai-sdk/xai": "^5.0.68",
+    "@ai-sdk/anthropic": "^4.0.129",
+    "@ai-sdk/deepseek": "^3.0.105",
+    "@ai-sdk/google": "^4.0.149",
+    "@ai-sdk/groq": "^4.0.102",
+    "@ai-sdk/openai": "^4.0.145",
+    "@ai-sdk/openai-compatible": "^3.0.112",
+    "@ai-sdk/xai": "^5.0.70",
     "@electric-sql/pglite": "^0.6.4",
     "@electric-sql/pglite-pgvector": "^0.2.0",
     "ai": "^7.1.15",
@@ -41,8 +41,8 @@
     "fflate": "^0.8.4",
     "file-type": "^22.4.0",
     "mammoth": "^1.13.1",
-    "postgres": "^4.3.0",
-    "read-excel-file": "^9.3.31",
+    "postgres": "^4.4.0",
+    "read-excel-file": "^9.3.32",
     "unpdf": "^3.1.0",
     "zod": "^4.6.7"
   },
@@ -51,10 +51,10 @@
     "@types/node": "^26.6.12",
     "drizzle-kit": "^0.31.11",
     "eslint": "^10.17.0",
-    "globals": "^17.15.0",
+    "globals": "^17.15.1",
     "tsx": "^4.23.16",
     "typescript": "~6.0.3",
-    "typescript-eslint": "^8.76.0",
+    "typescript-eslint": "^8.77.0",
     "vitest": "^5.1.2"
   }
 }
