@@ -32,7 +32,11 @@ export function DeleteAccountPage() {
         Deleting your account removes the account and everything it owns - every
         document request and uploaded file.
         <span className="block mt-1 text-muted-foreground">
-          Stored files are removed afterwards by a cleanup job.
+          Stored files are removed afterwards by a cleanup job. We keep your name,
+          email, Free request count, and deletion date for 12 months to prevent
+          abuse of the Free plan.
+          See our{' '}
+          <Link to="/privacy" className="underline">Privacy Policy</Link>.
         </span>
       </div>
 

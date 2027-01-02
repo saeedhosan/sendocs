@@ -28,7 +28,7 @@ paths:
       tags: [Account]
       operationId: deleteAccount
       summary: Delete the owner account and its data.
-      description: Requires the token from the emailed deletion link. Account deletion is blocked until any paid subscription has ended and the account is on the Free plan. Metadata is deleted immediately; stored files are cleaned up afterwards.
+      description: Requires the token from the emailed deletion link. Account deletion is blocked until any paid subscription has ended and the account is on the Free plan. Metadata is deleted immediately; stored files are cleaned up afterwards. A record with the name, email, Free request count, and deletion date is kept for a limited time to prevent Free plan abuse.
       security: [{ sessionCookie: [], csrfToken: [] }]
       x-rate-limit: { limit: 120, window: 60, key: user }
       requestBody:

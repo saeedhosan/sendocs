@@ -3,7 +3,7 @@ import type { LegalDocumentContent } from "./legal";
 
 export const privacyPolicy: LegalDocumentContent = {
     title: "Privacy Policy",
-    updated: "December 31, 2026",
+    updated: "January 2, 2027",
     intro: `${app.name} is operated from ${app.address}. This Privacy Policy explains what information we collect, why we use it, and the choices available to you when you use our document-request service.`,
     sections: [
         {
@@ -107,6 +107,10 @@ export const privacyPolicy: LegalDocumentContent = {
                 {
                     type: "paragraph",
                     text: "We retain account information while the account is active and retain request and file information until the owner deletes it, the account is deleted, or it is otherwise no longer needed for the service or legal obligations. Backups and operational logs may take additional time to be removed.",
+                },
+                {
+                    type: "paragraph",
+                    text: "When an owner deletes their account, we keep a small record of it: the account id, name, email address, number of Free requests used, and deletion date. We use it only to prevent abuse of the Free plan, and remove it automatically after 12 months. Owners can ask us to remove it sooner using the contact details below.",
                 },
                 {
                     type: "paragraph",

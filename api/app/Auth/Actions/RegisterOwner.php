@@ -9,6 +9,7 @@ use App\Auth\Services\AuthMailer;
 use App\Auth\Services\SessionService;
 use App\Exceptions\ApiException;
 use App\Models\AccountToken;
+use App\Models\DeletedAccount;
 use App\Models\Session;
 use App\Models\User;
 use Illuminate\Database\QueryException;
@@ -36,6 +37,7 @@ final readonly class RegisterOwner
                     'email'    => $attributes['email'],
                     'password' => $attributes['password'],
                 ]);
+                $user->forceFill(['free_requests_used' => DeletedAccount::freeRequestsUsed($user->email)])->save();
 
                 $session = $this->sessions->issue($user);
                 $token   = $this->accountTokens->issue($user, AccountToken::PURPOSE_EMAIL_VERIFICATION);

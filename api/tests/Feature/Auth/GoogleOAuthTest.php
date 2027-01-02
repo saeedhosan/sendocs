@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Auth\Services\GoogleOAuthService;
 use App\Models\AuthIdentity;
+use App\Models\DeletedAccount;
 use App\Models\Session;
 use App\Models\User;
 use Illuminate\Http\Client\ConnectionException;
@@ -141,6 +142,21 @@ it('signs a new owner in on the first google sign-in', function (): void {
         ->and(Session::query()->sole()->user_id)->toBe($user->getKey());
 
     expect($response->headers->getCookies())->not->toBeEmpty();
+});
+
+it('continues the free count of a deleted account with the same email', function (): void {
+    DeletedAccount::query()->create([
+        'id'                 => fake()->uuid(),
+        'name'               => 'Ada',
+        'email'              => 'owner@example.com',
+        'free_requests_used' => 4,
+        'deleted_at'         => now(),
+    ]);
+    fakeGoogle();
+
+    googleCallback(['state' => googleStart()['state']])->assertOk();
+
+    expect(User::query()->sole()->free_requests_used)->toBe(4);
 });
 
 it('welcomes a new google owner once, without a verification link', function (): void {
