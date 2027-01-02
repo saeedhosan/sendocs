@@ -253,17 +253,19 @@ describe('PortalPage', () => {
 
     // Configure the revocation response only after the initial render. React
     // StrictMode may run the initial effect more than once in the test build.
-    viewMock.mockRejectedValueOnce(
+    viewMock.mockRejectedValue(
       new ApiError('invalid_link', 'This link is no longer valid.', 410),
     )
 
-    await act(async () => {
-      window.dispatchEvent(new Event('focus'))
-    })
+    // The page starts listening just after it shows the items, so a single
+    // early focus event can be missed.
+    await waitFor(() => {
+      act(() => {
+        window.dispatchEvent(new Event('focus'))
+      })
 
-    expect(
-      await screen.findByText('This link is no longer active'),
-    ).toBeInTheDocument()
+      expect(screen.getByText('This link is no longer active')).toBeInTheDocument()
+    })
   })
 
   it('never writes the token to storage or a cookie', async () => {
