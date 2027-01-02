@@ -1,0 +1,63 @@
+name: Mutation tests
+
+# Changes the code in small ways and checks that a test notices. It is
+# slow, so it is not part of CI. Runs weekly and by hand.
+on:
+    schedule:
+        - cron: "0 4 * * 1"
+    workflow_dispatch:
+        inputs:
+            min:
+                description: Lowest score that passes, in percent
+                type: number
+                default: 80
+
+permissions:
+    contents: read
+
+jobs:
+    mutation:
+        name: Mutation (${{ matrix.surface }})
+        runs-on: ubuntu-latest
+        timeout-minutes: 360
+        env:
+            MUTATION_MIN: ${{ inputs.min || 80 }}
+        strategy:
+            fail-fast: false
+            matrix:
+                surface: [api, ai]
+
+        steps:
+            - name: Check out repository
+              uses: actions/checkout@v7
+
+            - name: Set up PHP
+              if: matrix.surface == 'api'
+              uses: shivammathur/setup-php@v2
+              with:
+                  php-version: "8.4"
+                  extensions: bcmath, intl, mbstring, pcntl, pdo_sqlite, zip
+                  tools: composer:v2
+                  coverage: pcov
+
+            - name: Test the API
+              if: matrix.surface == 'api'
+              working-directory: api
+              run: |
+                  cp .env.example .env
+                  composer install --prefer-dist --no-interaction --no-progress
+                  php artisan key:generate
+                  composer test:mutation
+
+            - name: Set up Bun
+              if: matrix.surface == 'ai'
+              uses: oven-sh/setup-bun@v2
+              with:
+                  bun-version: 1.x
+
+            - name: Test the AI service
+              if: matrix.surface == 'ai'
+              working-directory: ai
+              run: |
+                  bun install --frozen-lockfile
+                  bun run test:mutation --concurrency 4

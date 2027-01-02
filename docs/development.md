@@ -179,6 +179,17 @@ Individual steps:
 
 Key screens in the Playwright tests also call `expectAccessible(page)`, which fails on a serious or critical problem found by axe. Add it when a test reaches a new screen.
 
+### Mutation tests
+
+Mutation testing changes the code in small ways and checks that a test fails each time. It has its own workflow, `mutation.yml`, which runs weekly and when started by hand, and fails when fewer than 80% of the changes are noticed. To try a higher minimum, set it when you start the workflow, or locally with `MUTATION_MIN=90` in front of the command.
+
+| Surface | Command                  | Code                                                             |
+| :------ | :----------------------- | :--------------------------------------------------------------- |
+| API     | `composer test:mutation` | Services for requests, client links, and billing (Pest, needs PCOV) |
+| AI      | `bun run test:mutation`  | `app/services`, `app/actions`, and encryption (Stryker)          |
+
+Both are slow, and AI can take hours. They run few tests at a time and aim to stay near 1 GB of memory, so the laptop stays usable. The AI sandbox is left out, as changing it would remove its own memory limits. There are no fuzz tests, as the risky parsers already run in a sandbox with limits, and their limits have boundary tests.
+
 ## Security checks
 
 CI's `Scan` job runs these on every pull request and on `main`, each as its own step. Dependabot runs separately. All are free and need no account or key.
