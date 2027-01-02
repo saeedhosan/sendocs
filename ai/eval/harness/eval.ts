@@ -3,7 +3,7 @@ import { useFreeModels } from '../support/free.js'
 import { flag, maxCostOption, option } from '../support/options.js'
 
 /*
-| The evaluation command. It runs every case of datasets/cases.json through
+| The evaluation command. It runs every case in datasets/cases/ through
 | the service's own retrieval and answering code, and writes
 | eval/reports/latest.json and latest.md.
 |

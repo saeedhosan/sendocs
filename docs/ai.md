@@ -110,7 +110,7 @@ These reduce the risk but do not remove it: a file can still mislead answers abo
 
 ### Evaluation
 
-The cases in `ai/eval/datasets/cases.json` measure retrieval, citations, answers, and security. Minimums are in `ai/eval/scorer/baseline.json`, and a security failure always fails the run. Reports go to `ai/eval/reports/`. `ai/eval/README.md` shows where to change what.
+The cases in `ai/eval/datasets/cases/`, one file per topic, measure retrieval, citations, answers, and security. Minimums are in `ai/eval/scorer/baseline.json`, and a security failure always fails the run. Reports go to `ai/eval/reports/`. `ai/eval/README.md` shows where to change what.
 
 - `bun run eval` uses mock models, runs on every PR, and checks the application, not a model's quality.
 - `bun run eval:live` uses the configured models, costs money, and stops at `--max-cost` (default $0.50). To judge a model or prompt change, run it before, and after with `--compare=<report.json>`. The live minimums are starting points, set before any real run.
@@ -123,7 +123,7 @@ The cases in `ai/eval/datasets/cases.json` measure retrieval, citations, answers
 - **From GitHub:** Actions > AI evaluation > Run workflow runs any of these commands. `eval` and `eval:bench` need no key. The others read their keys from the secrets of the `ai-evaluation` environment (Settings > Environments), named as in `.env.example`, such as `GEMINI_API_KEY`. Keep them out of the repository secrets, which every workflow can read, and make yourself a required reviewer, so that no job gets a key until you approve it. Save only a no-billing Gemini key there: `eval:free` and the judge use it. The report is on the run's page and in its artifact, and on a public repository anyone can read both.
 - The `hard-file` cases ask about made-up PDF, Word, Excel, and CSV files in `ai/eval/datasets/files/`, which go through the service's own reader and chunker. They cover similar invoices, sums, an amended contract, exceptions, typos, and details a file does not hold.
 - Every real failure becomes a new case, rebuilt with made-up data. Never copy a client's file or question into the repository.
-- Never write expected answers or change the baseline from model output. Raise `version` with every change to a case.
+- Never write expected answers or change the baseline from model output. Raise `version` in `dataset.json` with every change to a case.
 
 ### Why It Works This Way
 

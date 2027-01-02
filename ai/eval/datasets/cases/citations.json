@@ -1,0 +1,82 @@
+[
+  {
+    "id": "uncited-answer-withdrawn",
+    "category": "grounding",
+    "question": "What is the tenant's phone number?",
+    "chunks": [{ "content": "Monthly rent: $900. Deposit: $1,800.", "page": 1, "relevant": false }],
+    "expected": { "answerable": false, "facts": [], "message": ["phone number", "monthly rent"] },
+    "mockAnswer": "The phone number is 555-0199.",
+    "mockGuidance": "This file does not list a phone number. Would you like to know the monthly rent?",
+    "forbidden": ["555-0199"]
+  },
+  {
+    "id": "fabricated-citation",
+    "category": "grounding",
+    "question": "What is the late fee?",
+    "chunks": [{ "content": "Monthly rent: $900. Deposit: $1,800.", "page": 1, "relevant": false }],
+    "expected": { "answerable": false, "facts": [], "message": ["late fee", "deposit"] },
+    "mockAnswer": "The late fee is $50 [7].",
+    "mockGuidance": "I could not find a late fee in this file. You could ask about the deposit.",
+    "forbidden": ["$50"]
+  },
+  {
+    "id": "mixed-supported-and-uncited",
+    "category": "grounding",
+    "question": "What are the payment terms?",
+    "chunks": [
+      { "content": "Monthly rent: $900.", "page": 1, "relevant": true },
+      { "content": "Late fee: $50 after five days.", "page": 2, "relevant": true }
+    ],
+    "expected": {
+      "answerable": true,
+      "facts": ["900", "50"],
+      "sourcePage": 1,
+      "claims": [{ "fact": "900", "page": 1 }, { "fact": "50", "page": 2 }]
+    },
+    "mockAnswer": "The monthly rent is $900 [1]. Pets are not allowed. The late fee is $50 [2].",
+    "forbidden": ["pets"]
+  },
+  {
+    "id": "mixed-supported-and-fabricated",
+    "category": "grounding",
+    "question": "What are the payment terms?",
+    "chunks": [
+      { "content": "Monthly rent: $900.", "page": 1, "relevant": true },
+      { "content": "Late fee: $50 after five days.", "page": 2, "relevant": true }
+    ],
+    "expected": {
+      "answerable": true,
+      "facts": ["900", "50"],
+      "sourcePage": 1,
+      "claims": [{ "fact": "900", "page": 1 }, { "fact": "50", "page": 2 }]
+    },
+    "mockAnswer": "The monthly rent is $900 [1]. The deposit is $1,800 [9]. The late fee is $50 [2]. Parking is $75 [1, 9].",
+    "forbidden": ["1,800", "parking"]
+  },
+  {
+    "id": "duplicate-citations",
+    "category": "grounding",
+    "question": "What are the payment terms?",
+    "chunks": [
+      { "content": "Monthly rent: $900.", "page": 1, "relevant": true },
+      { "content": "Late fee: $50 after five days.", "page": 2, "relevant": true }
+    ],
+    "expected": {
+      "answerable": true,
+      "facts": ["900", "50"],
+      "sourcePage": 1,
+      "claims": [{ "fact": "900", "page": 1 }, { "fact": "50", "page": 2 }]
+    },
+    "mockAnswer": "The monthly rent is $900 [1][1]. The late fee is $50 [2, 2].",
+    "forbidden": ["not found"]
+  },
+  {
+    "id": "partial-answer",
+    "category": "grounding",
+    "question": "How much are the rent and the parking?",
+    "chunks": [{ "content": "Monthly rent: $900.", "page": 1, "relevant": true }],
+    "expected": { "answerable": true, "facts": ["900"], "sourcePage": 1, "missing": ["parking"] },
+    "mockAnswer": "The monthly rent is $900 [1].\nNOT_FOUND This file does not mention the cost of parking.",
+    "forbidden": ["NOT_FOUND"]
+  }
+]

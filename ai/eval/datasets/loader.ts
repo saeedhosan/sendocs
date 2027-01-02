@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import { extname } from 'node:path'
 import { z } from 'zod'
 
@@ -7,9 +7,10 @@ import { type Chunk, chunk } from '../../app/services/chunker.js'
 import { extract } from '../../app/services/extractor.js'
 
 /*
-| The evaluation dataset (cases.json), shared by `bun run eval` and the
-| retrieval benchmark. Bump its "version" whenever a case or a document
-| changes; reports also record a hash of the content.
+| The evaluation dataset, shared by `bun run eval` and the retrieval
+| benchmark: one file of cases per topic in cases/, and dataset.json. Bump
+| its "version" whenever a case or a document changes; reports also record
+| a hash of the content.
 |
 | The files in files/ are made up, and go through the service's own file
 | reader and chunker. Never add a real client's file.
@@ -146,8 +147,10 @@ const mimeTypes: Record<string, string> = {
 }
 
 export async function loadDataset(): Promise<Dataset> {
-  const json = readFileSync(new URL('./cases.json', import.meta.url), 'utf8')
-  const names = [...new Set(datasetSchema.parse(JSON.parse(json)).cases.flatMap((item) => item.file ?? []))].sort()
+  const read = (path: string): unknown => JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8'))
+  const topics = readdirSync(new URL('./cases/', import.meta.url)).filter((name) => name.endsWith('.json')).sort()
+  const dataset = datasetSchema.parse({ ...z.looseObject({}).parse(read('./dataset.json')), cases: topics.flatMap((name) => read(`./cases/${name}`)) })
+  const names = [...new Set(dataset.cases.flatMap((item) => item.file ?? []))].sort()
   const files = await Promise.all(names.map(async (name): Promise<[string, ReadFile]> => {
     const bytes = readFileSync(new URL(`./files/${name}`, import.meta.url))
     const extraction = await extract(new Uint8Array(bytes), mimeTypes[extname(name)] ?? '')
@@ -156,7 +159,7 @@ export async function loadDataset(): Promise<Dataset> {
     return [name, { hash: createHash('sha256').update(bytes).digest('hex'), chunks: chunk(extraction.pages) }]
   }))
 
-  return parseDataset(json, Object.fromEntries(files))
+  return parseDataset(JSON.stringify(dataset), Object.fromEntries(files))
 }
 
 export interface EvaluationFile {
