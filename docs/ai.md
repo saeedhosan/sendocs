@@ -116,7 +116,9 @@ The cases in `ai/eval/cases.json` measure retrieval, citations, answers, and sec
 - `bun run eval:live` uses the configured models, costs money, and stops at `--max-cost` (default $0.50). To judge a model or prompt change, run it before, and after with `--compare=<report.json>`. The live minimums are starting points, set before any real run.
 - `bun run eval:free` is a live run on Gemini's free tier. It ignores the configured models, allows only free ones, and waits between cases to fit the limits, so it takes several minutes. Set `GEMINI_API_KEY` to a key from a Google project **without a billing account**: the script cannot see whether billing is on. Google may use free-tier content to improve its products, so never use that key for client files. The scores describe Gemini, not another configured model.
 - `--repeat=3` runs each case 3 times, because a real model answers differently each time. The report adds pass@3 (at least one try passed), pass^3 (every try passed), and the unstable cases. Judge by pass^3: an owner needs a right answer every time. Costs and free-tier requests grow with the number of tries.
-- `bun run bench:retrieval` compares hybrid and vector search. With mock embeddings (Dec 30, 2026), hybrid found 100% of the answerable cases and vector search alone 93.3%.
+- `bun run bench:retrieval` compares hybrid and vector search. With mock embeddings (Jan 2, 2027), hybrid found 100% of the answerable cases and vector search alone 96.4%.
+- The `hard-file` cases ask about made-up PDF, Word, Excel, and CSV files in `ai/eval/files/`, which go through the service's own reader and chunker. They cover similar invoices, sums, an amended contract, exceptions, typos, and details a file does not hold.
+- Every real failure becomes a new case, rebuilt with made-up data. Never copy a client's file or question into the repository.
 - Never write expected answers or change the baseline from model output. Raise `version` with every change to a case.
 
 ### Why It Works This Way

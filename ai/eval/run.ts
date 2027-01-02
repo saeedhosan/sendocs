@@ -105,7 +105,7 @@ async function main(): Promise<void> {
     import('fastify'), import('../config/ai.js')
   ])
   const config = configModule.default
-  const dataset = loadDataset()
+  const dataset = await loadDataset()
   const baseline = baselineSchema.parse(JSON.parse(readFileSync(new URL('./baseline.json', import.meta.url), 'utf8')))
   const minimums = baseline.minimums[mode]
   const comparePath = option('compare')
@@ -185,6 +185,8 @@ async function main(): Promise<void> {
   let usage: Awaited<ReturnType<typeof usageSoFar>>
   try {
     let pause = 0
+    // Several cases ask about the same file, so each text is embedded once.
+    const embeddings = new Map<string, number[]>()
     for (const { item, attempt } of runs) {
       if (pause > 0) await setTimeout(pause)
       if (live) {
@@ -212,22 +214,30 @@ async function main(): Promise<void> {
           return { position: index + 1, page: chunk.page, content: chunk.content, tokenCount: countTokens(chunk.content), embedding }
         }))
       prompts = []
+      // A search embeds the question, and a follow-up also its earlier questions.
+      let embeddedTexts = 1 + item.history.length
 
       if (live) {
         for (const file of files) {
-          const started = performance.now()
-          const embedded = await embedMany({
-            model: configuredModels.embedding,
-            values: file.chunks.map((chunk) => chunk.content),
-            providerOptions: configuredModels.embeddingOptions
-          })
-          await recordUsage({
-            ...scopeOf(file), correlationId: requestId, kind: 'embed_document',
-            provider: configuredModels.embeddingProviderName, model: configuredModels.embeddingModelId,
-            inputTokens: embedded.usage.tokens || countTokens(file.chunks.map((chunk) => chunk.content).join('\n')),
-            latencyMs: Math.round(performance.now() - started), status: 'ok'
-          }, logger)
-          await store(file, configuredIndexVersion(), embedded.embeddings)
+          const texts = file.chunks.map((chunk) => chunk.content)
+          const fresh = [...new Set(texts)].filter((text) => !embeddings.has(text))
+          if (fresh.length > 0) {
+            const started = performance.now()
+            const embedded = await embedMany({
+              model: configuredModels.embedding,
+              values: fresh,
+              providerOptions: configuredModels.embeddingOptions
+            })
+            fresh.forEach((text, index) => embeddings.set(text, embedded.embeddings[index] ?? []))
+            embeddedTexts += fresh.length
+            await recordUsage({
+              ...scopeOf(file), correlationId: requestId, kind: 'embed_document',
+              provider: configuredModels.embeddingProviderName, model: configuredModels.embeddingModelId,
+              inputTokens: embedded.usage.tokens || countTokens(fresh.join('\n')),
+              latencyMs: Math.round(performance.now() - started), status: 'ok'
+            }, logger)
+          }
+          await store(file, configuredIndexVersion(), texts.map((text) => embeddings.get(text) ?? []))
         }
         useModels({ ...configuredModels, chat: observed(configuredChat) })
       } else {
@@ -374,8 +384,6 @@ async function main(): Promise<void> {
         failures
       })
       if (free) {
-        // A search embeds the question, and a follow-up also its earlier questions.
-        const embeddedTexts = files.reduce((sum, file) => sum + file.chunks.length, 0) + 1 + item.history.length
         pause = pauseAfter({ chatCalls: prompts.length, embeddedTexts }, durationMs)
       }
     }
