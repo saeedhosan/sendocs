@@ -114,7 +114,7 @@ export const privacyPolicy: LegalDocumentContent = {
                 },
                 {
                     type: "paragraph",
-                    text: "Owners can delete requests and uploaded documents through the service where those controls are available. Account deletion requests can be sent to us using the contact details below.",
+                    text: "Owners can delete requests, uploaded documents, and their account through the service. They can also ask us to delete their account using the contact details below.",
                 },
             ],
         },
