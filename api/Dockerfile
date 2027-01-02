@@ -34,6 +34,9 @@ RUN composer install \
 
 FROM base AS prod
 
+# The base image's packages can be older than their latest security fixes.
+RUN apk upgrade --no-cache
+
 # Not /var/www/html: compose bind-mounts the source there for development, and
 # that mount must not hide the production build. Only the .env is read from it.
 WORKDIR /srv/api
@@ -49,9 +52,14 @@ RUN composer dump-autoload \
 
 COPY docker/entrypoint.sh /usr/local/bin/entrypoint
 
+# Octane would copy its worker file into public/ when it starts, but only root
+# may write there. /config and /data belong to FrankenPHP's web server, Caddy.
 RUN chmod +x /usr/local/bin/entrypoint \
+    && cp vendor/laravel/octane/src/Commands/stubs/frankenphp-worker.php public/ \
     && mkdir -p bootstrap/cache storage \
-    && chown -R www-data:www-data bootstrap/cache storage
+    && chown -R www-data:www-data bootstrap/cache storage /config /data
+
+USER www-data
 
 EXPOSE 8000
 

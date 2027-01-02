@@ -152,7 +152,20 @@ jobs:
                   tar -xzf "$archive" gitleaks
                   ./gitleaks git "$GITHUB_WORKSPACE" --redact --verbose --no-banner
 
+            # Pinned to a commit: Trivy's action tags were hijacked in March 2026.
+            - name: Set up Trivy
+              if: ${{ !cancelled() }}
+              uses: aquasecurity/setup-trivy@3fb12ec12f41e471780db15c232d5dd185dcb514 # v0.2.6
+              with:
+                  version: v0.77.0
+
+            # Dockerfiles and Terraform. Settings: trivy.yaml.
+            - name: Scan configuration files
+              if: ${{ !cancelled() }}
+              run: trivy config .
+
             - name: Set up Bun
+              if: ${{ !cancelled() }}
               uses: oven-sh/setup-bun@v2
               with:
                   bun-version: 1.x

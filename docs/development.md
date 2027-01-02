@@ -186,11 +186,13 @@ CI runs these on every pull request and on `main`. All are free and need no acco
 | Code     | CodeQL (TypeScript, workflows)  | A new high or critical security alert                    |
 | Secrets  | Gitleaks                        | A secret in any commit, even one removed later           |
 | Packages | `composer audit`, `bun audit`   | A high or critical advisory in a locked package          |
+| Config   | Trivy, Dockerfiles and Terraform | A high or critical misconfiguration                     |
+| Images   | Trivy, in `build.yml` on `main` | A high or critical vulnerability that has a fix          |
 | Updates  | Dependabot                      | Nothing; it opens weekly update pull requests            |
 
 CodeQL can't read PHP, so the API's code is covered by PHPStan only.
 
-Run the package checks locally with `composer audit --locked` in `api/`, or `bun audit --audit-level=high` in `web/` or `ai/`. `bun audit fix` updates to the nearest safe versions.
+Run the package checks locally with `composer audit --locked` in `api/`, or `bun audit --audit-level=high` in `web/` or `ai/`. `trivy config .` in the root checks the configuration files with the same settings as CI. `bun audit fix` updates to the nearest safe versions.
 
 ### Exceptions
 
@@ -199,6 +201,7 @@ Fix a finding when a fix exists. Otherwise add the narrowest exception, with the
 - **Code:** dismiss the alert in the repository's Security tab, with a reason.
 - **Secrets:** revoke the secret first. For a false positive, add its fingerprint to `.gitleaksignore`.
 - **API packages:** add the advisory and its reason to `config.audit.ignore` in `api/composer.json`.
+- **Config and images:** add the finding and a `statement` to `.trivyignore.yaml`.
 - **Web and AI packages:** add `--ignore=<GHSA id>` to the audit step in `ci.yml`.
 
 ## API contract

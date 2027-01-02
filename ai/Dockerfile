@@ -41,6 +41,9 @@ RUN bun install --production
 
 FROM base AS prod
 
+# The base image's packages can be older than their latest security fixes.
+RUN apt-get update && apt-get upgrade -y && rm -rf /var/lib/apt/lists/*
+
 # Not /app: compose bind-mounts the source at /app for development, and that
 # mount must not hide the production build.
 WORKDIR /srv/ai

@@ -36,12 +36,19 @@ RUN bun run build
 
 FROM nginx:1-alpine AS prod
 
+# The base image's packages can be older than their latest security fixes.
+RUN apk upgrade --no-cache
+
 ENV PORT=3000
 
 COPY docker/nginx-main.conf /etc/nginx/nginx.conf
 COPY docker/log-format.conf /etc/nginx/conf.d/00-log-format.conf
 COPY docker/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /app/dist /usr/share/nginx/html
+
+RUN chown nginx:nginx /var/cache/nginx
+
+USER nginx
 
 RUN nginx -t
 
