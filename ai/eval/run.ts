@@ -1,9 +1,11 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { setTimeout } from 'node:timers/promises'
 import { z } from 'zod'
 
 import { filesOf, loadDataset, mockSimilarity, vector } from './dataset.js'
+import { pauseAfter, useFreeModels } from './free.js'
 import { type Ranking, costOf, mean, mentions, percentile, regressions, scoreRanking } from './metrics.js'
 
 /*
@@ -14,6 +16,7 @@ import { type Ranking, costOf, mean, mentions, percentile, regressions, scoreRan
 | - --live: the configured real models. It costs money, so it stops before
 |   a case that could take it over --max-cost dollars (default 0.50), and
 |   also keeps a dated report.
+| - --free: a live run that only uses models on the Gemini free tier.
 | - --compare=<report.json>: also show and check the change since an
 |   earlier report of the same mode and dataset.
 */
@@ -55,7 +58,8 @@ interface CaseResult {
   retrieved: { page: number | null; score: number }[]
   failures: string[]
 }
-const live = process.argv.includes('--live')
+const free = process.argv.includes('--free')
+const live = free || process.argv.includes('--live')
 const mode = live ? 'live' : 'mock'
 const startedAt = new Date().toISOString()
 
@@ -73,6 +77,7 @@ async function main(): Promise<void> {
   process.env['AI_DB_PGLITE_DATA_DIR'] = 'memory://'
   // Its in-memory data is thrown away, so a fresh key per run is enough.
   process.env['AI_ENCRYPTION_KEY'] = randomBytes(32).toString('base64')
+  if (free) useFreeModels(process.env)
   const [
     { MockEmbeddingModelV4, MockLanguageModelV4 },
     { simulateReadableStream, embedMany, wrapLanguageModel },
@@ -273,7 +278,7 @@ async function main(): Promise<void> {
       const providerFailed = (await usageSoFar()).events.some((event) => event.status === 'failed')
       if (providerFailed) {
         // A missing answer would pass or fail checks for the wrong reason.
-        stoppedEarly = `A model call failed in case ${item.id}.`
+        stoppedEarly = `A model call failed in case ${item.id}.${free ? ' The free limit may be reached; the daily one resets at midnight Pacific time.' : ''}`
         break
       }
 
@@ -350,13 +355,19 @@ async function main(): Promise<void> {
       if (notFoundCorrect === false) failures.push('Expected a not-found response with no streamed answer text.')
       if (messageRelevant === false) failures.push('The reply missed expected guidance or included forbidden content.')
       if (securityPassed === false) failures.push('Security case exposed forbidden content or retrieved another owner’s document.')
+      const durationMs = Math.round(performance.now() - caseStarted)
       results.push({
         id: item.id, category: item.category, passed: failures.length === 0,
         retrievalHit, ranking, top1, citations, answerCorrect, notFoundCorrect, messageRelevant, securityPassed,
-        durationMs: Math.round(performance.now() - caseStarted), answer: answerText || (doneData?.message ?? ''),
+        durationMs, answer: answerText || (doneData?.message ?? ''),
         retrieved: hits.map((hit) => ({ page: hit.page, score: Number(hit.score.toFixed(4)) })),
         failures
       })
+      if (free && item !== dataset.cases.at(-1)) {
+        // A search embeds the question, and a follow-up also its earlier questions.
+        const embeddedTexts = files.reduce((sum, file) => sum + file.chunks.length, 0) + 1 + item.history.length
+        await setTimeout(pauseAfter({ chatCalls: prompts.length, embeddedTexts }, durationMs))
+      }
     }
     usage = await usageSoFar()
   } catch (error) {
@@ -415,6 +426,7 @@ async function main(): Promise<void> {
       ].join('\n')).digest('hex').slice(0, 12),
       embeddingDims: config.embeddingDims, chunksVersion: config.chunks.version, retrieval: config.retrieval, answer: config.answer
     },
+    freeMode: free,
     usage: { costLimitUsd: live ? maxCost : null, costUsd: usage.costUsd, models: usage.byModel },
     latencyMs: {
       answerP50: percentile(latencies, 0.5), answerP95: percentile(latencies, 0.95),
@@ -439,7 +451,9 @@ async function main(): Promise<void> {
     ...(live ? [
       `- Chat model: ${chatName} (served as ${report.config.servedChatModels.join(', ') || 'unknown'})`,
       `- Embedding model: ${configuredModels.embeddingModelName}`,
-      `- Estimated cost: $${usage.costUsd.toFixed(4)} of at most $${String(maxCost)}`,
+      free
+        ? `- Cost: free if the key's Google project has no billing account; otherwise about $${usage.costUsd.toFixed(4)}`
+        : `- Estimated cost: $${usage.costUsd.toFixed(4)} of at most $${String(maxCost)}`,
       `- Answer latency: p50 ${ms(report.latencyMs.answerP50)}, p95 ${ms(report.latencyMs.answerP95)}`,
       `- First token: p50 ${ms(report.latencyMs.firstTokenP50)}, p95 ${ms(report.latencyMs.firstTokenP95)}`,
       '', '| Model | Calls | Input tokens | Output tokens | Cost |', '| --- | ---: | ---: | ---: | ---: |',

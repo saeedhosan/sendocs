@@ -188,7 +188,7 @@ CI's `Scan` job runs these on every pull request and on `main`, each as its own 
 | Packages | `composer audit`, `bun audit`   | A high or critical advisory in a locked package          |
 | Config   | Trivy, Dockerfiles and Terraform | A high or critical misconfiguration                     |
 | Images   | Trivy, in `build.yml` on `main` | A high or critical vulnerability that has a fix          |
-| Updates  | Dependabot                      | Nothing; it opens weekly update pull requests            |
+| Updates  | Dependabot                      | Nothing; it opens pull requests for API security fixes   |
 
 CodeQL can't read PHP, so the API's code is covered by PHPStan only.
 
@@ -199,7 +199,7 @@ Run the package checks locally with `composer audit --locked` in `api/`, or `bun
 These live in GitHub, not in the code:
 
 - **Settings > Rules > Protect main branch:** require the status checks `API`, `AI`, `Web`, and `Scan`, each from GitHub Actions. Don't require `CodeQL`: it appears only when CodeQL finds something, and a required check that never appears blocks the merge.
-- **Settings > Advanced Security:** turn on Dependabot alerts and Dependabot security updates. Keep the CodeQL default setup off, as GitHub then refuses the results from `ci.yml`.
+- **Settings > Advanced Security:** turn on Dependabot alerts and Dependabot security updates. Packages get no routine updates. Dependabot can't open security fixes for Bun, so for web and AI the `Scan` job's package check is the one that reports a problem. Keep the CodeQL default setup off, as GitHub then refuses the results from `ci.yml`.
 
 ### Exceptions
 

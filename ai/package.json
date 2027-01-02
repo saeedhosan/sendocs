@@ -22,6 +22,7 @@
     "db:migrate:dist": "node --env-file-if-exists=.env dist/database/migrate.js",
     "eval": "bun --bun run eval/run.ts",
     "eval:live": "bun --bun run eval/run.ts --live",
+    "eval:free": "bun --bun run eval/run.ts --free",
     "bench:retrieval": "bun --bun run eval/benchmark.ts",
     "bench:retrieval:live": "bun --bun run eval/benchmark.ts --live"
   },
