@@ -8,19 +8,22 @@ export function isPreparing(status: QaStatus | null): boolean {
   return status === 'pending' || status === 'processing'
 }
 
-/** Copy only the Ask AI statuses in `latest` onto the same documents. */
+/** Copy only the Ask AI states in `latest` onto the same documents. */
 export function mergeQaStatus(current: RequestItem[], latest: RequestItem[]): RequestItem[] {
   const statuses = new Map(
     latest.flatMap(({ document }) =>
-      document ? [[document.id, document.qaStatus] as const] : [],
+      document ? [[document.id, document] as const] : [],
     ),
   )
 
   return current.map((item) => {
-    const qaStatus = item.document ? statuses.get(item.document.id) : undefined
+    const found = item.document ? statuses.get(item.document.id) : undefined
 
-    return item.document && qaStatus !== undefined
-      ? { ...item, document: { ...item.document, qaStatus } }
+    return item.document && found
+      ? {
+          ...item,
+          document: { ...item.document, qaStatus: found.qaStatus, qaRetrying: found.qaRetrying },
+        }
       : item
   })
 }

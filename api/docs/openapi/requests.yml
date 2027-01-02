@@ -208,7 +208,7 @@ components:
       allOf:
         - $ref: "./components/schemas.yml#/UploadedFile"
         - type: object
-          required: [id, mimeType, qaStatus]
+          required: [id, mimeType, qaStatus, qaRetrying]
           properties:
             id: { type: string, format: uuid }
             mimeType:
@@ -230,6 +230,11 @@ components:
               oneOf:
                 - $ref: "./components/schemas.yml#/QaStatus"
                 - type: "null"
+            qaRetrying:
+              type: boolean
+              description: |
+                True while the file is `pending` or `processing` again after a failed
+                attempt. It never says why. Owner surface only, like `qaStatus`.
 
     RequestItem:
       type: object

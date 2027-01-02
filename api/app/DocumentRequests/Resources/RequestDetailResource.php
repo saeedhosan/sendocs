@@ -87,6 +87,7 @@ class RequestDetailResource extends JsonResource
                         'uploadedAt'   => $uploadedAt->toIso8601String(),
                         'downloadUrl'  => $downloadUrls->for($document),
                         'qaStatus'     => $document->ingestion?->status,
+                        'qaRetrying'   => $document->ingestion?->isRetrying() ?? false,
                     ],
                 ];
             }, $items->all()),

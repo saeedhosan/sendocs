@@ -10,9 +10,7 @@ const fetchMock = vi.fn<typeof fetch>()
 const conversationMock = vi.fn<typeof fetch>()
 let stream: ReadableStreamDefaultController<Uint8Array>
 
-const onOpenCitation = vi.fn()
-
-function Chat({ error = null }: { error?: string | null }) {
+function Chat() {
   return (
     <AskAiPanel
       requestId="r1"
@@ -29,11 +27,10 @@ function Chat({ error = null }: { error?: string | null }) {
           uploadedAt: '2026-06-01T11:00:00Z',
           downloadUrl: null,
           qaStatus: 'ready',
+          qaRetrying: false,
         },
       }}
       open
-      error={error}
-      onOpenCitation={onOpenCitation}
       onPrepare={async () => 'ready'}
       onClose={() => undefined}
     />
@@ -114,7 +111,7 @@ afterEach(() => {
 
 describe('Ask AI chat', () => {
   it('streams the answer and lists only the cited sources', async () => {
-    const user = await ask()
+    await ask()
 
     expect(fetchMock.mock.calls[0]?.[0]).toBe('/api/v1/requests/r1/questions')
     expect(fetchMock.mock.calls[0]?.[1]?.body).toBe('{"question":"What is the total?","itemId":"i1"}')
@@ -135,11 +132,11 @@ describe('Ask AI chat', () => {
     await emit('done', { found: true, citations: [1] })
     expect(screen.getByText('It is $120 [1].')).toBeInTheDocument()
     expect(screen.getAllByRole('listitem').map((entry) => entry.textContent)).toEqual([
-      '[1] Bank statement · i1.pdf · page 2',
+      '[1] Page 2',
     ])
-
-    await user.click(screen.getByRole('button', { name: /^Download \[1\]/ }))
-    expect(onOpenCitation).toHaveBeenCalledWith(expect.objectContaining({ itemId: 'i1', page: 2 }))
+    // The file row has the download; a source is only text.
+    expect(screen.queryByRole('button', { name: /download/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link')).not.toBeInTheDocument()
   })
 
   it('renders model output as text, never as markup', async () => {
@@ -212,15 +209,13 @@ describe('Ask AI chat', () => {
     expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument()
   })
 
-  it('shows a failed download in the chat', () => {
-    render(
-      <MemoryRouter>
-        <Chat error="This file is no longer available." />
-      </MemoryRouter>,
-    )
+  it('names the file when a source has no pages', async () => {
+    await ask()
+    await cite(1, null)
+    await emit('token', { text: 'It is $120 [1].' })
+    await emit('done', { found: true, citations: [1] })
 
-    expect(screen.getByRole('log')).toHaveTextContent('This file is no longer available.')
-    expect(screen.getByLabelText('Your question')).toBeInTheDocument()
+    expect(screen.getByRole('listitem')).toHaveTextContent('[1] This file')
   })
 
   it('does not send a blank question', async () => {
@@ -243,7 +238,7 @@ describe('Saved chat', () => {
 
     expect(await screen.findByText('It is $120 [1].')).toBeInTheDocument()
     expect(conversationMock.mock.calls[0]?.[0]).toBe('/api/v1/requests/r1/items/i1/conversation')
-    expect(screen.getByRole('button', { name: /^Download \[1\]/ })).toBeInTheDocument()
+    expect(screen.getByText('[1] Page 2')).toBeInTheDocument()
     expect(screen.getByText(/^I couldn’t find an answer/)).toBeInTheDocument()
     expect(screen.getByText(/This answer is incomplete/)).toBeInTheDocument()
     expect(fetchMock).not.toHaveBeenCalled()

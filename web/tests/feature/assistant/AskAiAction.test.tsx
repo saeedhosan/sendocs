@@ -14,7 +14,7 @@ const fetchMock = vi.fn<typeof fetch>()
 let detail: RequestDetail
 let enable: () => Response
 
-function item(id: string, label: string, qaStatus: QaStatus | null): RequestItem {
+function item(id: string, label: string, qaStatus: QaStatus | null, qaRetrying = false): RequestItem {
   return {
     id,
     label,
@@ -28,6 +28,7 @@ function item(id: string, label: string, qaStatus: QaStatus | null): RequestItem
       uploadedAt: '2026-06-01T11:00:00Z',
       downloadUrl: null,
       qaStatus,
+      qaRetrying,
     },
   }
 }
@@ -191,6 +192,27 @@ describe('Ask AI on a file row', () => {
 
     serve(item('i1', 'Bank statement', 'ready'), item('i2', 'Payslip', 'processing'))
     await advance(3_000)
+    expect(screen.getByText('Not in here.')).toBeInTheDocument()
+  })
+
+  it('says AI is busy while a failed attempt is tried again, then answers', async () => {
+    const busy = 'AI is busy right now. Trying again, this can take a few minutes.'
+    serve(item('i1', 'Bank statement', null))
+    enable = () => json({ documentId: 'doc-i1', qaStatus: 'pending' })
+    await openPage()
+    await press('Ask AI about Bank statement')
+    await ask('What is the total?')
+    expect(screen.getByText('Reading…')).toBeInTheDocument()
+    expect(screen.queryByText(busy)).not.toBeInTheDocument()
+
+    serve(item('i1', 'Bank statement', 'pending', true))
+    await advance(3_000)
+    expect(screen.getByText(busy)).toBeInTheDocument()
+    expect(screen.queryByText('Reading…')).not.toBeInTheDocument()
+
+    serve(item('i1', 'Bank statement', 'ready'))
+    await advance(3_000)
+    expect(screen.queryByText(busy)).not.toBeInTheDocument()
     expect(screen.getByText('Not in here.')).toBeInTheDocument()
   })
 

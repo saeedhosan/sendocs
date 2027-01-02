@@ -5,9 +5,9 @@ export function TypingBubble({ label }: { label: string }) {
   return (
     <p
       role="status"
-      className="self-start flex items-center gap-2 h-9 px-3.5 rounded-xl bg-surface-muted text-ink-muted"
+      className="self-start flex items-center gap-2 min-h-9 max-w-[85%] px-3.5 py-2 rounded-xl bg-surface-muted text-ink-muted"
     >
-      <span aria-hidden="true" className="flex items-center gap-1">
+      <span aria-hidden="true" className="flex shrink-0 items-center gap-1">
         {['[animation-delay:-0.3s]', '[animation-delay:-0.15s]', ''].map((delay) => (
           <span
             key={delay}

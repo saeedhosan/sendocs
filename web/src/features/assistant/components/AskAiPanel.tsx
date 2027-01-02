@@ -13,7 +13,7 @@ import { Spinner } from '@/components/ui/spinner'
 import { ConfirmDialog } from '@/features/requests/components/ConfirmDialog'
 import type { QaStatus, RequestDocument, RequestItem } from '@/features/requests/types'
 import { errorMessage } from '@/lib/api/errors'
-import { MAX_QUESTION_LENGTH, type Citation } from '../api'
+import { MAX_QUESTION_LENGTH } from '../api'
 import { useConversation, type Conversation } from '../hooks/useConversation'
 import { useVoiceInput } from '../hooks/useVoiceInput'
 import { ChatExchange } from './ChatExchange'
@@ -22,11 +22,8 @@ export type AskAiPanelProps = {
   requestId: string
   item: RequestItem & { document: RequestDocument }
   open: boolean
-  /** What went wrong with the last action, such as a failed download. */
-  error: string | null
   /** Prepares the file for the first question; see `useConversation`. */
   onPrepare: () => Promise<QaStatus>
-  onOpenCitation: (citation: Citation) => void
   onClose: () => void
 }
 
@@ -39,12 +36,10 @@ export function AskAiPanel({
   requestId,
   item,
   open,
-  error,
   onPrepare,
-  onOpenCitation,
   onClose,
 }: AskAiPanelProps) {
-  const { label, document: { originalName, qaStatus } } = item
+  const { label, document: { originalName, qaStatus, qaRetrying } } = item
   const conversation = useConversation(requestId, item.id, qaStatus, onPrepare)
   const inputRef = useRef<HTMLTextAreaElement>(null)
 
@@ -82,9 +77,8 @@ export function AskAiPanel({
           <Chat
             conversation={conversation}
             ready={qaStatus === 'ready'}
+            retrying={qaRetrying}
             inputRef={inputRef}
-            error={error}
-            onOpenCitation={onOpenCitation}
           />
         </DialogPrimitive.Popup>
       </DialogPortal>
@@ -151,12 +145,12 @@ function ClearChat({ conversation, fileName }: { conversation: Conversation; fil
 function Chat({
   conversation: { exchanges, streaming, ask, history, reload, hasEarlier, loadEarlier },
   ready,
+  retrying,
   inputRef,
-  error,
-  onOpenCitation,
-}: Pick<AskAiPanelProps, 'error' | 'onOpenCitation'> & {
+}: {
   conversation: Conversation
   ready: boolean
+  retrying: boolean
   inputRef: RefObject<HTMLTextAreaElement | null>
 }) {
   const [question, setQuestion] = useState('')
@@ -172,7 +166,7 @@ function Chat({
 
   useEffect(() => {
     endRef.current?.scrollIntoView?.({ block: 'end' })
-  }, [latest, error])
+  }, [latest])
 
   async function showEarlier() {
     setEarlier('loading')
@@ -253,16 +247,11 @@ function Chat({
             <ChatExchange
               key={exchange.id}
               exchange={exchange}
-              onOpenCitation={onOpenCitation}
+              retrying={retrying}
               onRetry={streaming ? undefined : () => void ask(exchange.question)}
             />
           ))
         )}
-        {error !== null ? (
-          <p role="alert" className="text-xs text-danger-text">
-            {error}
-          </p>
-        ) : null}
         <div ref={endRef} />
       </div>
 
