@@ -3,7 +3,8 @@ import { readFileSync } from 'node:fs'
 import { extname } from 'node:path'
 import { z } from 'zod'
 
-import type { Chunk } from '../app/services/chunker.js'
+import { type Chunk, chunk } from '../../app/services/chunker.js'
+import { extract } from '../../app/services/extractor.js'
 
 /*
 | The evaluation dataset (cases.json), shared by `bun run eval` and the
@@ -144,9 +145,7 @@ const mimeTypes: Record<string, string> = {
   '.csv': 'text/csv'
 }
 
-/** Call it after the run has set its environment: reading files loads the service's config. */
 export async function loadDataset(): Promise<Dataset> {
-  const [{ extract }, { chunk }] = await Promise.all([import('../app/services/extractor.js'), import('../app/services/chunker.js')])
   const json = readFileSync(new URL('./cases.json', import.meta.url), 'utf8')
   const names = [...new Set(datasetSchema.parse(JSON.parse(json)).cases.flatMap((item) => item.file ?? []))].sort()
   const files = await Promise.all(names.map(async (name): Promise<[string, ReadFile]> => {
@@ -178,17 +177,4 @@ export function filesOf(item: EvaluationCase): EvaluationFile[] {
   }
 
   return [...files.values()]
-}
-
-/** The similarity the mock embedding gives a chunk. */
-export function mockSimilarity(chunk: EvaluationChunk): number {
-  return chunk.similarity ?? (chunk.relevant ? 1 : 0.2)
-}
-
-/** A unit vector whose cosine similarity to the mock question vector is `score`. */
-export function vector(score: number, dimensions: number): number[] {
-  const values = Array.from({ length: dimensions }, () => 0)
-  values[0] = score
-  values[1] = Math.sqrt(1 - score * score)
-  return values
 }

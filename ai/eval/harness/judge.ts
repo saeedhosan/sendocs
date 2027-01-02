@@ -3,13 +3,15 @@ import { resolve } from 'node:path'
 import { setTimeout } from 'node:timers/promises'
 import { z } from 'zod'
 
-import { freeJudge, pauseAfter, useFreeModels } from './free.js'
-import { costOf } from './metrics.js'
-import { type Verdict, agreement, criteria, judgePrompt, keyOf, labelSheet, passes, pickSample, readLabels, rubricHash, verdictSchema } from './rubric.js'
+import { agreement, labelSheet, pickSample, readLabels } from '../scorer/labels.js'
+import { type Verdict, criteria, judgePrompt, keyOf, passes, rubricHash, verdictSchema } from '../scorer/rubric.js'
+import { freeJudge, pauseAfter, useFreeModels } from '../support/free.js'
+import { flag, maxCostOption, option } from '../support/options.js'
+import { reportsDirectory as directory, runName } from '../support/reports.js'
 
 /*
 | A second model checks every answer of a live report against the rubric in
-| rubric.ts. It finds what the code checks cannot, such as a wrong extra
+| scorer/rubric.ts. It finds what the code checks cannot, such as a wrong extra
 | sentence that cites the right page. It reports, and never fails a run.
 |
 | - --free: judge with a free Gemini model, other than the one that answers.
@@ -38,11 +40,10 @@ const reportSchema = z.object({
 })
 const savedSchema = z.object({ judgeModel: z.string(), rubricHash: z.string(), verdicts: z.record(z.string(), verdictSchema) })
 
-const option = (name: string) => process.argv.find((argument) => argument.startsWith(`--${name}=`))?.slice(name.length + 3)
 const readJson = (path: string): unknown => JSON.parse(readFileSync(path, 'utf8'))
 
 async function main(): Promise<void> {
-  const free = process.argv.includes('--free')
+  const free = flag('free')
   const chosen = option('model')
   if (free === (chosen !== undefined)) throw new Error('Choose the judge with either --free or --model=<provider>/<model>.')
   if (free) {
@@ -53,27 +54,24 @@ async function main(): Promise<void> {
     process.env['AI_PROVIDER'] = provider
     process.env['AI_CHAT_MODEL'] = model.join('/')
   }
-  const maxCost = Number(option('max-cost') ?? 0.5)
-  if (!(maxCost > 0)) throw new Error('--max-cost must be a number of dollars above 0.')
+  const maxCost = maxCostOption()
 
-  const directory = resolve('eval/reports')
   const newest = existsSync(directory) ? readdirSync(directory).filter((name) => /^live-.*\.json$/.test(name)).sort().at(-1) : undefined
   const reportPath = option('report') ?? (newest === undefined ? undefined : resolve(directory, newest))
   if (reportPath === undefined) throw new Error('There is no live report yet. Run `bun run eval:free` or `bun run eval:live` first.')
   const report = reportSchema.parse(readJson(reportPath))
   const answers = report.cases.filter((item) => item.answer !== '').map((item) => ({ ...item, excerpts: item.retrieved }))
 
-  const [{ generateText, NoObjectGeneratedError, NoOutputGeneratedError, Output }, { models }, { buildPrompt, escapeQuoted }, { countTokens }, { default: config }] = await Promise.all([
-    import('ai'), import('../app/providers/ai.js'), import('../app/services/answerer.js'), import('../app/support/tokens.js'), import('../config/ai.js')
+  const [{ generateText, NoObjectGeneratedError, NoOutputGeneratedError, Output }, { models }, { buildPrompt, escapeQuoted }, { countTokens }, { costOf, priceOf }] = await Promise.all([
+    import('ai'), import('../../app/providers/ai.js'), import('../../app/services/answerer.js'), import('../../app/support/tokens.js'), import('../support/cost.js')
   ])
   // Some providers cannot be sent the schema and warn on every call; the prompt describes it too.
   globalThis.AI_SDK_LOG_WARNINGS = false
   const { chat, chatOptions, chatProviderName, chatModelName } = models()
   const judgeModel = `${chatProviderName}/${chatModelName}`
-  const price = free ? freeJudge.price : config.observability.prices[judgeModel]
-  if (!price) throw new Error(`Add a price for "${judgeModel}" to AI_MODEL_PRICES, so the cost limit can work.`)
+  const price = free ? freeJudge.price : priceOf(judgeModel)
 
-  const run = report.startedAt.replace(/[:.]/g, '-')
+  const run = runName(report.startedAt)
   const file = (name: string) => resolve(directory, `${name}-${run}`)
   const savedPath = `${file('judge')}.json`
   const saved = existsSync(savedPath) ? savedSchema.parse(readJson(savedPath)) : undefined

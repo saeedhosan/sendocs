@@ -1,8 +1,9 @@
-import { randomBytes, randomUUID } from 'node:crypto'
-import { mkdirSync, writeFileSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { randomUUID } from 'node:crypto'
 
-import { filesOf, loadDataset, mockSimilarity, vector } from './dataset.js'
+import { mean } from '../scorer/metrics.js'
+import { useMemoryDatabase } from '../support/environment.js'
+import { flag, option } from '../support/options.js'
+import { percent as percentOf, writeReport } from '../support/reports.js'
 
 /*
 | Compares hybrid retrieval with the vector-only baseline, which is
@@ -24,16 +25,16 @@ import { filesOf, loadDataset, mockSimilarity, vector } from './dataset.js'
 
 type Mode = 'vector' | 'hybrid'
 const modes: Mode[] = ['vector', 'hybrid']
-const live = process.argv.includes('--live')
-const option = (name: string, fallback: number): number => {
-  const value = Number(process.argv.find((argument) => argument.startsWith(`--${name}=`))?.split('=')[1] ?? fallback)
+const live = flag('live')
+const countOption = (name: string, fallback: number): number => {
+  const value = Number(option(name) ?? fallback)
 
   if (!Number.isInteger(value) || value < 1) throw new Error(`--${name} must be a whole number of at least 1.`)
 
   return value
 }
-const chunkCount = option('chunks', 300)
-const runs = option('runs', 50)
+const chunkCount = countOption('chunks', 300)
+const runs = countOption('runs', 50)
 
 interface Quality {
   hitRate: number | null
@@ -49,30 +50,25 @@ function percentile(values: number[], share: number): number {
 
   return sorted[Math.min(sorted.length - 1, Math.floor(share * sorted.length))] ?? 0
 }
-function mean(values: number[]): number {
-  return values.length === 0 ? 0 : values.reduce((sum, value) => sum + value, 0) / values.length
-}
-const percent = (value: number | null) => (value === null ? 'n/a' : `${(value * 100).toFixed(1)}%`)
+const percent = (value: number | null) => (value === null ? 'n/a' : percentOf(value))
 const ms = (value: number) => `${value.toFixed(1)} ms`
 const fixed = (value: number | null) => (value === null ? 'n/a' : value.toFixed(3))
 
 async function main(): Promise<void> {
-  // Never connect a benchmark to a developer or production database.
-  process.env['AI_DB_CONNECTION'] = 'pglite'
-  process.env['AI_DB_PGLITE_DATA_DIR'] = 'memory://'
-  // Its in-memory data is thrown away, so a fresh key per run is enough.
-  process.env['AI_ENCRYPTION_KEY'] = randomBytes(32).toString('base64')
-  const [{ MockEmbeddingModelV4 }, { embedMany }, { models, useModels, configuredIndexVersion }, { replaceChunks }, { indexVersionFor }, { retrieve }, database, configModule, { sql }] =
+  useMemoryDatabase(process.env)
+  const [{ MockEmbeddingModelV4 }, { embedMany }, { models, useModels, configuredIndexVersion }, { replaceChunks }, { indexVersionFor }, { retrieve }, database, configModule, { sql }, { filesOf, loadDataset }, { mockSimilarity, vector }] =
     await Promise.all([
       import('ai/test'),
       import('ai'),
-      import('../app/providers/ai.js'),
-      import('../app/services/chunk-store.js'),
-      import('../app/support/index-version.js'),
-      import('../app/services/retriever.js'),
-      import('../app/providers/database.js'),
-      import('../config/ai.js'),
+      import('../../app/providers/ai.js'),
+      import('../../app/services/chunk-store.js'),
+      import('../../app/support/index-version.js'),
+      import('../../app/services/retriever.js'),
+      import('../../app/providers/database.js'),
+      import('../../config/ai.js'),
       import('drizzle-orm'),
+      import('../datasets/loader.js'),
+      import('../support/vectors.js'),
     ])
   const config = configModule.default
   const configured = models()
@@ -248,11 +244,7 @@ async function main(): Promise<void> {
       '| --- | --- | ---: | ---: | ---: |',
       ...latency.map((row) => `| ${row.pgvector ? 'on' : 'off'} | ${row.mode} | ${ms(row.p50)} | ${ms(row.p95)} | ${ms(row.mean)} |`),
     ].join('\n')
-    const directory = resolve('eval/reports')
-
-    mkdirSync(directory, { recursive: true })
-    writeFileSync(resolve(directory, 'benchmark.json'), `${JSON.stringify(report, null, 2)}\n`)
-    writeFileSync(resolve(directory, 'benchmark.md'), `${markdown}\n`)
+    writeReport('benchmark', report, markdown)
     process.stdout.write(`${markdown}\n`)
   } finally {
     useModels()
